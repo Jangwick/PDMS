@@ -54,18 +54,22 @@ export default function PerformanceReviewList({
                   </td>
                   <td className="py-3 pr-4 text-slate-800">{review.overall_score ?? '-'}</td>
                   <td className="py-3">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1">
                       <button
                         onClick={() => onEdit(review)}
-                        className="text-brand-blue hover:underline text-xs font-medium"
+                        title="Edit"
+                        aria-label="Edit"
+                        className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
                       >
-                        Edit
+                        <i className="bi bi-pencil-square"></i>
                       </button>
                       <button
                         onClick={() => onDelete(review)}
-                        className="text-brand-red hover:underline text-xs font-medium"
+                        title="Delete"
+                        aria-label="Delete"
+                        className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
                       >
-                        Delete
+                        <i className="bi bi-trash"></i>
                       </button>
                     </div>
                   </td>

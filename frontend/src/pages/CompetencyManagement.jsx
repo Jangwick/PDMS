@@ -412,9 +412,9 @@ export default function CompetencyManagement() {
                         </span>
                       </td>
                       <td className="py-3">
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => startCompetencyEdit(item)} className="text-brand-blue hover:underline text-xs font-medium">Edit</button>
-                          <button onClick={() => handleDeleteCompetency(item)} className="text-brand-red hover:underline text-xs font-medium">Delete</button>
+                        <div className="flex items-center gap-1">
+                          <button onClick={() => startCompetencyEdit(item)} title="Edit" aria-label="Edit" className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"><i className="bi bi-pencil-square"></i></button>
+                          <button onClick={() => handleDeleteCompetency(item)} title="Delete" aria-label="Delete" className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"><i className="bi bi-trash"></i></button>
                         </div>
                       </td>
                     </tr>
@@ -455,9 +455,9 @@ export default function CompetencyManagement() {
                       <td className="py-3 pr-4 text-slate-600 truncate max-w-xs">{cat.description || '-'}</td>
                       <td className="py-3 pr-4 text-slate-600">{cat.competencies?.length || 0}</td>
                       <td className="py-3">
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => startCategoryEdit(cat)} className="text-brand-blue hover:underline text-xs font-medium">Edit</button>
-                          <button onClick={() => handleDeleteCategory(cat)} className="text-brand-red hover:underline text-xs font-medium">Delete</button>
+                        <div className="flex items-center gap-1">
+                          <button onClick={() => startCategoryEdit(cat)} title="Edit" aria-label="Edit" className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"><i className="bi bi-pencil-square"></i></button>
+                          <button onClick={() => handleDeleteCategory(cat)} title="Delete" aria-label="Delete" className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"><i className="bi bi-trash"></i></button>
                         </div>
                       </td>
                     </tr>
@@ -506,9 +506,9 @@ export default function CompetencyManagement() {
                       </td>
                       <td className="py-3 pr-4 text-slate-600">{profile.assessor?.name || '-'}</td>
                       <td className="py-3">
-                        <div className="flex items-center gap-2">
-                          <button onClick={() => startProfileEdit(profile)} className="text-brand-blue hover:underline text-xs font-medium">Edit</button>
-                          <button onClick={() => handleDeleteProfile(profile)} className="text-brand-red hover:underline text-xs font-medium">Delete</button>
+                        <div className="flex items-center gap-1">
+                          <button onClick={() => startProfileEdit(profile)} title="Edit" aria-label="Edit" className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"><i className="bi bi-pencil-square"></i></button>
+                          <button onClick={() => handleDeleteProfile(profile)} title="Delete" aria-label="Delete" className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"><i className="bi bi-trash"></i></button>
                         </div>
                       </td>
                     </tr>

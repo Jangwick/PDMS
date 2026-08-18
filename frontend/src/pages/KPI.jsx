@@ -176,9 +176,11 @@ export default function KPI() {
                       <td className="py-3">
                         <button
                           onClick={() => setMeasurementForm({ ...measurementForm, kpiId: kpi.id })}
-                          className="text-brand-blue hover:underline text-xs font-medium"
+                          title="Add Measurement"
+                          aria-label="Add Measurement"
+                          className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
                         >
-                          Add Measurement
+                          <i className="bi bi-plus-circle"></i>
                         </button>
                       </td>
                     </tr>

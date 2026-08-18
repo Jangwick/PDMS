@@ -32,12 +32,22 @@ export default function EmployeeRow({ emp, onEdit, onDelete }) {
         </span>
       </td>
       <td className="py-3">
-        <div className="flex items-center gap-2">
-          <button onClick={() => onEdit(emp)} className="text-brand-blue hover:underline text-xs font-medium">
-            Edit
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => onEdit(emp)}
+            title="Edit"
+            aria-label="Edit"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
+          >
+            <i className="bi bi-pencil-square"></i>
           </button>
-          <button onClick={() => onDelete(emp)} className="text-brand-red hover:underline text-xs font-medium">
-            Delete
+          <button
+            onClick={() => onDelete(emp)}
+            title="Delete"
+            aria-label="Delete"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
+          >
+            <i className="bi bi-trash"></i>
           </button>
         </div>
       </td>

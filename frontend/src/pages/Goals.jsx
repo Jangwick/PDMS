@@ -207,9 +207,11 @@ export default function Goals() {
                       <td className="py-3">
                         <button
                           onClick={() => setProgressForm({ goalId: goal.id, progress: '', note: '' })}
-                          className="text-brand-blue hover:underline text-xs font-medium"
+                          title="Update Progress"
+                          aria-label="Update Progress"
+                          className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
                         >
-                          Update
+                          <i className="bi bi-arrow-up-circle"></i>
                         </button>
                       </td>
                     </tr>

@@ -201,11 +201,11 @@ export default function Training() {
                       <td className="py-3">
                         <button
                           onClick={() => toggleSessions(training.id)}
-                          className="text-brand-blue hover:underline text-xs font-medium"
+                          title={expanded[training.id] ? 'Hide sessions' : 'View sessions'}
+                          aria-label={expanded[training.id] ? 'Hide sessions' : 'View sessions'}
+                          className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
                         >
-                          {expanded[training.id]
-                            ? 'Hide sessions'
-                            : `View sessions (${training.sessions?.length || 0})`}
+                          <i className={`bi ${expanded[training.id] ? 'bi-chevron-up' : 'bi-chevron-down'}`}></i>
                         </button>
                       </td>
                     </tr>
