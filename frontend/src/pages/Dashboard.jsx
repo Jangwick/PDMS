@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import MainLayout from '../components/layout/MainLayout'
 import StatCard from '../components/dashboard/StatCard'
 import BreakdownCard from '../components/dashboard/BreakdownCard'
@@ -7,12 +8,12 @@ import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
 
 const statCards = [
-  { title: 'Total Employees', key: 'employees', icon: 'fa-users', iconBg: 'bg-brand-dark', iconColor: 'text-white' },
-  { title: 'Active Goals', key: 'active_goals', icon: 'fa-bullseye', iconBg: 'bg-brand-blue', iconColor: 'text-white' },
-  { title: 'Performance Reviews', key: 'performance_reviews', icon: 'fa-chart-line', iconBg: 'bg-purple-600', iconColor: 'text-white' },
-  { title: 'Published Courses', key: 'published_courses', icon: 'fa-book-open', iconBg: 'bg-teal-600', iconColor: 'text-white' },
-  { title: 'Trainings', key: 'trainings', icon: 'fa-chalkboard-user', iconBg: 'bg-brand-light-orange', iconColor: 'text-brand-orange' },
-  { title: 'Recognitions', key: 'recognitions', icon: 'fa-award', iconBg: 'bg-orange-100', iconColor: 'text-orange-600' },
+  { title: 'Employees', key: 'employees', icon: 'fa-users', iconBg: 'bg-slate-100', iconColor: 'text-slate-700', accent: 'bg-slate-800', helper: 'People in the organization' },
+  { title: 'Active goals', key: 'active_goals', icon: 'fa-bullseye', iconBg: 'bg-blue-50', iconColor: 'text-blue-700', accent: 'bg-blue-600', helper: 'Currently being tracked' },
+  { title: 'Reviews', key: 'performance_reviews', icon: 'fa-chart-line', iconBg: 'bg-violet-50', iconColor: 'text-violet-700', accent: 'bg-violet-600', helper: 'Across all review cycles' },
+  { title: 'Courses', key: 'published_courses', icon: 'fa-book-open', iconBg: 'bg-teal-50', iconColor: 'text-teal-700', accent: 'bg-teal-600', helper: 'Published learning content' },
+  { title: 'Trainings', key: 'trainings', icon: 'fa-chalkboard-user', iconBg: 'bg-amber-50', iconColor: 'text-amber-700', accent: 'bg-amber-500', helper: 'Available training programs' },
+  { title: 'Recognitions', key: 'recognitions', icon: 'fa-award', iconBg: 'bg-orange-50', iconColor: 'text-orange-700', accent: 'bg-orange-500', helper: 'Recognition moments shared' },
 ]
 
 const breakdownItems = [
@@ -21,10 +22,33 @@ const breakdownItems = [
   { title: 'Recognition Status', key: 'recognitions', empty: 'No recognitions yet' },
 ]
 
+const quickLinks = [
+  { label: 'Manage goals', to: '/goals', icon: 'fa-bullseye' },
+  { label: 'Review employees', to: '/employees', icon: 'fa-users' },
+  { label: 'Open reports', to: '/reports', icon: 'fa-chart-column' },
+]
+
+function getScoreMeta(score) {
+  if (score >= 90) return { label: 'Excellent', className: 'bg-emerald-50 text-emerald-700', icon: 'bi-trophy-fill' }
+  if (score >= 75) return { label: 'Strong', className: 'bg-blue-50 text-blue-700', icon: 'bi-hand-thumbs-up-fill' }
+  if (score >= 60) return { label: 'On track', className: 'bg-amber-50 text-amber-700', icon: 'bi-star-half' }
+  if (score > 0) return { label: 'Needs attention', className: 'bg-red-50 text-red-700', icon: 'bi-exclamation-triangle-fill' }
+  return { label: 'No score yet', className: 'bg-slate-100 text-slate-600', icon: 'bi-dash-circle' }
+}
+
+function ActivitySkeleton() {
+  return Array.from({ length: 4 }, (_, index) => (
+    <tr key={index}>
+      <td colSpan="5" className="py-3">
+        <div className="h-9 animate-pulse rounded-lg bg-slate-100" />
+      </td>
+    </tr>
+  ))
+}
+
 export default function Dashboard() {
   const { user } = useAuthStore()
-
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['dashboard'],
     queryFn: async () => {
       const { data } = await api.get('/reports/dashboard')
@@ -35,183 +59,153 @@ export default function Dashboard() {
   const counts = data?.counts || {}
   const breakdowns = data?.breakdowns || {}
   const activities = data?.recent_activities || []
-  const avgScore = data?.avg_performance_score ?? 0
+  const avgScore = Number(data?.avg_performance_score ?? 0)
+  const scoreMeta = getScoreMeta(avgScore)
+  const scoreProgress = Math.min(100, Math.max(0, avgScore))
+  const firstName = user?.name?.split(' ')[0] || 'User'
+  const today = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())
 
   return (
     <MainLayout>
-      <div className="flex flex-col md:flex-row md:justify-between md:items-end mb-6 gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            Welcome back, {user?.name?.split(' ')[0] || 'User'}!
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Here's what is happening in your organization today.
-          </p>
-        </div>
-      </div>
+      <div className="space-y-6">
+        <section className="overflow-hidden rounded-xl bg-brand-dark text-white shadow-sm" aria-labelledby="dashboard-title">
+          <div className="grid gap-6 px-5 py-6 sm:px-7 lg:grid-cols-[1fr_auto] lg:items-center">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-200">Organization overview</p>
+              <h1 id="dashboard-title" className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Welcome back, {firstName}</h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Monitor performance, development, and workforce activity from one place.</p>
+              <p className="mt-4 flex items-center gap-2 text-xs font-medium text-slate-400">
+                <i className="fa-regular fa-calendar" aria-hidden="true" />
+                {today}
+              </p>
+            </div>
+            <nav className="flex flex-wrap gap-2" aria-label="Dashboard shortcuts">
+              {quickLinks.map((item) => (
+                <Link key={item.to} to={item.to} className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:border-white/25 hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-blue-300">
+                  <i className={`fa-solid ${item.icon}`} aria-hidden="true" />
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+        </section>
 
-      {isError && (
-        <div className="mb-6 p-4 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm flex items-center gap-2">
-          <i className="fa-solid fa-circle-exclamation"></i>
-          {error?.response?.data?.message || 'Failed to load dashboard data.'}
-        </div>
-      )}
-
-      <section className="mb-6" aria-label="Overview statistics">
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {statCards.map((stat) => (
-            <StatCard
-              key={stat.key}
-              title={stat.title}
-              value={counts[stat.key] ?? 0}
-              icon={stat.icon}
-              iconBg={stat.iconBg}
-              iconColor={stat.iconColor}
-              isLoading={isLoading}
-            />
-          ))}
-        </div>
-      </section>
-
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6" aria-label="Breakdowns and performance">
-        {breakdownItems.map((item) => (
-          <BreakdownCard
-            key={item.key}
-            title={item.title}
-            breakdown={breakdowns[item.key] || {}}
-            empty={item.empty}
-            isLoading={isLoading}
-          />
-        ))}
-      </section>
-
-      <section className="mb-6" aria-label="Performance score">
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          {/* Gradient header strip */}
-          <div className="h-1.5 bg-gradient-to-r from-brand-blue via-purple-500 to-emerald-500"></div>
-
-          <div className="p-6">
-            <div className="flex flex-col md:flex-row md:items-center gap-6">
-              {/* Circular gauge */}
-              <div className="relative flex-shrink-0 mx-auto md:mx-0">
-                <svg width="140" height="140" viewBox="0 0 140 140" className="-rotate-90">
-                  <circle cx="70" cy="70" r="60" fill="none" stroke="#f1f5f9" strokeWidth="12" />
-                  <circle
-                    cx="70"
-                    cy="70"
-                    r="60"
-                    fill="none"
-                    stroke="url(#scoreGradient)"
-                    strokeWidth="12"
-                    strokeLinecap="round"
-                    strokeDasharray={2 * Math.PI * 60}
-                    strokeDashoffset={2 * Math.PI * 60 * (1 - Math.min(avgScore, 100) / 100)}
-                    className="transition-all duration-700"
-                  />
-                  <defs>
-                    <linearGradient id="scoreGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#2563eb" />
-                      <stop offset="50%" stopColor="#8b5cf6" />
-                      <stop offset="100%" stopColor="#10b981" />
-                    </linearGradient>
-                  </defs>
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-3xl font-bold text-slate-800">
-                    {isLoading ? '-' : avgScore}
-                  </span>
-                  <span className="text-xs text-slate-400 font-medium">out of 100</span>
-                </div>
-              </div>
-
-              {/* Score details */}
-              <div className="flex-1 text-center md:text-left">
-                <h2 className="text-base font-semibold text-slate-800 mb-1">Average Performance Score</h2>
-                <p className="text-sm text-slate-500 mb-4">
-                  Average across all completed performance reviews.
-                </p>
-
-                {/* Rating badge */}
-                <div className="flex items-center justify-center md:justify-start gap-2 mb-4">
-                  {(() => {
-                    const score = avgScore
-                    let rating, color, icon
-                    if (score >= 90) { rating = 'Excellent'; color = 'bg-emerald-100 text-emerald-700'; icon = 'bi-trophy-fill' }
-                    else if (score >= 75) { rating = 'Good'; color = 'bg-blue-100 text-brand-blue'; icon = 'bi-hand-thumbs-up-fill' }
-                    else if (score >= 60) { rating = 'Fair'; color = 'bg-amber-100 text-amber-700'; icon = 'bi-star-half' }
-                    else if (score > 0) { rating = 'Needs Improvement'; color = 'bg-red-100 text-red-700'; icon = 'bi-exclamation-triangle-fill' }
-                    else { rating = 'No Data'; color = 'bg-slate-100 text-slate-500'; icon = 'bi-dash-circle' }
-                    return (
-                      <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${color}`}>
-                        <i className={`bi ${icon}`}></i>
-                        {rating}
-                      </span>
-                    )
-                  })()}
-                </div>
-
-                {/* Stats row */}
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="bg-slate-50 rounded-lg p-3 text-center">
-                    <p className="text-xs text-slate-500 mb-1">Completed</p>
-                    <p className="text-lg font-bold text-slate-800">
-                      {isLoading ? '-' : counts.completed_reviews ?? 0}
-                    </p>
-                  </div>
-                  <div className="bg-slate-50 rounded-lg p-3 text-center">
-                    <p className="text-xs text-slate-500 mb-1">Pending</p>
-                    <p className="text-lg font-bold text-slate-800">
-                      {isLoading ? '-' : counts.pending_reviews ?? 0}
-                    </p>
-                  </div>
-                  <div className="bg-slate-50 rounded-lg p-3 text-center">
-                    <p className="text-xs text-slate-500 mb-1">Total</p>
-                    <p className="text-lg font-bold text-slate-800">
-                      {isLoading ? '-' : counts.performance_reviews ?? 0}
-                    </p>
-                  </div>
-                </div>
+        {isError && (
+          <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between" role="alert">
+            <div className="flex items-start gap-3">
+              <i className="fa-solid fa-circle-exclamation mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Dashboard data could not be loaded</p>
+                <p className="mt-0.5 text-red-700">{error?.response?.data?.message || 'Please check the connection and try again.'}</p>
               </div>
             </div>
+            <button type="button" onClick={() => refetch()} className="inline-flex items-center justify-center gap-2 rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-300">
+              <i className={`fa-solid fa-rotate-right ${isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
+              Try again
+            </button>
           </div>
-        </div>
-      </section>
+        )}
 
-      <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-5" aria-label="Recent activity">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-base font-semibold text-slate-800">Recent Activity</h2>
-          <a href="#" className="text-xs text-brand-blue font-medium hover:underline">
-            View All
-          </a>
-        </div>
+        <section aria-labelledby="overview-heading">
+          <div className="mb-3 flex items-end justify-between gap-4">
+            <div>
+              <h2 id="overview-heading" className="text-base font-semibold text-slate-900">Workforce snapshot</h2>
+              <p className="mt-0.5 text-xs text-slate-500">Key indicators across the organization</p>
+            </div>
+            {isFetching && !isLoading && <span className="text-xs font-medium text-slate-400">Refreshing data...</span>}
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {statCards.map(({ key, ...stat }) => <StatCard key={key} {...stat} value={counts[key] ?? 0} isLoading={isLoading} />)}
+          </div>
+        </section>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                <th className="pb-3 pr-4">Type</th>
-                <th className="pb-3 pr-4">Employee</th>
-                <th className="pb-3 pr-4">Activity</th>
-                <th className="pb-3 pr-4">Date</th>
-                <th className="pb-3">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
-                <tr>
-                  <td colSpan="5" className="py-6 text-center text-slate-500">Loading...</td>
+        <section aria-label="Performance overview">
+          <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Performance health</p>
+                <h2 className="mt-1 text-base font-semibold text-slate-900">Average review score</h2>
+              </div>
+              <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${scoreMeta.className}`}>
+                <i className={`bi ${scoreMeta.icon}`} aria-hidden="true" />
+                {scoreMeta.label}
+              </span>
+            </div>
+
+            <div className="mt-6 flex flex-col items-center gap-5 sm:flex-row">
+              <div className="relative h-32 w-32 flex-shrink-0">
+                <svg viewBox="0 0 128 128" className="h-full w-full -rotate-90" aria-hidden="true">
+                  <circle cx="64" cy="64" r="52" fill="none" stroke="#e2e8f0" strokeWidth="10" />
+                  <circle cx="64" cy="64" r="52" fill="none" stroke="#1e3a8a" strokeWidth="10" strokeLinecap="round" strokeDasharray={2 * Math.PI * 52} strokeDashoffset={2 * Math.PI * 52 * (1 - scoreProgress / 100)} className="transition-all duration-700" />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-3xl font-bold text-slate-900">{isLoading ? '—' : avgScore.toFixed(1)}</span>
+                  <span className="text-xs font-medium text-slate-400">out of 100</span>
+                </div>
+              </div>
+              <div className="grid w-full grid-cols-3 gap-2">
+                {[
+                  ['Completed', counts.completed_reviews],
+                  ['Pending', counts.pending_reviews],
+                  ['Total', counts.performance_reviews],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-lg border border-slate-100 bg-slate-50 px-2 py-3 text-center">
+                    <p className="text-lg font-bold tabular-nums text-slate-900">{isLoading ? '—' : value ?? 0}</p>
+                    <p className="mt-1 text-[11px] font-medium text-slate-500">{label}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <section aria-labelledby="distribution-heading">
+          <div className="mb-3">
+            <h2 id="distribution-heading" className="text-base font-semibold text-slate-900">Status distributions</h2>
+            <p className="mt-0.5 text-xs text-slate-500">Progress across goals, reviews, and recognition</p>
+          </div>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+            {breakdownItems.map((item) => (
+              <BreakdownCard key={item.key} title={item.title} breakdown={breakdowns[item.key] || {}} empty={item.empty} isLoading={isLoading} />
+            ))}
+          </div>
+        </section>
+
+        <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="activity-heading">
+          <header className="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
+            <div>
+              <h2 id="activity-heading" className="text-base font-semibold text-slate-900">Recent activity</h2>
+              <p className="mt-0.5 text-xs text-slate-500">Latest updates across performance and development</p>
+            </div>
+            <Link to="/reports" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-blue hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-300">
+              View reports
+              <i className="fa-solid fa-arrow-right" aria-hidden="true" />
+            </Link>
+          </header>
+          <div className="overflow-x-auto px-5 pb-2 sm:px-6">
+            <table className="w-full min-w-[760px] text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="py-3 pr-4">Type</th>
+                  <th className="py-3 pr-4">Employee</th>
+                  <th className="py-3 pr-4">Activity</th>
+                  <th className="py-3 pr-4">Date</th>
+                  <th className="py-3">Status</th>
                 </tr>
-              ) : activities.length === 0 ? (
-                <tr>
-                  <td colSpan="5" className="py-6 text-center text-slate-500">No recent activity.</td>
-                </tr>
-              ) : (
-                activities.map((item) => <ActivityRow key={item.id} item={item} />)
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {isLoading ? (
+                  <ActivitySkeleton />
+                ) : activities.length === 0 ? (
+                  <tr><td colSpan="5" className="py-12 text-center"><i className="fa-regular fa-clock text-xl text-slate-300" aria-hidden="true" /><p className="mt-2 text-sm font-medium text-slate-600">No recent activity</p><p className="mt-1 text-xs text-slate-400">New updates will appear here.</p></td></tr>
+                ) : (
+                  activities.map((item) => <ActivityRow key={item.id} item={item} />)
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
     </MainLayout>
   )
 }
