@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../../store/authStore'
+import { prefetchRoute } from '../../lib/prefetch'
 
 const navItems = [
   { name: 'Dashboard', path: '/dashboard', icon: 'fa-border-all' },
@@ -20,6 +22,12 @@ export default function Sidebar() {
   const [isOpen, setIsOpen] = useState(false)
   const location = useLocation()
   const { user, logout } = useAuthStore()
+  const queryClient = useQueryClient()
+
+  const handleHover = (path) => {
+    // Prefetch data on hover so the page loads instantly on click
+    prefetchRoute(queryClient, path)
+  }
 
   return (
     <>
@@ -51,6 +59,8 @@ export default function Sidebar() {
                   <Link
                     to={item.path}
                     onClick={() => setIsOpen(false)}
+                    onMouseEnter={() => handleHover(item.path)}
+                    onTouchStart={() => handleHover(item.path)}
                     className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
                       isActive
                         ? 'bg-blue-900/50 text-blue-400'

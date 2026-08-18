@@ -9,10 +9,10 @@ import App from './App.jsx'
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // Data stays fresh for 60s — navigating between pages won't refetch
-      staleTime: 60 * 1000,
-      // Keep cached data for 5 minutes before garbage collecting
-      gcTime: 5 * 60 * 1000,
+      // HR data rarely changes — keep fresh for 5 min to avoid refetch on navigation
+      staleTime: 5 * 60 * 1000,
+      // Keep cached data for 10 minutes before garbage collecting
+      gcTime: 10 * 60 * 1000,
       // Show previous data while refetching instead of loading spinner
       placeholderData: keepPreviousData,
       // Don't refetch when switching browser tabs
