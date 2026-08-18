@@ -142,15 +142,25 @@ npm run build
 
 ## Deploying to Vercel
 
-The app deploys as a single Vercel project with both frontend (static SPA) and backend (Laravel serverless functions via `vercel-php`).
+The app deploys as a single Vercel project using **Vercel Services** — the frontend (Vite SPA) and backend (Laravel via FrankenPHP container) are separate services in one deployment.
 
 ### Config files (already in repo)
 
-- `vercel.json` — routes `/api/*` to PHP serverless function, everything else to the SPA
-- `api/index.php` — serverless entry point that bootstraps Laravel from `backend/`
-- `vercel-build.sh` — builds frontend (`npm run build`) and installs backend deps (`composer install`)
+- `vercel.json` — defines two services (`frontend` + `backend`) and routes `/api/*` to the backend, everything else to the frontend
+- `backend/Dockerfile.vercel` — multi-stage Docker image: Composer install + FrankenPHP 1 (PHP 8.4) with pdo_pgsql extension
+- `backend/Caddyfile` — FrankenPHP/Caddy server config that serves `public/` and binds to `$PORT`
 - `.vercelignore` — excludes `vendor/`, `node_modules/`, `.env` files from upload
 - `backend/.env.vercel` — template of env vars to set in Vercel dashboard
+
+### Architecture
+
+```
+Browser → Vercel CDN
+  ├── /api/*  → backend service (FrankenPHP container, PHP 8.4)
+  │              → backend/public/index.php → Laravel
+  └── /*      → frontend service (Vite static SPA)
+                → frontend/dist/index.html
+```
 
 ### Setup steps
 
@@ -171,7 +181,9 @@ The app deploys as a single Vercel project with both frontend (static SPA) and b
    vercel link
    ```
 
-4. Set environment variables in the Vercel dashboard (Settings → Environment Variables):
+4. In the Vercel dashboard, set the project framework to **Services** (Build and Deployment settings).
+
+5. Set environment variables in the Vercel dashboard (Settings → Environment Variables):
    ```
    APP_KEY=<from step 2>
    APP_NAME=PDMS
@@ -187,12 +199,12 @@ The app deploys as a single Vercel project with both frontend (static SPA) and b
    ```
    See `backend/.env.vercel` for the full template.
 
-5. Deploy:
+6. Deploy:
    ```powershell
    vercel --prod
    ```
 
-6. Run migrations on Supabase (from local machine, pointing at the same DB):
+7. Run migrations on Supabase (from local machine, pointing at the same DB — Vercel can't run `php artisan`):
    ```powershell
    cd C:\xampp\htdocs\PDMS\backend
    php artisan migrate:fresh --seed
@@ -200,23 +212,25 @@ The app deploys as a single Vercel project with both frontend (static SPA) and b
 
 ### How it works
 
-- **Frontend**: Vite builds `frontend/dist/` → served as static files by Vercel
-- **Backend**: `api/index.php` → `backend/public/index.php` → Laravel handles `/api/*` routes
+- **Frontend service**: Vite builds `frontend/dist/` → served as static files by Vercel's CDN
+- **Backend service**: FrankenPHP container serves `backend/public/index.php` → Laravel handles `/api/*` routes
 - **Database**: Supabase PostgreSQL (Session Pooler for IPv4 compatibility)
 - **Cache**: `array` driver (serverless = no persistent filesystem; use Redis/Upstash for production caching)
 - **Sessions**: `array` driver (app uses Sanctum token auth, not session-based)
 - **Logs**: `stderr` (viewable in Vercel function logs)
-- **Writable paths**: `/tmp` (config, routes, views cache redirected there via env vars)
+- **Writable paths**: `/tmp` (config, routes, views cache redirected there via env vars in Dockerfile)
 
 ### Limitations
 
 - `php artisan` commands cannot run on Vercel — run migrations locally against the same Supabase DB
 - File uploads to `storage/` won't persist — use external storage (S3, Supabase Storage) for production
-- Serverless cold starts add ~1-2s latency on first request after idle
+- Container cold starts add ~1-2s latency on first request after idle
+- Docker must be installed locally for `vercel dev` to work with the container runtime
 
 **Sources:**
-- [vercel-php runtime](https://github.com/vercel-community/php)
-- [Vercel — Rewrites](https://vercel.com/docs/projects/project-configuration#rewrites)
+- [Vercel — Services](https://vercel.com/docs/services)
+- [Vercel — Deploy PHP on Vercel with Docker](https://vercel.com/kb/guide/deploy-php-on-vercel-with-docker)
+- [Vercel — Service Routing](https://vercel.com/docs/services/routing)
 - [Vercel — Environment Variables](https://vercel.com/docs/projects/environment-variables)
 
 ## Documentation

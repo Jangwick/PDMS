@@ -1,0 +1,50 @@
+FROM composer:2 AS dependencies
+WORKDIR /app
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --no-progress --optimize-autoloader
+
+FROM dunglas/frankenphp:1-php8.4-alpine
+WORKDIR /app
+
+# Install PHP extensions required by Laravel + PostgreSQL
+RUN install-php-extensions \
+    pdo_pgsql \
+    pgsql \
+    bcmath \
+    ctype \
+    fileinfo \
+    json \
+    mbstring \
+    openssl \
+    pdo \
+    tokenizer \
+    xml \
+    zip
+
+# Copy vendor from composer stage
+COPY --from=dependencies /app/vendor ./vendor
+
+# Copy application code
+COPY . .
+
+# Copy Caddyfile
+COPY Caddyfile /etc/caddy/Caddyfile
+
+# Set writable directory for Laravel in serverless environment
+RUN mkdir -p /tmp/storage/framework/views /tmp/storage/framework/cache /tmp/storage/framework/sessions /tmp/storage/logs && \
+    ln -sf /tmp/storage storage
+
+ENV PORT=80
+ENV APP_ENV=production
+ENV APP_DEBUG=false
+ENV CACHE_DRIVER=array
+ENV SESSION_DRIVER=array
+ENV LOG_CHANNEL=stderr
+ENV APP_CONFIG_CACHE=/tmp/config.php
+ENV APP_EVENTS_CACHE=/tmp/events.php
+ENV APP_PACKAGES_CACHE=/tmp/packages.php
+ENV APP_ROUTES_CACHE=/tmp/routes.php
+ENV APP_SERVICES_CACHE=/tmp/services.php
+ENV VIEW_COMPILED_PATH=/tmp/views
+
+CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]
