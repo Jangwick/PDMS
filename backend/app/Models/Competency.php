@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Competency extends Model
+{
+    protected $fillable = [
+        'competency_category_id',
+        'name',
+        'description',
+        'proficiency_levels',
+        'is_active',
+    ];
+
+    protected $casts = [
+        'proficiency_levels' => 'array',
+    ];
+
+    public function category()
+    {
+        return $this->belongsTo(CompetencyCategory::class);
+    }
+
+    public function employeeCompetencies()
+    {
+        return $this->hasMany(EmployeeCompetency::class);
+    }
+}

@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Feedback;
+use Illuminate\Http\Request;
+
+class FeedbackController extends Controller
+{
+    public function index(Request $request)
+    {
+        $query = Feedback::with(['review', 'fromUser', 'toUser']);
+
+        if ($request->has('performance_review_id')) {
+            $query->where('performance_review_id', $request->input('performance_review_id'));
+        }
+
+        if ($request->has('to_user_id')) {
+            $query->where('to_user_id', $request->input('to_user_id'));
+        }
+
+        return response()->json($query->paginate(20));
+    }
+
+    public function store(Request $request)
+    {
+        $this->requireManagerOrHigher($request);
+
+        $validated = $request->validate([
+            'performance_review_id' => 'required|exists:performance_reviews,id',
+            'from_user_id' => 'required|exists:users,id',
+            'to_user_id' => 'required|exists:users,id',
+            'feedback_type' => 'required|string|in:positive,constructive,general',
+            'content' => 'required|string',
+            'is_anonymous' => 'nullable|boolean',
+        ]);
+
+        $feedback = Feedback::create($validated);
+
+        return response()->json($feedback->load(['review', 'fromUser', 'toUser']), 201);
+    }
+
+    public function show(Feedback $feedback)
+    {
+        return response()->json($feedback->load(['review', 'fromUser', 'toUser']));
+    }
+
+    public function update(Request $request, Feedback $feedback)
+    {
+        $this->requireManagerOrHigher($request);
+
+        $validated = $request->validate([
+            'from_user_id' => 'sometimes|exists:users,id',
+            'to_user_id' => 'sometimes|exists:users,id',
+            'feedback_type' => 'sometimes|string|in:positive,constructive,general',
+            'content' => 'sometimes|string',
+            'is_anonymous' => 'nullable|boolean',
+        ]);
+
+        $feedback->update($validated);
+
+        return response()->json($feedback->load(['review', 'fromUser', 'toUser']));
+    }
+
+    public function destroy(Request $request, Feedback $feedback)
+    {
+        $this->requireManagerOrHigher($request);
+
+        $feedback->delete();
+
+        return response()->json(['message' => 'Feedback deleted successfully.']);
+    }
+}

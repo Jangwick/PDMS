@@ -1,0 +1,83 @@
+<?php
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use Illuminate\Database\Seeder;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+
+class RolesAndPermissionsSeeder extends Seeder
+{
+    use WithoutModelEvents;
+
+    /**
+     * Run the database seeds.
+     */
+    public function run(): void
+    {
+        $modules = [
+            'dashboard' => ['view'],
+            'employees' => ['view', 'create', 'edit', 'delete'],
+            'departments' => ['view', 'create', 'edit', 'delete'],
+            'positions' => ['view', 'create', 'edit', 'delete'],
+            'competencies' => ['view', 'create', 'edit', 'delete'],
+            'goals' => ['view', 'create', 'edit', 'delete'],
+            'kpis' => ['view', 'create', 'edit', 'delete'],
+            'reviews' => ['view', 'create', 'edit', 'delete'],
+            'feedback' => ['view', 'create', 'edit', 'delete'],
+            'training' => ['view', 'create', 'edit', 'delete'],
+            'courses' => ['view', 'create', 'edit', 'delete'],
+            'recognitions' => ['view', 'create', 'edit', 'delete'],
+            'succession' => ['view', 'create', 'edit', 'delete'],
+            'reports' => ['view', 'create', 'edit', 'delete'],
+            'settings' => ['view', 'create', 'edit', 'delete'],
+        ];
+
+        $permissionNames = [];
+        foreach ($modules as $module => $actions) {
+            foreach ($actions as $action) {
+                $permissionNames[] = $action . ' ' . $module;
+            }
+        }
+
+        foreach ($permissionNames as $name) {
+            Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+        }
+
+        $employeePermissions = [
+            'view dashboard',
+            'view employees',
+            'view departments',
+            'view positions',
+            'view competencies',
+            'view goals',
+            'view kpis',
+            'view reviews',
+            'view feedback',
+            'view training',
+            'view courses',
+            'view recognitions',
+            'view succession',
+            'view reports',
+            'create goals',
+            'create feedback',
+        ];
+
+        $managerPermissions = array_filter($permissionNames, function ($name) {
+            return str_starts_with($name, 'view ') || str_starts_with($name, 'edit ');
+        });
+
+        $roles = [
+            'Employee' => $employeePermissions,
+            'Manager' => $managerPermissions,
+            'HR Admin' => $permissionNames,
+            'System Admin' => $permissionNames,
+        ];
+
+        foreach ($roles as $roleName => $permissions) {
+            $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
+            $role->syncPermissions($permissions);
+        }
+    }
+}

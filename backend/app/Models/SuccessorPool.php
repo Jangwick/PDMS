@@ -1,0 +1,34 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class SuccessorPool extends Model
+{
+    protected $table = 'successor_pools';
+
+    protected $fillable = [
+        'succession_position_id',
+        'employee_id',
+        'readiness_level',
+        'status',
+        'notes',
+        'added_by',
+    ];
+
+    public function successionPosition()
+    {
+        return $this->belongsTo(SuccessionPosition::class);
+    }
+
+    public function employee()
+    {
+        return $this->belongsTo(Employee::class);
+    }
+
+    public function addedBy()
+    {
+        return $this->belongsTo(User::class, 'added_by');
+    }
+}
