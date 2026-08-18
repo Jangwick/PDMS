@@ -8,17 +8,11 @@ import { api } from '../lib/api'
 
 const statCards = [
   { title: 'Total Employees', key: 'employees', icon: 'fa-users', iconBg: 'bg-brand-dark', iconColor: 'text-white' },
-  { title: 'Active Employees', key: 'active_employees', icon: 'fa-user-check', iconBg: 'bg-emerald-600', iconColor: 'text-white' },
   { title: 'Active Goals', key: 'active_goals', icon: 'fa-bullseye', iconBg: 'bg-brand-blue', iconColor: 'text-white' },
-  { title: 'Completed Goals', key: 'completed_goals', icon: 'fa-check-circle', iconBg: 'bg-blue-400', iconColor: 'text-white' },
   { title: 'Performance Reviews', key: 'performance_reviews', icon: 'fa-chart-line', iconBg: 'bg-purple-600', iconColor: 'text-white' },
-  { title: 'Completed Reviews', key: 'completed_reviews', icon: 'fa-clipboard-check', iconBg: 'bg-indigo-600', iconColor: 'text-white' },
   { title: 'Published Courses', key: 'published_courses', icon: 'fa-book-open', iconBg: 'bg-teal-600', iconColor: 'text-white' },
   { title: 'Trainings', key: 'trainings', icon: 'fa-chalkboard-user', iconBg: 'bg-brand-light-orange', iconColor: 'text-brand-orange' },
   { title: 'Recognitions', key: 'recognitions', icon: 'fa-award', iconBg: 'bg-orange-100', iconColor: 'text-orange-600' },
-  { title: 'Approved Recognitions', key: 'approved_recognitions', icon: 'fa-thumbs-up', iconBg: 'bg-emerald-100', iconColor: 'text-emerald-600' },
-  { title: 'Competencies', key: 'competencies', icon: 'fa-layer-group', iconBg: 'bg-pink-100', iconColor: 'text-pink-600' },
-  { title: 'Succession Positions', key: 'succession_positions', icon: 'fa-sitemap', iconBg: 'bg-cyan-100', iconColor: 'text-cyan-600' },
 ]
 
 const breakdownItems = [
