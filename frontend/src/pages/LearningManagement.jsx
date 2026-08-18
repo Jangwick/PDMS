@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import CourseForm from '../components/learning/CourseForm'
@@ -7,6 +7,7 @@ import ModuleForm from '../components/learning/ModuleForm'
 import LessonForm from '../components/learning/LessonForm'
 import EnrollmentForm from '../components/learning/EnrollmentForm'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import Pagination from '../components/ui/Pagination'
 import { api } from '../lib/api'
 
 const initialCourseForm = {
@@ -65,19 +66,21 @@ export default function LearningManagement() {
   const [expandedCourse, setExpandedCourse] = useState(null)
   const [expandedModule, setExpandedModule] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [page, setPage] = useState(1)
 
   // Queries
   const { data: combined, isLoading: coursesLoading } = useQuery({
-    queryKey: ['learning-data'],
+    queryKey: ['learning-data', page],
     queryFn: async () => {
-      const { data } = await api.get('/combined/learning-data?per_page=100')
+      const { data } = await api.get(`/combined/learning-data?page=${page}`)
       return data
     },
+    placeholderData: keepPreviousData,
   })
 
   const courses = combined?.courses
   const enrollments = combined?.enrollments
-  const employees = combined?.employees?.data
+  const employees = combined?.employees
 
   // Course mutations
   const createCourse = useMutation({
@@ -665,6 +668,16 @@ export default function LearningManagement() {
                 )}
               </div>
             ))
+          )}
+          {courses && (
+            <Pagination
+              currentPage={courses?.current_page || 1}
+              lastPage={courses?.last_page || 1}
+              total={courses?.total || 0}
+              from={courses?.from || 0}
+              to={courses?.to || 0}
+              onPageChange={setPage}
+            />
           )}
         </div>
       )}

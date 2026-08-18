@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import EmployeeForm from '../components/employees/EmployeeForm'
 import EmployeeRow from '../components/employees/EmployeeRow'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import Pagination from '../components/ui/Pagination'
 import { api } from '../lib/api'
 
 const initialForm = {
@@ -26,13 +27,15 @@ export default function Employees() {
   const [form, setForm] = useState(initialForm)
   const [formError, setFormError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [page, setPage] = useState(1)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['employees'],
+  const { data: employees, isLoading: employeesLoading } = useQuery({
+    queryKey: ['employees', page],
     queryFn: async () => {
-      const { data } = await api.get('/employees?per_page=100')
+      const { data } = await api.get(`/employees?page=${page}`)
       return data
     },
+    placeholderData: keepPreviousData,
   })
 
   const { data: departments } = useQuery({
@@ -120,7 +123,7 @@ export default function Employees() {
     setDeleteTarget(emp)
   }
 
-  const employees = data?.data || []
+  const employeesList = employees?.data || []
 
   return (
     <MainLayout>
@@ -172,22 +175,30 @@ export default function Employees() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
+              {employeesLoading ? (
                 <tr>
                   <td colSpan="7" className="py-6 text-center text-slate-500">Loading...</td>
                 </tr>
-              ) : employees.length === 0 ? (
+              ) : employeesList.length === 0 ? (
                 <tr>
                   <td colSpan="7" className="py-6 text-center text-slate-500">No employees found.</td>
                 </tr>
               ) : (
-                employees.map((emp) => (
+                employeesList.map((emp) => (
                   <EmployeeRow key={emp.id} emp={emp} onEdit={startEdit} onDelete={handleDelete} />
                 ))
               )}
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={employees?.current_page || 1}
+          lastPage={employees?.last_page || 1}
+          total={employees?.total || 0}
+          from={employees?.from || 0}
+          to={employees?.to || 0}
+          onPageChange={setPage}
+        />
       </div>
 
       <ConfirmDialog

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import Pagination from '../components/ui/Pagination'
 import PerformanceReviewForm from '../components/performance/PerformanceReviewForm'
 import PerformanceCycleForm from '../components/performance/PerformanceCycleForm'
 import PerformanceReviewList from '../components/performance/PerformanceReviewList'
@@ -39,18 +40,20 @@ export default function Performance() {
   const [reviewFormError, setReviewFormError] = useState('')
   const [cycleFormError, setCycleFormError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [page, setPage] = useState(1)
 
   const { data: combined, isLoading: reviewsLoading } = useQuery({
-    queryKey: ['performance-data'],
+    queryKey: ['performance-data', page],
     queryFn: async () => {
-      const { data } = await api.get('/combined/performance-data?per_page=100')
+      const { data } = await api.get(`/combined/performance-data?page=${page}`)
       return data
     },
+    placeholderData: keepPreviousData,
   })
 
   const reviews = combined?.reviews
   const cycles = combined?.cycles
-  const employees = combined?.employees?.data
+  const employees = combined?.employees
 
   const createReview = useMutation({
     mutationFn: (payload) => api.post('/performance-reviews', payload),
@@ -293,6 +296,31 @@ export default function Performance() {
           onEdit={startCycleEdit}
           onDelete={handleDeleteCycle}
         />
+      )}
+
+      {activeTab === 'reviews' && reviews && (
+        <div className="mt-4 bg-white rounded-xl border border-slate-200 shadow-sm">
+          <Pagination
+            currentPage={reviews?.current_page || 1}
+            lastPage={reviews?.last_page || 1}
+            total={reviews?.total || 0}
+            from={reviews?.from || 0}
+            to={reviews?.to || 0}
+            onPageChange={setPage}
+          />
+        </div>
+      )}
+      {activeTab === 'cycles' && cycles && (
+        <div className="mt-4 bg-white rounded-xl border border-slate-200 shadow-sm">
+          <Pagination
+            currentPage={cycles?.current_page || 1}
+            lastPage={cycles?.last_page || 1}
+            total={cycles?.total || 0}
+            from={cycles?.from || 0}
+            to={cycles?.to || 0}
+            onPageChange={setPage}
+          />
+        </div>
       )}
 
       <ConfirmDialog

@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AuditLogMiddleware;
 use App\Http\Middleware\CacheApiResponse;
+use App\Http\Middleware\CompressResponse;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -16,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(HandleCors::class);
+        $middleware->append(CompressResponse::class);
         $middleware->alias([
             'audit.log' => AuditLogMiddleware::class,
             'cache.api' => CacheApiResponse::class,

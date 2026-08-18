@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\AuditLog;
+use App\Jobs\RecordAuditLog;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,7 +23,9 @@ class AuditLogMiddleware
         $action = $request->route()?->getName() ?? $request->path();
 
         if (in_array(strtolower($request->method()), ['post', 'put', 'patch', 'delete'])) {
-            AuditLog::create([
+            // Dispatch audit log write as a queued job to avoid blocking
+            // the HTTP response with a remote Neon DB write.
+            RecordAuditLog::dispatch([
                 'user_id' => $user?->id,
                 'action' => $action,
                 'entity_type' => $request->path(),

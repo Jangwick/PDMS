@@ -7,43 +7,46 @@ import { api } from './api'
  *
  * IMPORTANT: queryKey and queryFn must exactly match what the
  * page's useQuery uses, otherwise the cache won't be used.
+ *
+ * Pages now use server-side pagination with page state starting at 1.
+ * Prefetch uses page=1 to warm the cache for the initial page load.
  */
 const routeQueries = {
   '/dashboard': [
     { key: ['dashboard'], fn: () => api.get('/reports/dashboard').then((r) => r.data) },
   ],
   '/employees': [
-    { key: ['employees'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
+    { key: ['employees', 1], fn: () => api.get('/employees?page=1').then((r) => r.data) },
     { key: ['departments-select'], fn: () => api.get('/departments?per_page=100').then((r) => r.data.data) },
     { key: ['job-positions-select'], fn: () => api.get('/job-positions?per_page=100').then((r) => r.data.data) },
   ],
   '/goals': [
-    { key: ['goals'], fn: () => api.get('/goals').then((r) => r.data) },
+    { key: ['goals', 1], fn: () => api.get('/goals?page=1').then((r) => r.data) },
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/kpi': [
-    { key: ['kpis'], fn: () => api.get('/kpis').then((r) => r.data) },
+    { key: ['kpis', 1], fn: () => api.get('/kpis?page=1').then((r) => r.data) },
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/performance': [
-    { key: ['performance-data'], fn: () => api.get('/combined/performance-data?per_page=100').then((r) => r.data) },
+    { key: ['performance-data', 1], fn: () => api.get('/combined/performance-data?page=1').then((r) => r.data) },
   ],
   '/competencies': [
-    { key: ['competency-data'], fn: () => api.get('/combined/competency-data?per_page=100').then((r) => r.data) },
+    { key: ['competency-data', 1], fn: () => api.get('/combined/competency-data?page=1').then((r) => r.data) },
   ],
   '/learning': [
-    { key: ['learning-data'], fn: () => api.get('/combined/learning-data?per_page=100').then((r) => r.data) },
+    { key: ['learning-data', 1], fn: () => api.get('/combined/learning-data?page=1').then((r) => r.data) },
   ],
   '/training': [
-    { key: ['trainings'], fn: () => api.get('/trainings?per_page=100').then((r) => r.data) },
+    { key: ['trainings', 1], fn: () => api.get('/trainings?page=1').then((r) => r.data) },
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/succession': [
-    { key: ['succession-positions'], fn: () => api.get('/succession-positions?per_page=100').then((r) => r.data) },
+    { key: ['succession-positions', 1], fn: () => api.get('/succession-positions?page=1').then((r) => r.data) },
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/recognitions': [
-    { key: ['recognition-data'], fn: () => api.get('/combined/recognition-data?per_page=100').then((r) => r.data) },
+    { key: ['recognition-data', 1], fn: () => api.get('/combined/recognition-data?page=1').then((r) => r.data) },
   ],
   '/reports': [
     { key: ['reports', 'dashboard'], fn: () => api.get('/reports/dashboard').then((r) => r.data) },

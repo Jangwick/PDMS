@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
+import Pagination from '../components/ui/Pagination'
 import { api } from '../lib/api'
 
 const emptyForm = { name: '', description: '', target_value: '', unit: '', frequency: 'monthly' }
@@ -12,13 +13,15 @@ export default function KPI() {
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(emptyForm)
   const [measurementForm, setMeasurementForm] = useState(emptyMeasForm)
+  const [page, setPage] = useState(1)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['kpis'],
+  const { data: kpis, isLoading: kpisLoading } = useQuery({
+    queryKey: ['kpis', page],
     queryFn: async () => {
-      const { data } = await api.get('/kpis')
+      const { data } = await api.get(`/kpis?page=${page}`)
       return data
     },
+    placeholderData: keepPreviousData,
   })
 
   const { data: employees } = useQuery({
@@ -97,16 +100,16 @@ export default function KPI() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
+              {kpisLoading ? (
                 <tr>
                   <td colSpan="5" className="py-6 text-center text-slate-500">Loading...</td>
                 </tr>
-              ) : data?.data?.length === 0 ? (
+              ) : kpis?.data?.length === 0 ? (
                 <tr>
                   <td colSpan="5" className="py-6 text-center text-slate-500">No KPIs found.</td>
                 </tr>
               ) : (
-                data?.data?.map((kpi) => {
+                (kpis?.data || []).map((kpi) => {
                   const latest = kpi.measurements?.length
                     ? kpi.measurements[kpi.measurements.length - 1]
                     : null
@@ -134,6 +137,14 @@ export default function KPI() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={kpis?.current_page || 1}
+          lastPage={kpis?.last_page || 1}
+          total={kpis?.total || 0}
+          from={kpis?.from || 0}
+          to={kpis?.to || 0}
+          onPageChange={setPage}
+        />
       </div>
 
       {/* Add KPI Modal */}

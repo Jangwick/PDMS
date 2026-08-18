@@ -12,21 +12,22 @@ class CombinedController extends Controller
 {
     /**
      * Returns all data needed by the Social Recognition page
-     * in a single request, eliminating 4 concurrent calls.
+     * in a single request. The primary resource (recognitions)
+     * is paginated; lookup tables (badges, categories, employees)
+     * are returned without pagination since they are small.
      */
     public function recognitionData(Request $request)
     {
-        $perPage = $request->input('per_page', 100);
+        $perPage = (int) $request->input('per_page', 20);
+        $page = (int) $request->input('page', 1);
 
         $recognitions = Recognition::with(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver'])
-            ->paginate($perPage);
+            ->paginate($perPage, ['*'], 'page', $page);
 
-        $badges = Badge::with('recognitions')->paginate($perPage);
-
-        $categories = RecognitionCategory::withCount('recognitions')->paginate(100);
-
-        $employees = Employee::with(['user', 'department', 'jobPosition'])
-            ->paginate($perPage);
+        // Lookup tables — return all records (small tables)
+        $badges = Badge::with('recognitions')->get();
+        $categories = RecognitionCategory::withCount('recognitions')->get();
+        $employees = Employee::with(['user', 'department', 'jobPosition'])->get();
 
         return response()->json([
             'recognitions' => $recognitions,
@@ -37,22 +38,23 @@ class CombinedController extends Controller
     }
 
     /**
-     * Returns all data needed by the Competency Management page
-     * in a single request, eliminating 3 concurrent calls.
+     * Returns all data needed by the Competency Management page.
+     * Competencies and profiles are paginated; categories and
+     * employees are returned without pagination.
      */
     public function competencyData(Request $request)
     {
-        $perPage = $request->input('per_page', 100);
+        $perPage = (int) $request->input('per_page', 20);
+        $page = (int) $request->input('page', 1);
 
-        $competencies = \App\Models\Competency::with('category')->paginate($perPage);
-
-        $categories = \App\Models\CompetencyCategory::withCount('competencies')->paginate(100);
+        $competencies = \App\Models\Competency::with('category')
+            ->paginate($perPage, ['*'], 'page', $page);
 
         $profiles = \App\Models\CompetencyProfile::with(['employee.user', 'competency.category', 'assessor'])
-            ->paginate($perPage);
+            ->paginate($perPage, ['*'], 'profile_page', $page);
 
-        $employees = Employee::with(['user', 'department', 'jobPosition'])
-            ->paginate($perPage);
+        $categories = \App\Models\CompetencyCategory::withCount('competencies')->get();
+        $employees = Employee::with(['user', 'department', 'jobPosition'])->get();
 
         return response()->json([
             'competencies' => $competencies,
@@ -63,20 +65,22 @@ class CombinedController extends Controller
     }
 
     /**
-     * Returns all data needed by the Learning Management page
-     * in a single request, eliminating 3 concurrent calls.
+     * Returns all data needed by the Learning Management page.
+     * Courses and enrollments are paginated; employees are
+     * returned without pagination.
      */
     public function learningData(Request $request)
     {
-        $perPage = $request->input('per_page', 100);
+        $perPage = (int) $request->input('per_page', 20);
+        $page = (int) $request->input('page', 1);
 
-        $courses = \App\Models\Course::with(['modules.lessons', 'creator'])->paginate($perPage);
+        $courses = \App\Models\Course::with(['modules.lessons', 'creator'])
+            ->paginate($perPage, ['*'], 'page', $page);
 
         $enrollments = \App\Models\Enrollment::with(['employee.user', 'course', 'lesson.module'])
-            ->paginate($perPage);
+            ->paginate($perPage, ['*'], 'enrollment_page', $page);
 
-        $employees = Employee::with(['user', 'department', 'jobPosition'])
-            ->paginate($perPage);
+        $employees = Employee::with(['user', 'department', 'jobPosition'])->get();
 
         return response()->json([
             'courses' => $courses,
@@ -86,20 +90,22 @@ class CombinedController extends Controller
     }
 
     /**
-     * Returns all data needed by the Performance Management page
-     * in a single request, eliminating 3 concurrent calls.
+     * Returns all data needed by the Performance Management page.
+     * Reviews and cycles are paginated; employees are returned
+     * without pagination.
      */
     public function performanceData(Request $request)
     {
-        $perPage = $request->input('per_page', 100);
+        $perPage = (int) $request->input('per_page', 20);
+        $page = (int) $request->input('page', 1);
 
         $reviews = \App\Models\PerformanceReview::with(['cycle', 'employee.user', 'manager', 'assessors.assessor', 'feedbacks'])
-            ->paginate($perPage);
+            ->paginate($perPage, ['*'], 'page', $page);
 
-        $cycles = \App\Models\PerformanceCycle::with('creator')->paginate($perPage);
+        $cycles = \App\Models\PerformanceCycle::with('creator')
+            ->paginate($perPage, ['*'], 'cycle_page', $page);
 
-        $employees = Employee::with(['user', 'department', 'jobPosition'])
-            ->paginate($perPage);
+        $employees = Employee::with(['user', 'department', 'jobPosition'])->get();
 
         return response()->json([
             'reviews' => $reviews,

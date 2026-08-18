@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import RecognitionForm from '../components/recognition/RecognitionForm'
 import BadgeForm from '../components/recognition/BadgeForm'
 import { api } from '../lib/api'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import Pagination from '../components/ui/Pagination'
 
 const initialRecognitionForm = {
   from_employee_id: '',
@@ -60,20 +61,22 @@ export default function SocialRecognition() {
   const [recognitionError, setRecognitionError] = useState('')
   const [badgeError, setBadgeError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [page, setPage] = useState(1)
 
   // Combined query — single API call instead of 4 concurrent calls
   const { data: combined, isLoading: recLoading } = useQuery({
-    queryKey: ['recognition-data'],
+    queryKey: ['recognition-data', page],
     queryFn: async () => {
-      const { data } = await api.get('/combined/recognition-data?per_page=100')
+      const { data } = await api.get(`/combined/recognition-data?page=${page}`)
       return data
     },
+    placeholderData: keepPreviousData,
   })
 
   const recognitions = combined?.recognitions
   const badges = combined?.badges
-  const categories = combined?.categories?.data
-  const employees = combined?.employees?.data
+  const categories = combined?.categories
+  const employees = combined?.employees
 
   // Recognition mutations
   const createRecognition = useMutation({
@@ -417,6 +420,20 @@ export default function SocialRecognition() {
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {/* Pagination for Recognitions tab */}
+      {activeTab === 'recognitions' && recognitions && (
+        <div className="mt-4 bg-white rounded-xl border border-slate-200 shadow-sm">
+          <Pagination
+            currentPage={recognitions?.current_page || 1}
+            lastPage={recognitions?.last_page || 1}
+            total={recognitions?.total || 0}
+            from={recognitions?.from || 0}
+            to={recognitions?.to || 0}
+            onPageChange={setPage}
+          />
         </div>
       )}
 

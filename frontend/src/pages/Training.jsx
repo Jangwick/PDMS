@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import Pagination from '../components/ui/Pagination'
 import TrainingForm from '../components/training/TrainingForm'
 import SessionForm from '../components/training/SessionForm'
 import AttendanceForm from '../components/training/AttendanceForm'
@@ -80,14 +81,16 @@ export default function Training() {
   const [expandedTraining, setExpandedTraining] = useState(null)
   const [expandedSession, setExpandedSession] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [page, setPage] = useState(1)
 
   // Queries
   const { data: trainings, isLoading: trainingsLoading } = useQuery({
-    queryKey: ['trainings'],
+    queryKey: ['trainings', page],
     queryFn: async () => {
-      const { data } = await api.get('/trainings?per_page=100')
+      const { data } = await api.get(`/trainings?page=${page}`)
       return data
     },
+    placeholderData: keepPreviousData,
   })
 
   const { data: employees } = useQuery({
@@ -527,6 +530,15 @@ export default function Training() {
           ))
         )}
       </div>
+
+      <Pagination
+        currentPage={trainings?.current_page || 1}
+        lastPage={trainings?.last_page || 1}
+        total={trainings?.total || 0}
+        from={trainings?.from || 0}
+        to={trainings?.to || 0}
+        onPageChange={setPage}
+      />
 
       <ConfirmDialog
         isOpen={!!deleteTarget}

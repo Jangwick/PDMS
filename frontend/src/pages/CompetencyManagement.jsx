@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import CompetencyForm from '../components/competency/CompetencyForm'
@@ -7,6 +7,7 @@ import CompetencyCategoryForm from '../components/competency/CompetencyCategoryF
 import CompetencyProfileForm from '../components/competency/CompetencyProfileForm'
 import { api } from '../lib/api'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import Pagination from '../components/ui/Pagination'
 
 const initialCompetencyForm = {
   competency_category_id: '',
@@ -45,19 +46,21 @@ export default function CompetencyManagement() {
   const [categoryError, setCategoryError] = useState('')
   const [profileError, setProfileError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [page, setPage] = useState(1)
 
   const { data: combined, isLoading: competenciesLoading } = useQuery({
-    queryKey: ['competency-data'],
+    queryKey: ['competency-data', page],
     queryFn: async () => {
-      const { data } = await api.get('/combined/competency-data?per_page=100')
+      const { data } = await api.get(`/combined/competency-data?page=${page}`)
       return data
     },
+    placeholderData: keepPreviousData,
   })
 
   const competencies = combined?.competencies
   const categories = combined?.categories
   const profiles = combined?.profiles
-  const employees = combined?.employees?.data
+  const employees = combined?.employees
 
   // Derive loading states for each tab from the single combined query
   const categoriesLoading = competenciesLoading
@@ -418,6 +421,16 @@ export default function CompetencyManagement() {
               </tbody>
             </table>
           </div>
+          {competencies && (
+            <Pagination
+              currentPage={competencies?.current_page || 1}
+              lastPage={competencies?.last_page || 1}
+              total={competencies?.total || 0}
+              from={competencies?.from || 0}
+              to={competencies?.to || 0}
+              onPageChange={setPage}
+            />
+          )}
         </div>
       )}
 

@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
+import Pagination from '../components/ui/Pagination'
 import { api } from '../lib/api'
 
 const statusColors = {
@@ -18,13 +19,15 @@ export default function Goals() {
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(emptyForm)
   const [progressForm, setProgressForm] = useState({ goalId: null, progress: '', note: '' })
+  const [page, setPage] = useState(1)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['goals'],
+  const { data: goals, isLoading: goalsLoading } = useQuery({
+    queryKey: ['goals', page],
     queryFn: async () => {
-      const { data } = await api.get('/goals')
+      const { data } = await api.get(`/goals?page=${page}`)
       return data
     },
+    placeholderData: keepPreviousData,
   })
 
   const { data: employees } = useQuery({
@@ -66,7 +69,7 @@ export default function Goals() {
     addUpdate.mutate({
       goalId: progressForm.goalId,
       payload: {
-        employee_id: data.data.find((g) => g.id === progressForm.goalId).employee_id,
+        employee_id: goals?.data?.find((g) => g.id === progressForm.goalId).employee_id,
         progress_percent: Number(progressForm.progress),
         note: progressForm.note,
       },
@@ -104,16 +107,16 @@ export default function Goals() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
+              {goalsLoading ? (
                 <tr>
                   <td colSpan="6" className="py-6 text-center text-slate-500">Loading...</td>
                 </tr>
-              ) : data?.data?.length === 0 ? (
+              ) : goals?.data?.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="py-6 text-center text-slate-500">No goals found.</td>
                 </tr>
               ) : (
-                data?.data?.map((goal) => {
+                goals?.data?.map((goal) => {
                   const latest = goal.updates?.length
                     ? goal.updates[goal.updates.length - 1]
                     : null
@@ -152,6 +155,14 @@ export default function Goals() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          currentPage={goals?.current_page || 1}
+          lastPage={goals?.last_page || 1}
+          total={goals?.total || 0}
+          from={goals?.from || 0}
+          to={goals?.to || 0}
+          onPageChange={setPage}
+        />
       </div>
 
       {/* Add Goal Modal */}

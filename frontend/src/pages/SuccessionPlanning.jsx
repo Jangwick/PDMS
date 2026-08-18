@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
+import Pagination from '../components/ui/Pagination'
 import SuccessionPositionForm from '../components/succession/SuccessionPositionForm'
 import SuccessorForm from '../components/succession/SuccessorForm'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
@@ -60,14 +61,16 @@ export default function SuccessionPlanning() {
   const [successorError, setSuccessorError] = useState('')
   const [expandedPosition, setExpandedPosition] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [page, setPage] = useState(1)
 
   // Queries
-  const { data: positions, isLoading: positionsLoading } = useQuery({
-    queryKey: ['succession-positions'],
+  const { data: successionPositions, isLoading: positionsLoading } = useQuery({
+    queryKey: ['succession-positions', page],
     queryFn: async () => {
-      const { data } = await api.get('/succession-positions?per_page=100')
+      const { data } = await api.get(`/succession-positions?page=${page}`)
       return data
     },
+    placeholderData: keepPreviousData,
   })
 
   const { data: jobPositions } = useQuery({
@@ -228,7 +231,7 @@ export default function SuccessionPlanning() {
     })
   }
 
-  const positionsData = positions?.data || []
+  const positionsData = successionPositions?.data || []
 
   return (
     <MainLayout>
@@ -414,6 +417,15 @@ export default function SuccessionPlanning() {
           ))
         )}
       </div>
+
+      <Pagination
+        currentPage={successionPositions?.current_page || 1}
+        lastPage={successionPositions?.last_page || 1}
+        total={successionPositions?.total || 0}
+        from={successionPositions?.from || 0}
+        to={successionPositions?.to || 0}
+        onPageChange={setPage}
+      />
 
       {/* Confirm Delete Dialog */}
       <ConfirmDialog
