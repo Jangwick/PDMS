@@ -14,39 +14,48 @@ use App\Models\SuccessionPosition;
 use App\Models\Training;
 use App\Models\TrainingSession;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class ReportController extends Controller
 {
     public function dashboard(Request $request)
     {
-        $counts = $this->getCounts();
-        $breakdowns = $this->getBreakdowns();
-        $avgScore = $this->getAveragePerformanceScore();
-        $recentActivities = $this->getRecentActivities();
+        $data = Cache::remember('reports.dashboard', 60, function () {
+            $counts = $this->getCounts();
+            $breakdowns = $this->getBreakdowns();
+            $avgScore = $this->getAveragePerformanceScore();
+            $recentActivities = $this->getRecentActivities();
 
-        return response()->json([
-            'counts' => $counts,
-            'breakdowns' => $breakdowns,
-            'avg_performance_score' => round((float) $avgScore, 2),
-            'recent_activities' => $recentActivities,
-        ]);
+            return [
+                'counts' => $counts,
+                'breakdowns' => $breakdowns,
+                'avg_performance_score' => round((float) $avgScore, 2),
+                'recent_activities' => $recentActivities,
+            ];
+        });
+
+        return response()->json($data);
     }
 
     public function charts(Request $request)
     {
-        return response()->json([
-            'employees_by_department' => $this->employeesByDepartment(),
-            'goals_by_status' => $this->statusCounts(Goal::class, 'status'),
-            'reviews_by_status' => $this->statusCounts(PerformanceReview::class, 'status'),
-            'recognitions_by_status' => $this->statusCounts(Recognition::class, 'status'),
-            'recognitions_by_category' => $this->recognitionsByCategory(),
-            'training_sessions_by_status' => $this->statusCounts(TrainingSession::class, 'status'),
-            'courses_by_publication' => $this->coursesByPublication(),
-            'succession_readiness' => $this->successionReadiness(),
-            'enrollment_stats' => $this->enrollmentStats(),
-            'performance_distribution' => $this->performanceDistribution(),
-        ]);
+        $data = Cache::remember('reports.charts', 60, function () {
+            return [
+                'employees_by_department' => $this->employeesByDepartment(),
+                'goals_by_status' => $this->statusCounts(Goal::class, 'status'),
+                'reviews_by_status' => $this->statusCounts(PerformanceReview::class, 'status'),
+                'recognitions_by_status' => $this->statusCounts(Recognition::class, 'status'),
+                'recognitions_by_category' => $this->recognitionsByCategory(),
+                'training_sessions_by_status' => $this->statusCounts(TrainingSession::class, 'status'),
+                'courses_by_publication' => $this->coursesByPublication(),
+                'succession_readiness' => $this->successionReadiness(),
+                'enrollment_stats' => $this->enrollmentStats(),
+                'performance_distribution' => $this->performanceDistribution(),
+            ];
+        });
+
+        return response()->json($data);
     }
 
     private function employeesByDepartment(): array
@@ -76,12 +85,13 @@ class ReportController extends Controller
 
     private function coursesByPublication(): array
     {
-        $published = Course::where('is_published', true)->count();
-        $draft = Course::where('is_published', false)->count();
+        $stats = DB::table('courses')
+            ->selectRaw('count(*) filter (where is_published = ?) as published, count(*) filter (where is_published = ?) as draft', [true, false])
+            ->first();
 
         return [
-            ['name' => 'Published', 'value' => $published],
-            ['name' => 'Draft', 'value' => $draft],
+            ['name' => 'Published', 'value' => (int) $stats->published],
+            ['name' => 'Draft', 'value' => (int) $stats->draft],
         ];
     }
 
@@ -110,42 +120,69 @@ class ReportController extends Controller
 
     private function performanceDistribution(): array
     {
-        $buckets = [
-            ['name' => '1-2 (Poor)', 'min' => 1, 'max' => 2],
-            ['name' => '2-3 (Fair)', 'min' => 2, 'max' => 3],
-            ['name' => '3-4 (Good)', 'min' => 3, 'max' => 4],
-            ['name' => '4-5 (Excellent)', 'min' => 4, 'max' => 5],
+        // Single query with conditional aggregation instead of 4 separate queries
+        $stats = DB::table('performance_reviews')
+            ->whereNotNull('overall_score')
+            ->selectRaw("
+                count(*) filter (where overall_score >= 1 and overall_score < 2) as bucket_1,
+                count(*) filter (where overall_score >= 2 and overall_score < 3) as bucket_2,
+                count(*) filter (where overall_score >= 3 and overall_score < 4) as bucket_3,
+                count(*) filter (where overall_score >= 4 and overall_score < 5) as bucket_4
+            ")
+            ->first();
+
+        return [
+            ['name' => '1-2 (Poor)', 'value' => (int) $stats->bucket_1],
+            ['name' => '2-3 (Fair)', 'value' => (int) $stats->bucket_2],
+            ['name' => '3-4 (Good)', 'value' => (int) $stats->bucket_3],
+            ['name' => '4-5 (Excellent)', 'value' => (int) $stats->bucket_4],
         ];
-
-        return collect($buckets)->map(function ($bucket) {
-            $count = PerformanceReview::whereNotNull('overall_score')
-                ->where('overall_score', '>=', $bucket['min'])
-                ->where('overall_score', '<', $bucket['max'])
-                ->count();
-
-            return ['name' => $bucket['name'], 'value' => $count];
-        })->toArray();
     }
 
     private function getCounts(): array
     {
+        // Use conditional aggregation to reduce 17 queries to 7 (one per table)
+        $empStats = DB::table('employees')
+            ->selectRaw('count(*) as total, count(*) filter (where status = ?) as active', ['active'])
+            ->first();
+
+        $goalStats = DB::table('goals')
+            ->selectRaw('count(*) as total, count(*) filter (where status = ?) as active, count(*) filter (where status = ?) as completed', ['active', 'completed'])
+            ->first();
+
+        $kpiStats = DB::table('kpis')
+            ->selectRaw('count(*) as total, count(*) filter (where is_active = ?) as active', [true])
+            ->first();
+
+        $reviewStats = DB::table('performance_reviews')
+            ->selectRaw('count(*) as total, count(*) filter (where status = ?) as completed, count(*) filter (where status = ?) as pending', ['completed', 'pending'])
+            ->first();
+
+        $courseStats = DB::table('courses')
+            ->selectRaw('count(*) as total, count(*) filter (where is_published = ?) as published', [true])
+            ->first();
+
+        $recStats = DB::table('recognitions')
+            ->selectRaw('count(*) as total, count(*) filter (where status = ?) as pending, count(*) filter (where status = ?) as approved', ['pending', 'approved'])
+            ->first();
+
         return [
-            'employees' => Employee::count(),
-            'active_employees' => Employee::where('status', 'active')->count(),
-            'goals' => Goal::count(),
-            'active_goals' => Goal::where('status', 'active')->count(),
-            'completed_goals' => Goal::where('status', 'completed')->count(),
-            'kpis' => Kpi::count(),
-            'active_kpis' => Kpi::where('is_active', true)->count(),
-            'performance_reviews' => PerformanceReview::count(),
-            'completed_reviews' => PerformanceReview::where('status', 'completed')->count(),
-            'pending_reviews' => PerformanceReview::where('status', 'pending')->count(),
-            'courses' => Course::count(),
-            'published_courses' => Course::where('is_published', true)->count(),
+            'employees' => $empStats->total,
+            'active_employees' => $empStats->active,
+            'goals' => $goalStats->total,
+            'active_goals' => $goalStats->active,
+            'completed_goals' => $goalStats->completed,
+            'kpis' => $kpiStats->total,
+            'active_kpis' => $kpiStats->active,
+            'performance_reviews' => $reviewStats->total,
+            'completed_reviews' => $reviewStats->completed,
+            'pending_reviews' => $reviewStats->pending,
+            'courses' => $courseStats->total,
+            'published_courses' => $courseStats->published,
             'trainings' => Training::count(),
-            'recognitions' => Recognition::count(),
-            'pending_recognitions' => Recognition::where('status', 'pending')->count(),
-            'approved_recognitions' => Recognition::where('status', 'approved')->count(),
+            'recognitions' => $recStats->total,
+            'pending_recognitions' => $recStats->pending,
+            'approved_recognitions' => $recStats->approved,
             'competencies' => Competency::count(),
             'succession_positions' => SuccessionPosition::count(),
         ];
