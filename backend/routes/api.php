@@ -101,6 +101,8 @@ Route::middleware('auth:sanctum')->group(function () {
     // Trainings & sessions
     Route::get('/trainings/{training}/sessions', [TrainingController::class, 'getSessions']);
     Route::post('/trainings/{training}/sessions', [TrainingController::class, 'addSession']);
+    Route::put('/trainings/{training}/sessions/{session}', [TrainingController::class, 'updateSession']);
+    Route::delete('/trainings/{training}/sessions/{session}', [TrainingController::class, 'destroySession']);
     Route::apiResource('trainings', TrainingController::class);
 
     // Training sessions

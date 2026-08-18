@@ -89,7 +89,7 @@ class TrainingSessionController extends Controller
 
         $validated = $request->validate([
             'employee_id' => 'required|exists:employees,id',
-            'status' => 'required|string|in:attended,absent,late',
+            'status' => 'required|string|in:present,absent,late,excused',
             'check_in' => 'nullable|date',
             'notes' => 'nullable|string',
         ]);

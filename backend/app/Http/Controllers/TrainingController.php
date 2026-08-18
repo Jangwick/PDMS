@@ -10,7 +10,7 @@ class TrainingController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Training::with('sessions');
+        $query = Training::with('sessions.attendances.employee.user');
 
         if ($request->has('is_mandatory')) {
             $query->where('is_mandatory', $request->input('is_mandatory'));
@@ -89,6 +89,31 @@ class TrainingController extends Controller
 
     public function getSessions(Training $training)
     {
-        return response()->json($training->sessions()->with('attendances')->get());
+        return response()->json($training->sessions()->with('attendances.employee')->orderBy('start_time')->get());
+    }
+
+    public function updateSession(Request $request, Training $training, TrainingSession $session)
+    {
+        $this->requireManagerOrHigher($request);
+
+        $validated = $request->validate([
+            'start_time' => 'sometimes|date',
+            'end_time' => 'sometimes|date|after_or_equal:start_time',
+            'capacity' => 'nullable|integer|min:0',
+            'status' => 'nullable|string|in:scheduled,ongoing,completed,cancelled',
+        ]);
+
+        $session->update($validated);
+
+        return response()->json($session->load('attendances.employee'));
+    }
+
+    public function destroySession(Request $request, Training $training, TrainingSession $session)
+    {
+        $this->requireManagerOrHigher($request);
+
+        $session->delete();
+
+        return response()->json(['message' => 'Session deleted successfully.']);
     }
 }

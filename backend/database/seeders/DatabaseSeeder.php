@@ -23,6 +23,7 @@ class DatabaseSeeder extends Seeder
             CompetencyCategoriesSeeder::class,
             CompetenciesSeeder::class,
             CoursesSeeder::class,
+            TrainingsSeeder::class,
         ]);
     }
 }
