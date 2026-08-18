@@ -5,6 +5,7 @@ import { useAuthStore } from '../../store/authStore'
 const navItems = [
   { name: 'Dashboard', path: '/dashboard', icon: 'fa-border-all' },
   { name: 'Employees', path: '/employees', icon: 'fa-users' },
+  { name: 'Goals', path: '/goals', icon: 'fa-bullseye' },
   { name: 'Performance Management', path: '/performance', icon: 'fa-chart-line' },
   { name: 'Competency Management', path: '/competencies', icon: 'fa-layer-group' },
   { name: 'Learning Management', path: '/learning', icon: 'fa-book-open' },

@@ -48,14 +48,6 @@ export default function Dashboard() {
             Here's what is happening in your organization today.
           </p>
         </div>
-        <a
-          href="/goals"
-          className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 w-fit"
-        >
-          <i className="fa-solid fa-plus text-xs"></i>
-          Add Goal
-          <i className="fa-solid fa-chevron-down text-xs ml-1 opacity-70"></i>
-        </a>
       </div>
 
       {isError && (
