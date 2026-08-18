@@ -25,6 +25,6 @@ class SuccessionPosition extends Model
 
     public function successors()
     {
-        return $this->hasMany(SuccessorPool::class);
+        return $this->hasMany(SuccessorPool::class)->with(['employee.user', 'addedBy']);
     }
 }

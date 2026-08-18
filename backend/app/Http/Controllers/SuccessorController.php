@@ -10,7 +10,7 @@ class SuccessorController extends Controller
 {
     public function index(Request $request)
     {
-        $query = SuccessorPool::with(['successionPosition.jobPosition', 'employee', 'addedBy']);
+        $query = SuccessorPool::with(['successionPosition.jobPosition', 'employee.user', 'addedBy']);
 
         if ($request->has('succession_position_id')) {
             $query->where('succession_position_id', $request->input('succession_position_id'));
