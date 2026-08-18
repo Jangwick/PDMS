@@ -13,9 +13,11 @@ function Field({ label, htmlFor, hint, children }) {
 }
 
 export default function EmployeeForm({ form, setForm, formError, editingId, departments, positions, isPending, onSubmit, onCancel }) {
+  const departmentList = Array.isArray(departments) ? departments : []
+  const positionList = Array.isArray(positions) ? positions : []
   const availablePositions = form.department_id
-    ? positions?.filter((position) => String(position.department_id) === String(form.department_id))
-    : positions
+    ? positionList.filter((position) => String(position.department_id) === String(form.department_id))
+    : positionList
 
   const update = (field) => (event) => setForm({ ...form, [field]: event.target.value })
 
@@ -68,13 +70,13 @@ export default function EmployeeForm({ form, setForm, formError, editingId, depa
           <Field label="Department" htmlFor="employee-department">
             <select id="employee-department" required value={form.department_id} onChange={(event) => setForm({ ...form, department_id: event.target.value, job_position_id: '' })} className={inputClass}>
               <option value="">Select department</option>
-              {departments?.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+              {departmentList.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
             </select>
           </Field>
           <Field label="Job position" htmlFor="employee-position">
             <select id="employee-position" required value={form.job_position_id} onChange={update('job_position_id')} className={inputClass}>
               <option value="">Select position</option>
-              {availablePositions?.map((position) => <option key={position.id} value={position.id}>{position.title}</option>)}
+              {availablePositions.map((position) => <option key={position.id} value={position.id}>{position.title}</option>)}
             </select>
           </Field>
           <Field label="Employment status" htmlFor="employee-status">

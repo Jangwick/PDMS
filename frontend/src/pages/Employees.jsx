@@ -23,6 +23,13 @@ function apiError(error, fallback) {
   return error?.response?.data?.message || fallback
 }
 
+function asList(value) {
+  if (Array.isArray(value)) return value
+  if (Array.isArray(value?.data)) return value.data
+  if (Array.isArray(value?.data?.data)) return value.data.data
+  return []
+}
+
 function SummaryCard({ label, value, icon, tone, isLoading }) {
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -78,12 +85,14 @@ export default function Employees() {
 
   const { data: departments = [] } = useQuery({
     queryKey: ['departments-select'],
-    queryFn: async () => (await api.get('/departments?per_page=100')).data.data,
+    queryFn: async () => (await api.get('/departments?per_page=100')).data,
+    select: asList,
   })
 
   const { data: positions = [] } = useQuery({
     queryKey: ['job-positions-select'],
-    queryFn: async () => (await api.get('/job-positions?per_page=100')).data.data,
+    queryFn: async () => (await api.get('/job-positions?per_page=100')).data,
+    select: asList,
   })
 
   const { data: employeeDetails, isLoading: detailsLoading } = useQuery({
@@ -133,11 +142,13 @@ export default function Employees() {
     onError: (mutationError) => showNotice(apiError(mutationError, 'Bulk update failed.'), 'error'),
   })
 
-  const employeesList = employees?.data || []
+  const employeesList = asList(employees)
+  const departmentList = asList(departments)
+  const positionList = asList(positions)
   const summary = employees?.summary || {}
   const pageIds = employeesList.map((employee) => employee.id)
   const allPageSelected = canManage && pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id))
-  const filteredPositions = filters.department_id ? positions.filter((position) => String(position.department_id) === String(filters.department_id)) : positions
+  const filteredPositions = filters.department_id ? positionList.filter((position) => String(position.department_id) === String(filters.department_id)) : positionList
 
   const updateFilter = (key, value) => {
     setFilters((current) => ({ ...current, [key]: value, ...(key === 'department_id' ? { job_position_id: '' } : {}) }))
@@ -217,7 +228,7 @@ export default function Employees() {
               <div><h2 id="directory-heading" className="text-base font-semibold text-slate-900">Employee directory</h2><p className="mt-0.5 text-xs text-slate-500">{employees?.total ?? 0} matching records</p></div>
               <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2 xl:max-w-4xl xl:grid-cols-[1.5fr_repeat(3,1fr)_auto]">
                 <label className="relative"><span className="sr-only">Search employees</span><i className="fa-solid fa-magnifying-glass absolute left-3 top-3 text-xs text-slate-400" aria-hidden="true" /><input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search name, email, or code" className="w-full rounded-lg border border-slate-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-100" /></label>
-                <select aria-label="Filter by department" value={filters.department_id} onChange={(event) => updateFilter('department_id', event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-100"><option value="">All departments</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select>
+                <select aria-label="Filter by department" value={filters.department_id} onChange={(event) => updateFilter('department_id', event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-100"><option value="">All departments</option>{departmentList.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select>
                 <select aria-label="Filter by position" value={filters.job_position_id} onChange={(event) => updateFilter('job_position_id', event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-100"><option value="">All positions</option>{filteredPositions.map((position) => <option key={position.id} value={position.id}>{position.title}</option>)}</select>
                 <select aria-label="Filter by status" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-100"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="terminated">Terminated</option></select>
                 <button type="button" onClick={clearFilters} className="rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300">Clear</button>
@@ -244,7 +255,7 @@ export default function Employees() {
         </section>
       </div>
 
-      <Modal isOpen={showForm} onClose={resetForm} title={editingId ? 'Edit employee' : 'Add employee'}><EmployeeForm form={form} setForm={setForm} formError={formError} editingId={editingId} departments={departments} positions={positions} isPending={createEmployee.isPending || updateEmployee.isPending} onSubmit={handleSubmit} onCancel={resetForm} /></Modal>
+      <Modal isOpen={showForm} onClose={resetForm} title={editingId ? 'Edit employee' : 'Add employee'}><EmployeeForm form={form} setForm={setForm} formError={formError} editingId={editingId} departments={departmentList} positions={positionList} isPending={createEmployee.isPending || updateEmployee.isPending} onSubmit={handleSubmit} onCancel={resetForm} /></Modal>
       <Modal isOpen={detailId !== null} onClose={() => setDetailId(null)} title="Employee profile"><EmployeeDetails employee={employeeDetails} isLoading={detailsLoading} canManage={canManage} onEdit={(employee) => { setDetailId(null); startEdit(employee) }} /></Modal>
       <ConfirmDialog isOpen={deleteTarget !== null} onClose={() => setDeleteTarget(null)} onConfirm={() => { deleteEmployee.mutate(deleteTarget.id); setDeleteTarget(null) }} title="Delete employee" message={`Delete ${deleteTarget?.user?.name || deleteTarget?.employee_code}? This permanently removes the employee record, linked account, and related assignments.`} confirmLabel={deleteEmployee.isPending ? 'Deleting...' : 'Delete'} variant="danger" />
     </MainLayout>
