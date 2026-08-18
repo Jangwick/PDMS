@@ -84,6 +84,162 @@ class TrainingsSeeder extends Seeder
                     ],
                 ],
             ],
+            [
+                'title' => 'Agile Methodology Workshop',
+                'description' => 'Introduction to Agile frameworks including Scrum and Kanban, covering sprints, user stories, and continuous improvement.',
+                'trainer' => 'David Park',
+                'location' => 'Conference Room C',
+                'is_mandatory' => false,
+                'sessions' => [
+                    [
+                        'start_time' => '2026-08-12 09:00:00',
+                        'end_time' => '2026-08-12 13:00:00',
+                        'capacity' => 25,
+                        'status' => 'completed',
+                    ],
+                    [
+                        'start_time' => '2026-10-15 09:00:00',
+                        'end_time' => '2026-10-15 13:00:00',
+                        'capacity' => 25,
+                        'status' => 'scheduled',
+                    ],
+                ],
+            ],
+            [
+                'title' => 'Cybersecurity Best Practices',
+                'description' => 'Mandatory cybersecurity training covering phishing awareness, password security, and safe browsing habits.',
+                'trainer' => 'IT Security Team',
+                'location' => 'Online',
+                'is_mandatory' => true,
+                'sessions' => [
+                    [
+                        'start_time' => '2026-08-05 10:00:00',
+                        'end_time' => '2026-08-05 12:00:00',
+                        'capacity' => 50,
+                        'status' => 'completed',
+                    ],
+                    [
+                        'start_time' => '2026-09-25 10:00:00',
+                        'end_time' => '2026-09-25 12:00:00',
+                        'capacity' => 50,
+                        'status' => 'ongoing',
+                    ],
+                ],
+            ],
+            [
+                'title' => 'Diversity & Inclusion Training',
+                'description' => 'Mandatory training promoting an inclusive workplace, covering unconscious bias, cultural competence, and respectful communication.',
+                'trainer' => 'Lisa Wong',
+                'location' => 'Conference Room A',
+                'is_mandatory' => true,
+                'sessions' => [
+                    [
+                        'start_time' => '2026-08-28 13:00:00',
+                        'end_time' => '2026-08-28 17:00:00',
+                        'capacity' => 30,
+                        'status' => 'completed',
+                    ],
+                    [
+                        'start_time' => '2026-10-20 13:00:00',
+                        'end_time' => '2026-10-20 17:00:00',
+                        'capacity' => 30,
+                        'status' => 'scheduled',
+                    ],
+                ],
+            ],
+            [
+                'title' => 'Public Speaking Workshop',
+                'description' => 'Hands-on workshop to improve presentation skills, overcome stage fright, and deliver impactful speeches.',
+                'trainer' => 'Robert Hayes',
+                'location' => 'Conference Room B',
+                'is_mandatory' => false,
+                'sessions' => [
+                    [
+                        'start_time' => '2026-09-18 14:00:00',
+                        'end_time' => '2026-09-18 17:00:00',
+                        'capacity' => 15,
+                        'status' => 'ongoing',
+                    ],
+                ],
+            ],
+            [
+                'title' => 'Time Management Seminar',
+                'description' => 'Practical seminar on prioritization techniques, goal setting, and productivity tools to manage time effectively.',
+                'trainer' => 'Amanda Liu',
+                'location' => 'Online',
+                'is_mandatory' => false,
+                'sessions' => [
+                    [
+                        'start_time' => '2026-08-14 10:00:00',
+                        'end_time' => '2026-08-14 12:00:00',
+                        'capacity' => 40,
+                        'status' => 'completed',
+                    ],
+                    [
+                        'start_time' => '2026-10-08 10:00:00',
+                        'end_time' => '2026-10-08 12:00:00',
+                        'capacity' => 40,
+                        'status' => 'scheduled',
+                    ],
+                ],
+            ],
+            [
+                'title' => 'Negotiation Masterclass',
+                'description' => 'Advanced negotiation techniques for business professionals, covering bargaining strategies, conflict resolution, and deal-making.',
+                'trainer' => 'James Patel',
+                'location' => 'Conference Room C',
+                'is_mandatory' => false,
+                'sessions' => [
+                    [
+                        'start_time' => '2026-09-12 09:00:00',
+                        'end_time' => '2026-09-12 16:00:00',
+                        'capacity' => 12,
+                        'status' => 'ongoing',
+                    ],
+                ],
+            ],
+            [
+                'title' => 'Stress Management Workshop',
+                'description' => 'Workshop on managing workplace stress, building resilience, and maintaining mental well-being through mindfulness and healthy habits.',
+                'trainer' => 'Dr. Karen Lee',
+                'location' => 'Online',
+                'is_mandatory' => false,
+                'sessions' => [
+                    [
+                        'start_time' => '2026-08-07 13:00:00',
+                        'end_time' => '2026-08-07 15:00:00',
+                        'capacity' => 35,
+                        'status' => 'completed',
+                    ],
+                    [
+                        'start_time' => '2026-10-22 13:00:00',
+                        'end_time' => '2026-10-22 15:00:00',
+                        'capacity' => 35,
+                        'status' => 'scheduled',
+                    ],
+                ],
+            ],
+            [
+                'title' => 'Data Visualization Training',
+                'description' => 'Learn to create compelling data visualizations using modern tools, covering chart design principles and dashboard best practices.',
+                'trainer' => 'Sophia Chen',
+                'location' => 'Conference Room A',
+                'is_mandatory' => false,
+                'sessions' => [
+                    [
+                        'start_time' => '2026-08-25 10:00:00',
+                        'end_time' => '2026-08-25 15:00:00',
+                        'capacity' => 20,
+                        'status' => 'completed',
+                    ],
+                    [
+                        'start_time' => '2026-10-28 10:00:00',
+                        'end_time' => '2026-10-28 15:00:00',
+                        'capacity' => 20,
+                        'status' => 'scheduled',
+                    ],
+                ],
+            ],
         ];
 
         foreach ($trainings as $trainingData) {
