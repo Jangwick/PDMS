@@ -39,7 +39,7 @@ RUN rm -rf storage && \
 
 ENV PORT=80
 ENV APP_ENV=production
-ENV APP_DEBUG=false
+ENV APP_DEBUG=true
 ENV CACHE_DRIVER=array
 ENV SESSION_DRIVER=array
 ENV LOG_CHANNEL=stderr
