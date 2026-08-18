@@ -7,6 +7,10 @@ import Performance from './pages/Performance'
 import Goals from './pages/Goals'
 import KPI from './pages/KPI'
 import Training from './pages/Training'
+import CompetencyManagement from './pages/CompetencyManagement'
+import LearningManagement from './pages/LearningManagement'
+import SuccessionPlanning from './pages/SuccessionPlanning'
+import SocialRecognition from './pages/SocialRecognition'
 import Reports from './pages/Reports'
 import Settings from './pages/Settings'
 
@@ -75,6 +79,42 @@ function App() {
           element={
             <ProtectedRoute>
               <Training />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/competencies"
+          element={
+            <ProtectedRoute>
+              <CompetencyManagement />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/learning"
+          element={
+            <ProtectedRoute>
+              <LearningManagement />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/succession"
+          element={
+            <ProtectedRoute>
+              <SuccessionPlanning />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/recognitions"
+          element={
+            <ProtectedRoute>
+              <SocialRecognition />
             </ProtectedRoute>
           }
         />

@@ -5,10 +5,12 @@ import { useAuthStore } from '../../store/authStore'
 const navItems = [
   { name: 'Dashboard', path: '/dashboard', icon: 'fa-border-all' },
   { name: 'Employees', path: '/employees', icon: 'fa-users' },
-  { name: 'Performance', path: '/performance', icon: 'fa-chart-line' },
-  { name: 'Goals', path: '/goals', icon: 'fa-bullseye' },
-  { name: 'KPI', path: '/kpi', icon: 'fa-gauge-high' },
-  { name: 'Training', path: '/training', icon: 'fa-chalkboard-user' },
+  { name: 'Performance Management', path: '/performance', icon: 'fa-chart-line' },
+  { name: 'Competency Management', path: '/competencies', icon: 'fa-layer-group' },
+  { name: 'Learning Management', path: '/learning', icon: 'fa-book-open' },
+  { name: 'Training Management', path: '/training', icon: 'fa-chalkboard-user' },
+  { name: 'Succession Planning', path: '/succession', icon: 'fa-sitemap' },
+  { name: 'Social Recognition', path: '/recognitions', icon: 'fa-award' },
   { name: 'Reports', path: '/reports', icon: 'fa-chart-pie' },
   { name: 'Settings', path: '/settings', icon: 'fa-gear' },
 ]

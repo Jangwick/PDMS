@@ -95,7 +95,7 @@ export default function Performance() {
     <MainLayout>
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Performance Reviews</h1>
+          <h1 className="text-2xl font-bold text-slate-800">Performance Management</h1>
           <p className="text-sm text-slate-500 mt-1">
             Manage employee performance reviews and evaluation cycles.
           </p>

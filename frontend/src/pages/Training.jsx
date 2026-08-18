@@ -58,7 +58,7 @@ export default function Training() {
     <MainLayout>
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Training</h1>
+          <h1 className="text-2xl font-bold text-slate-800">Training Management</h1>
           <p className="text-sm text-slate-500 mt-1">
             Manage training programs and scheduled sessions.
           </p>
