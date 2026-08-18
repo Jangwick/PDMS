@@ -30,12 +30,11 @@ COPY . .
 # Copy Caddyfile
 COPY Caddyfile /etc/caddy/Caddyfile
 
-# Set writable directory for Laravel in serverless environment
-# Remove existing storage dir (from COPY) and symlink to /tmp
+# Remove storage dir from repo, create a startup script that
+# sets up /tmp/storage at runtime (since /tmp is ephemeral)
 RUN rm -rf storage && \
-    mkdir -p /tmp/storage/framework/views /tmp/storage/framework/cache /tmp/storage/framework/sessions /tmp/storage/logs && \
-    ln -sf /tmp/storage storage && \
-    chmod -R 777 /tmp/storage
+    printf '#!/bin/sh\nmkdir -p /tmp/storage/framework/views /tmp/storage/framework/cache /tmp/storage/framework/sessions /tmp/storage/logs\nmkdir -p /tmp/views\nln -sf /tmp/storage storage\nchmod -R 777 /tmp/storage /tmp/views\nexec frankenphp run --config /etc/caddy/Caddyfile\n' > /app/start.sh && \
+    chmod +x /app/start.sh
 
 ENV PORT=80
 ENV APP_ENV=production
@@ -50,4 +49,4 @@ ENV APP_ROUTES_CACHE=/tmp/routes.php
 ENV APP_SERVICES_CACHE=/tmp/services.php
 ENV VIEW_COMPILED_PATH=/tmp/views
 
-CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]
+CMD ["/app/start.sh"]
