@@ -28,7 +28,8 @@ npm run build
 
 ## Database
 
-- Current: Neon PostgreSQL (configured in `backend/.env`)
+- Current: Supabase PostgreSQL (configured in `backend/.env`)
+- Previous: Neon PostgreSQL (template at `backend/.env.neon`)
 - Local fallback: SQLite (`database/database.sqlite`)
 - Laravel default users table + 40 PDMS migrations
 - Seeded with 4 roles, 10 users, 3 departments, 5 job positions, 10 employees, 5 competencies
@@ -59,6 +60,52 @@ npm run build
 
 - Local Composer installed as `composer.phar` in project root (`php composer.phar`)
 - CORS configured for `http://localhost:5173`
+
+## Migrating to Supabase PostgreSQL
+
+1. Enable `pdo_pgsql` and `pgsql` in `C:\xampp\php\php.ini`:
+   ```ini
+   extension=pdo_pgsql
+   extension=pgsql
+   ```
+2. Restart PHP / web server and verify with `php -m | findstr pgsql`.
+3. Create a Supabase project at https://supabase.com/dashboard.
+4. Go to your project → **Connect** → **PostgreSQL** → **Session pooler** (IPv4) or **Direct connection** (IPv6 only on free tier).
+5. Copy `backend/.env.supabase` to `backend/.env` and fill in the connection details.
+6. For the **Session pooler** (recommended for IPv4 networks):
+   ```ini
+   DB_HOST=aws-0-<region>.pooler.supabase.com
+   DB_PORT=5432
+   DB_DATABASE=postgres
+   DB_USERNAME=postgres.<project-ref>
+   DB_PASSWORD='<your-password>'
+   DB_SSLMODE=require
+   ```
+7. For the **Direct connection** (IPv6 only on free tier, or IPv4 with paid add-on):
+   ```ini
+   DB_HOST=db.<project-ref>.supabase.co
+   DB_PORT=5432
+   DB_DATABASE=postgres
+   DB_USERNAME=postgres
+   DB_PASSWORD='<your-password>'
+   DB_SSLMODE=require
+   ```
+8. If your password contains special characters (`#`, `!`, `*`, etc.), wrap it in single quotes in `.env`.
+9. PostgreSQL enforces foreign-key references during table creation, so migrations must run in dependency order. If you add more tables, run `backend/reorder_migrations.ps1` or keep parent tables before child tables.
+10. Run migrations and seeders:
+    ```powershell
+    cd C:\xampp\htdocs\PDMS\backend
+    php artisan config:clear
+    php artisan migrate:fresh --seed
+    ```
+11. Verify connection:
+    ```powershell
+    php artisan tinker --execute="echo DB::connection()->getName();"
+    ```
+
+**Sources:**
+- [Supabase — Connecting to Postgres](https://supabase.com/docs/guides/database/connecting-to-postgres)
+- [Supabase — Laravel Quickstart](https://supabase.com/docs/guides/getting-started/quickstarts/laravel)
 
 ## Migrating to Neon PostgreSQL
 
