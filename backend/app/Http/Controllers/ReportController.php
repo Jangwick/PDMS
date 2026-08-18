@@ -9,8 +9,10 @@ use App\Models\Goal;
 use App\Models\Kpi;
 use App\Models\PerformanceReview;
 use App\Models\Recognition;
+use App\Models\RecognitionCategory;
 use App\Models\SuccessionPosition;
 use App\Models\Training;
+use App\Models\TrainingSession;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -29,6 +31,100 @@ class ReportController extends Controller
             'avg_performance_score' => round((float) $avgScore, 2),
             'recent_activities' => $recentActivities,
         ]);
+    }
+
+    public function charts(Request $request)
+    {
+        return response()->json([
+            'employees_by_department' => $this->employeesByDepartment(),
+            'goals_by_status' => $this->statusCounts(Goal::class, 'status'),
+            'reviews_by_status' => $this->statusCounts(PerformanceReview::class, 'status'),
+            'recognitions_by_status' => $this->statusCounts(Recognition::class, 'status'),
+            'recognitions_by_category' => $this->recognitionsByCategory(),
+            'training_sessions_by_status' => $this->statusCounts(TrainingSession::class, 'status'),
+            'courses_by_publication' => $this->coursesByPublication(),
+            'succession_readiness' => $this->successionReadiness(),
+            'enrollment_stats' => $this->enrollmentStats(),
+            'performance_distribution' => $this->performanceDistribution(),
+        ]);
+    }
+
+    private function employeesByDepartment(): array
+    {
+        return DB::table('employees')
+            ->join('departments', 'employees.department_id', '=', 'departments.id')
+            ->select('departments.name as department', DB::raw('count(*) as count'))
+            ->where('employees.status', 'active')
+            ->groupBy('departments.id', 'departments.name')
+            ->orderByDesc('count')
+            ->get()
+            ->map(fn ($row) => ['name' => $row->department, 'value' => $row->count])
+            ->toArray();
+    }
+
+    private function recognitionsByCategory(): array
+    {
+        return DB::table('recognitions')
+            ->join('recognition_categories', 'recognitions.recognition_category_id', '=', 'recognition_categories.id')
+            ->select('recognition_categories.name as category', DB::raw('count(*) as count'))
+            ->groupBy('recognition_categories.id', 'recognition_categories.name')
+            ->orderByDesc('count')
+            ->get()
+            ->map(fn ($row) => ['name' => $row->category, 'value' => $row->count])
+            ->toArray();
+    }
+
+    private function coursesByPublication(): array
+    {
+        $published = Course::where('is_published', true)->count();
+        $draft = Course::where('is_published', false)->count();
+
+        return [
+            ['name' => 'Published', 'value' => $published],
+            ['name' => 'Draft', 'value' => $draft],
+        ];
+    }
+
+    private function successionReadiness(): array
+    {
+        return DB::table('successor_pools')
+            ->select('readiness_level', DB::raw('count(*) as count'))
+            ->groupBy('readiness_level')
+            ->get()
+            ->map(fn ($row) => [
+                'name' => ucfirst(str_replace('_', ' ', $row->readiness_level)),
+                'value' => $row->count,
+            ])
+            ->toArray();
+    }
+
+    private function enrollmentStats(): array
+    {
+        return DB::table('enrollments')
+            ->select('status', DB::raw('count(*) as count'))
+            ->groupBy('status')
+            ->get()
+            ->map(fn ($row) => ['name' => ucfirst(str_replace('_', ' ', $row->status)), 'value' => $row->count])
+            ->toArray();
+    }
+
+    private function performanceDistribution(): array
+    {
+        $buckets = [
+            ['name' => '1-2 (Poor)', 'min' => 1, 'max' => 2],
+            ['name' => '2-3 (Fair)', 'min' => 2, 'max' => 3],
+            ['name' => '3-4 (Good)', 'min' => 3, 'max' => 4],
+            ['name' => '4-5 (Excellent)', 'min' => 4, 'max' => 5],
+        ];
+
+        return collect($buckets)->map(function ($bucket) {
+            $count = PerformanceReview::whereNotNull('overall_score')
+                ->where('overall_score', '>=', $bucket['min'])
+                ->where('overall_score', '<', $bucket['max'])
+                ->count();
+
+            return ['name' => $bucket['name'], 'value' => $count];
+        })->toArray();
     }
 
     private function getCounts(): array

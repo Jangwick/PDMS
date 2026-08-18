@@ -142,6 +142,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Reports
     Route::get('/reports/dashboard', [ReportController::class, 'dashboard']);
+    Route::get('/reports/charts', [ReportController::class, 'charts']);
 
     // Notifications
     Route::get('/notifications', [NotificationController::class, 'index']);
