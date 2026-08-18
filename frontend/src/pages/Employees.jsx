@@ -1,14 +1,29 @@
-import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
+import EmployeeForm from '../components/employees/EmployeeForm'
+import EmployeeRow from '../components/employees/EmployeeRow'
 import { api } from '../lib/api'
 
-const statusColors = {
-  active: 'bg-emerald-50 text-emerald-600',
-  inactive: 'bg-slate-100 text-slate-600',
-  terminated: 'bg-red-50 text-brand-red',
+const initialForm = {
+  name: '',
+  email: '',
+  password: '',
+  role: 'Employee',
+  employee_code: '',
+  department_id: '',
+  job_position_id: '',
+  hire_date: '',
+  status: 'active',
 }
 
 export default function Employees() {
+  const queryClient = useQueryClient()
+  const [showForm, setShowForm] = useState(false)
+  const [editingId, setEditingId] = useState(null)
+  const [form, setForm] = useState(initialForm)
+  const [formError, setFormError] = useState('')
+
   const { data, isLoading } = useQuery({
     queryKey: ['employees'],
     queryFn: async () => {
@@ -17,6 +32,95 @@ export default function Employees() {
     },
   })
 
+  const { data: departments } = useQuery({
+    queryKey: ['departments-select'],
+    queryFn: async () => {
+      const { data } = await api.get('/departments?per_page=100')
+      return data.data
+    },
+  })
+
+  const { data: positions } = useQuery({
+    queryKey: ['job-positions-select'],
+    queryFn: async () => {
+      const { data } = await api.get('/job-positions?per_page=100')
+      return data.data
+    },
+  })
+
+  const createEmployee = useMutation({
+    mutationFn: (payload) => api.post('/employees', payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['employees'] })
+      resetForm()
+    },
+    onError: (err) => setFormError(err?.response?.data?.message || 'Failed to create employee.'),
+  })
+
+  const updateEmployee = useMutation({
+    mutationFn: ({ id, payload }) => api.put(`/employees/${id}`, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['employees'] })
+      resetForm()
+    },
+    onError: (err) => setFormError(err?.response?.data?.message || 'Failed to update employee.'),
+  })
+
+  const deleteEmployee = useMutation({
+    mutationFn: (id) => api.delete(`/employees/${id}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['employees'] }),
+  })
+
+  const resetForm = () => {
+    setForm(initialForm)
+    setFormError('')
+    setEditingId(null)
+    setShowForm(false)
+  }
+
+  const startEdit = (emp) => {
+    setForm({
+      name: emp.user?.name || '',
+      email: emp.user?.email || '',
+      password: '',
+      role: emp.user?.roles?.[0] || 'Employee',
+      employee_code: emp.employee_code || '',
+      department_id: emp.department_id || '',
+      job_position_id: emp.job_position_id || '',
+      hire_date: emp.hire_date || '',
+      status: emp.status || 'active',
+    })
+    setEditingId(emp.id)
+    setFormError('')
+    setShowForm(true)
+  }
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    setFormError('')
+
+    const payload = { ...form }
+    if (!editingId) {
+      payload.password = form.password
+    } else if (!form.password) {
+      delete payload.password
+    }
+
+    if (editingId) {
+      updateEmployee.mutate({ id: editingId, payload })
+    } else {
+      createEmployee.mutate(payload)
+    }
+  }
+
+  const handleDelete = (emp) => {
+    if (window.confirm(`Delete employee ${emp.user?.name || emp.employee_code}?`)) {
+      deleteEmployee.mutate(emp.id)
+    }
+  }
+
+  const employees = data?.data || []
+
   return (
     <MainLayout>
       <div className="flex justify-between items-center mb-6">
@@ -24,9 +128,31 @@ export default function Employees() {
           <h1 className="text-2xl font-bold text-slate-800">Employees</h1>
           <p className="text-sm text-slate-500 mt-1">Manage employee records and assignments.</p>
         </div>
+        <button
+          onClick={() => (showForm ? resetForm() : setShowForm(true))}
+          className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+        >
+          <i className="fa-solid fa-plus text-xs"></i>
+          {showForm ? 'Cancel' : 'Add Employee'}
+        </button>
       </div>
 
+      {showForm && (
+        <EmployeeForm
+          form={form}
+          setForm={setForm}
+          formError={formError}
+          editingId={editingId}
+          departments={departments}
+          positions={positions}
+          isPending={createEmployee.isPending || updateEmployee.isPending}
+          onSubmit={handleSubmit}
+          onCancel={resetForm}
+        />
+      )}
+
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+        <h2 className="text-base font-semibold text-slate-800 mb-4">Employee List</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
             <thead className="border-b border-slate-200 text-xs font-medium text-slate-500 uppercase">
@@ -36,44 +162,22 @@ export default function Employees() {
                 <th className="pb-3 pr-4">Department</th>
                 <th className="pb-3 pr-4">Position</th>
                 <th className="pb-3 pr-4">Hire Date</th>
-                <th className="pb-3">Status</th>
+                <th className="pb-3 pr-4">Status</th>
+                <th className="pb-3">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 <tr>
-                  <td colSpan="6" className="py-6 text-center text-slate-500">Loading...</td>
+                  <td colSpan="7" className="py-6 text-center text-slate-500">Loading...</td>
                 </tr>
-              ) : data?.data?.length === 0 ? (
+              ) : employees.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="py-6 text-center text-slate-500">No employees found.</td>
+                  <td colSpan="7" className="py-6 text-center text-slate-500">No employees found.</td>
                 </tr>
               ) : (
-                data?.data?.map((emp) => (
-                  <tr key={emp.id} className="hover:bg-slate-50">
-                    <td className="py-3 pr-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-brand-blue text-white flex items-center justify-center text-xs font-semibold">
-                          {emp.user?.name?.charAt(0)}
-                        </div>
-                        <div>
-                          <p className="font-medium text-slate-800">{emp.user?.name}</p>
-                          <p className="text-xs text-slate-500">{emp.user?.email}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3 pr-4 text-slate-600">{emp.employee_code}</td>
-                    <td className="py-3 pr-4 text-slate-600">{emp.department?.name}</td>
-                    <td className="py-3 pr-4 text-slate-600">{emp.job_position?.title}</td>
-                    <td className="py-3 pr-4 text-slate-500">
-                      {emp.hire_date ? new Date(emp.hire_date).toLocaleDateString() : '-'}
-                    </td>
-                    <td className="py-3">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${statusColors[emp.status] || 'bg-slate-100 text-slate-600'}`}>
-                        {emp.status}
-                      </span>
-                    </td>
-                  </tr>
+                employees.map((emp) => (
+                  <EmployeeRow key={emp.id} emp={emp} onEdit={startEdit} onDelete={handleDelete} />
                 ))
               )}
             </tbody>
