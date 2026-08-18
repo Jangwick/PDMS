@@ -13,11 +13,7 @@ export default function EmployeeForm({
   onCancel,
 }) {
   return (
-    <form onSubmit={onSubmit} className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 mb-6">
-      <h2 className="text-base font-semibold text-slate-800 mb-4">
-        {editingId ? 'Edit Employee' : 'Create Employee'}
-      </h2>
-
+    <form onSubmit={onSubmit}>
       {formError && (
         <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm flex items-center gap-2">
           <i className="fa-solid fa-circle-exclamation"></i>
@@ -25,7 +21,7 @@ export default function EmployeeForm({
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
         <input
           required
           placeholder="Full name"

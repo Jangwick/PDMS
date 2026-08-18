@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import EmployeeForm from '../components/employees/EmployeeForm'
 import EmployeeRow from '../components/employees/EmployeeRow'
+import Modal from '../components/ui/Modal'
 import { api } from '../lib/api'
 
 const initialForm = {
@@ -137,7 +138,11 @@ export default function Employees() {
         </button>
       </div>
 
-      {showForm && (
+      <Modal
+        isOpen={showForm}
+        onClose={resetForm}
+        title={editingId ? 'Edit Employee' : 'Add Employee'}
+      >
         <EmployeeForm
           form={form}
           setForm={setForm}
@@ -149,7 +154,7 @@ export default function Employees() {
           onSubmit={handleSubmit}
           onCancel={resetForm}
         />
-      )}
+      </Modal>
 
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
         <h2 className="text-base font-semibold text-slate-800 mb-4">Employee List</h2>
