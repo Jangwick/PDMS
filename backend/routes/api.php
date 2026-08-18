@@ -79,7 +79,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Goals
     Route::post('/goals/{goal}/updates', [GoalController::class, 'addUpdate']);
-    Route::get('/goals', [GoalController::class, 'index'])->middleware('cache.api:60');
+    Route::get('/goals', [GoalController::class, 'index']);
     Route::apiResource('goals', GoalController::class)->except(['index']);
 
     // KPIs

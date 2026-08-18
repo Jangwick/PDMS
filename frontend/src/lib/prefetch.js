@@ -21,7 +21,7 @@ const routeQueries = {
     { key: ['job-positions-select'], fn: () => api.get('/job-positions?per_page=100').then((r) => r.data.data) },
   ],
   '/goals': [
-    { key: ['goals', 1], fn: () => api.get('/goals?page=1').then((r) => r.data) },
+    { key: ['goals', 1, '', { status: '', employee_id: '', deadline: '' }], fn: () => api.get('/goals?page=1').then((r) => r.data) },
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/kpi': [
@@ -59,6 +59,6 @@ export function prefetchRoute(queryClient, path) {
   if (!queries) return
 
   for (const { key, fn } of queries) {
-    queryClient.prefetchQuery({ queryKey: key, queryFn: fn, staleTime: 5 * 60 * 1000 })
+    queryClient.prefetchQuery({ queryKey: key, queryFn: fn, staleTime: 30 * 1000 })
   }
 }
