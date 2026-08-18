@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Employee;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -12,32 +13,25 @@ class EmployeeController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Employee::with(['user', 'department', 'jobPosition']);
+        $query = $this->filteredQuery($request)
+            ->with(['user.roles', 'department', 'jobPosition'])
+            ->orderBy('employee_code');
 
-        if ($request->has('department_id')) {
-            $query->where('department_id', $request->input('department_id'));
-        }
+        $employees = $query->paginate(min((int) $request->input('per_page', 20), 100));
+        $statusCounts = Employee::query()
+            ->selectRaw('status, count(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
 
-        if ($request->has('job_position_id')) {
-            $query->where('job_position_id', $request->input('job_position_id'));
-        }
-
-        if ($request->has('status')) {
-            $query->where('status', $request->input('status'));
-        }
-
-        if ($request->has('search')) {
-            $search = $request->input('search');
-            $query->where(function ($q) use ($search) {
-                $q->where('employee_code', 'ilike', "%{$search}%")
-                    ->orWhereHas('user', function ($uq) use ($search) {
-                        $uq->where('name', 'ilike', "%{$search}%")
-                            ->orWhere('email', 'ilike', "%{$search}%");
-                    });
-            });
-        }
-
-        return response()->json($query->paginate($request->input('per_page', 20)));
+        return response()->json([
+            ...$employees->toArray(),
+            'summary' => [
+                'total' => (int) $statusCounts->sum(),
+                'active' => (int) ($statusCounts['active'] ?? 0),
+                'inactive' => (int) ($statusCounts['inactive'] ?? 0),
+                'terminated' => (int) ($statusCounts['terminated'] ?? 0),
+            ],
+        ]);
     }
 
     public function store(Request $request)
@@ -76,12 +70,17 @@ class EmployeeController extends Controller
             ]);
         });
 
-        return response()->json($employee->load(['user', 'department', 'jobPosition']), 201);
+        return response()->json($employee->load(['user.roles', 'department', 'jobPosition']), 201);
     }
 
     public function show(Employee $employee)
     {
-        return response()->json($employee->load(['user', 'department', 'jobPosition', 'competencies.competency']));
+        return response()->json($employee->load([
+            'user.roles',
+            'department',
+            'jobPosition',
+            'competencies.competency.category',
+        ]));
     }
 
     public function update(Request $request, Employee $employee)
@@ -128,15 +127,112 @@ class EmployeeController extends Controller
             }
         });
 
-        return response()->json($employee->fresh()->load(['user', 'department', 'jobPosition']));
+        return response()->json($employee->fresh()->load(['user.roles', 'department', 'jobPosition']));
     }
 
     public function destroy(Request $request, Employee $employee)
     {
         $this->requireManagerOrHigher($request);
 
-        $employee->delete();
+        if ($request->user()?->id === $employee->user_id) {
+            abort(422, 'You cannot delete your own employee account.');
+        }
 
-        return response()->json(['message' => 'Employee deleted successfully.']);
+        DB::transaction(function () use ($employee) {
+            $user = $employee->user;
+            $employee->delete();
+            $user?->delete();
+        });
+
+        return response()->json(['message' => 'Employee and linked account deleted successfully.']);
+    }
+
+    public function bulkStatus(Request $request)
+    {
+        $this->requireManagerOrHigher($request);
+
+        $validated = $request->validate([
+            'employee_ids' => 'required|array|min:1|max:100',
+            'employee_ids.*' => 'integer|distinct|exists:employees,id',
+            'status' => 'required|string|in:active,inactive,terminated',
+        ]);
+
+        $updated = DB::transaction(fn () => Employee::whereKey($validated['employee_ids'])
+            ->update(['status' => $validated['status']]));
+
+        return response()->json([
+            'message' => $updated.' employee records updated.',
+            'updated' => $updated,
+        ]);
+    }
+
+    public function export(Request $request)
+    {
+        $this->requireManagerOrHigher($request);
+
+        $employees = $this->filteredQuery($request)
+            ->with(['user.roles', 'department', 'jobPosition'])
+            ->orderBy('employee_code')
+            ->get();
+
+        return response()->streamDownload(function () use ($employees) {
+            $stream = fopen('php://output', 'w');
+            fwrite($stream, "\xEF\xBB\xBF");
+            fputcsv($stream, ['Employee Code', 'Name', 'Email', 'Role', 'Department', 'Position', 'Hire Date', 'Status']);
+
+            foreach ($employees as $employee) {
+                fputcsv($stream, [
+                    $this->csvCell($employee->employee_code),
+                    $this->csvCell($employee->user?->name),
+                    $this->csvCell($employee->user?->email),
+                    $this->csvCell($employee->user?->roles?->first()?->name),
+                    $this->csvCell($employee->department?->name),
+                    $this->csvCell($employee->jobPosition?->title),
+                    $employee->hire_date?->format('Y-m-d'),
+                    $this->csvCell($employee->status),
+                ]);
+            }
+
+            fclose($stream);
+        }, 'employees-'.now()->format('Y-m-d').'.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    private function filteredQuery(Request $request): Builder
+    {
+        $query = Employee::query();
+
+        if ($request->filled('department_id')) {
+            $query->where('department_id', $request->integer('department_id'));
+        }
+
+        if ($request->filled('job_position_id')) {
+            $query->where('job_position_id', $request->integer('job_position_id'));
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', $request->string('status'));
+        }
+
+        if ($request->filled('search')) {
+            $search = '%'.strtolower(trim($request->string('search'))).'%';
+            $query->where(function (Builder $employeeQuery) use ($search) {
+                $employeeQuery->whereRaw('LOWER(employee_code) LIKE ?', [$search])
+                    ->orWhereHas('user', function (Builder $userQuery) use ($search) {
+                        $userQuery->whereRaw('LOWER(name) LIKE ?', [$search])
+                            ->orWhereRaw('LOWER(email) LIKE ?', [$search]);
+                    });
+            });
+        }
+
+        return $query;
+    }
+
+    private function csvCell(mixed $value): string
+    {
+        $cell = (string) ($value ?? '');
+
+        return preg_match('/^[=+\-@\t\r]/', $cell) ? "'".$cell : $cell;
     }
 }

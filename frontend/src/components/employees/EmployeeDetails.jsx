@@ -1,0 +1,71 @@
+const statusColors = {
+  active: 'bg-emerald-50 text-emerald-700',
+  inactive: 'bg-slate-100 text-slate-700',
+  terminated: 'bg-red-50 text-red-700',
+}
+
+function Detail({ label, value, icon }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+        <i className={`fa-solid ${icon}`} aria-hidden="true" />
+        {label}
+      </div>
+      <p className="mt-2 text-sm font-medium text-slate-900">{value || '—'}</p>
+    </div>
+  )
+}
+
+export default function EmployeeDetails({ employee, isLoading, canManage, onEdit }) {
+  if (isLoading || !employee) {
+    return <div className="space-y-3" aria-label="Loading employee details">{Array.from({ length: 5 }, (_, index) => <div key={index} className="h-16 animate-pulse rounded-lg bg-slate-100" />)}</div>
+  }
+
+  const initials = employee.user?.name?.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase() || 'NA'
+  const role = employee.user?.roles?.[0]
+  const roleName = typeof role === 'string' ? role : role?.name || 'Employee'
+  const competencies = employee.competencies || []
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col gap-4 rounded-xl bg-brand-dark p-5 text-white sm:flex-row sm:items-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-white/10 text-lg font-bold">{initials}</div>
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-lg font-bold">{employee.user?.name}</h3>
+          <p className="mt-0.5 truncate text-sm text-slate-300">{employee.user?.email}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <span className="rounded-full bg-white/10 px-2.5 py-1">{employee.employee_code}</span>
+            <span className={`rounded-full px-2.5 py-1 font-semibold capitalize ${statusColors[employee.status]}`}>{employee.status}</span>
+          </div>
+        </div>
+        {canManage && <button type="button" onClick={() => onEdit(employee)} className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold transition hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-blue-300"><i className="fa-regular fa-pen-to-square" aria-hidden="true" />Edit</button>}
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Detail label="Department" value={employee.department?.name} icon="fa-building" />
+        <Detail label="Job position" value={employee.job_position?.title} icon="fa-briefcase" />
+        <Detail label="System role" value={roleName} icon="fa-user-shield" />
+        <Detail label="Hire date" value={employee.hire_date ? new Date(String(employee.hire_date).slice(0, 10) + 'T00:00:00').toLocaleDateString() : null} icon="fa-calendar-day" />
+      </div>
+
+      <section aria-labelledby="competencies-heading">
+        <div className="flex items-center justify-between">
+          <h3 id="competencies-heading" className="text-sm font-semibold text-slate-900">Competencies</h3>
+          <span className="text-xs font-medium text-slate-400">{competencies.length} recorded</span>
+        </div>
+        {competencies.length === 0 ? (
+          <div className="mt-3 rounded-lg border border-dashed border-slate-300 p-5 text-center text-sm text-slate-500">No competency assessments recorded.</div>
+        ) : (
+          <div className="mt-3 space-y-2">
+            {competencies.map((entry) => (
+              <div key={entry.id} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2.5">
+                <div><p className="text-sm font-medium text-slate-900">{entry.competency?.name}</p><p className="text-xs text-slate-500">{entry.competency?.category?.name}</p></div>
+                <span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-700">Level {entry.proficiency_level}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}

@@ -52,6 +52,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Employees
     Route::get('/employees', [EmployeeController::class, 'index'])->middleware('cache.api:60');
+    Route::get('/employees/export', [EmployeeController::class, 'export']);
+    Route::patch('/employees/bulk-status', [EmployeeController::class, 'bulkStatus']);
     Route::apiResource('employees', EmployeeController::class)->except(['index']);
 
     // Departments

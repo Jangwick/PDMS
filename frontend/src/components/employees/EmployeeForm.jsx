@@ -1,127 +1,95 @@
 const roleOptions = ['Employee', 'Manager', 'HR Admin']
 const statusOptions = ['active', 'inactive', 'terminated']
+const inputClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
 
-export default function EmployeeForm({
-  form,
-  setForm,
-  formError,
-  editingId,
-  departments,
-  positions,
-  isPending,
-  onSubmit,
-  onCancel,
-}) {
+function Field({ label, htmlFor, hint, children }) {
   return (
-    <form onSubmit={onSubmit}>
+    <div>
+      <label htmlFor={htmlFor} className="text-xs font-semibold text-slate-700">{label}</label>
+      {children}
+      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+    </div>
+  )
+}
+
+export default function EmployeeForm({ form, setForm, formError, editingId, departments, positions, isPending, onSubmit, onCancel }) {
+  const availablePositions = form.department_id
+    ? positions?.filter((position) => String(position.department_id) === String(form.department_id))
+    : positions
+
+  const update = (field) => (event) => setForm({ ...form, [field]: event.target.value })
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-5">
       {formError && (
-        <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm flex items-center gap-2">
-          <i className="fa-solid fa-circle-exclamation"></i>
-          {formError}
+        <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
+          <i className="fa-solid fa-circle-exclamation mt-0.5" aria-hidden="true" />
+          <span>{formError}</span>
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-5">
-        <input
-          required
-          placeholder="Full name"
-          value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        />
-        <input
-          required
-          type="email"
-          placeholder="Email address"
-          value={form.email}
-          onChange={(e) => setForm({ ...form, email: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        />
-        <input
-          type="password"
-          placeholder={editingId ? 'New password (leave blank to keep)' : 'Password (min 8 characters)'}
-          value={form.password}
-          onChange={(e) => setForm({ ...form, password: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        />
-        <select
-          value={form.role}
-          onChange={(e) => setForm({ ...form, role: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        >
-          {roleOptions.map((role) => (
-            <option key={role} value={role}>
-              {role}
-            </option>
-          ))}
-        </select>
-        <input
-          required
-          placeholder="Employee code"
-          value={form.employee_code}
-          onChange={(e) => setForm({ ...form, employee_code: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        />
-        <select
-          required
-          value={form.department_id}
-          onChange={(e) => setForm({ ...form, department_id: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        >
-          <option value="">Select department</option>
-          {departments?.map((dept) => (
-            <option key={dept.id} value={dept.id}>
-              {dept.name}
-            </option>
-          ))}
-        </select>
-        <select
-          required
-          value={form.job_position_id}
-          onChange={(e) => setForm({ ...form, job_position_id: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        >
-          <option value="">Select position</option>
-          {positions?.map((pos) => (
-            <option key={pos.id} value={pos.id}>
-              {pos.title}
-            </option>
-          ))}
-        </select>
-        <input
-          required
-          type="date"
-          value={form.hire_date}
-          onChange={(e) => setForm({ ...form, hire_date: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        />
-        <select
-          value={form.status}
-          onChange={(e) => setForm({ ...form, status: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
-        >
-          {statusOptions.map((status) => (
-            <option key={status} value={status}>
-              {status.charAt(0).toUpperCase() + status.slice(1)}
-            </option>
-          ))}
-        </select>
-      </div>
+      <section aria-labelledby="account-details-heading">
+        <div className="mb-3">
+          <h3 id="account-details-heading" className="text-sm font-semibold text-slate-900">Account details</h3>
+          <p className="mt-0.5 text-xs text-slate-500">Login identity and access role.</p>
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Field label="Full name" htmlFor="employee-name">
+            <input id="employee-name" required autoComplete="name" value={form.name} onChange={update('name')} placeholder="e.g. Taylor Morgan" className={inputClass} />
+          </Field>
+          <Field label="Email address" htmlFor="employee-email">
+            <input id="employee-email" required type="email" autoComplete="email" value={form.email} onChange={update('email')} placeholder="name@company.com" className={inputClass} />
+          </Field>
+          <Field label={editingId ? 'New password' : 'Temporary password'} htmlFor="employee-password" hint={editingId ? 'Leave blank to keep the current password.' : 'Minimum 8 characters.'}>
+            <input id="employee-password" required={!editingId} minLength={8} type="password" autoComplete="new-password" value={form.password} onChange={update('password')} placeholder={editingId ? 'Optional' : 'Enter a secure password'} className={inputClass} />
+          </Field>
+          <Field label="System role" htmlFor="employee-role">
+            <select id="employee-role" value={form.role} onChange={update('role')} className={inputClass}>
+              {roleOptions.map((role) => <option key={role} value={role}>{role}</option>)}
+            </select>
+          </Field>
+        </div>
+      </section>
 
-      <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="bg-brand-blue hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-70"
-        >
-          {isPending ? 'Saving...' : editingId ? 'Update Employee' : 'Save Employee'}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
-        >
-          Cancel
+      <div className="border-t border-slate-200" />
+
+      <section aria-labelledby="employment-details-heading">
+        <div className="mb-3">
+          <h3 id="employment-details-heading" className="text-sm font-semibold text-slate-900">Employment details</h3>
+          <p className="mt-0.5 text-xs text-slate-500">Organization assignment and employment status.</p>
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Field label="Employee code" htmlFor="employee-code">
+            <input id="employee-code" required value={form.employee_code} onChange={update('employee_code')} placeholder="e.g. EMP-026" className={inputClass} />
+          </Field>
+          <Field label="Hire date" htmlFor="employee-hire-date">
+            <input id="employee-hire-date" required type="date" value={form.hire_date} onChange={update('hire_date')} className={inputClass} />
+          </Field>
+          <Field label="Department" htmlFor="employee-department">
+            <select id="employee-department" required value={form.department_id} onChange={(event) => setForm({ ...form, department_id: event.target.value, job_position_id: '' })} className={inputClass}>
+              <option value="">Select department</option>
+              {departments?.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Job position" htmlFor="employee-position">
+            <select id="employee-position" required value={form.job_position_id} onChange={update('job_position_id')} className={inputClass}>
+              <option value="">Select position</option>
+              {availablePositions?.map((position) => <option key={position.id} value={position.id}>{position.title}</option>)}
+            </select>
+          </Field>
+          <Field label="Employment status" htmlFor="employee-status">
+            <select id="employee-status" value={form.status} onChange={update('status')} className={inputClass}>
+              {statusOptions.map((status) => <option key={status} value={status}>{status.charAt(0).toUpperCase() + status.slice(1)}</option>)}
+            </select>
+          </Field>
+        </div>
+      </section>
+
+      <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
+        <button type="button" onClick={onCancel} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300">Cancel</button>
+        <button type="submit" disabled={isPending} className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-900 focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60">
+          <i className={`fa-solid ${isPending ? 'fa-circle-notch animate-spin' : 'fa-floppy-disk'}`} aria-hidden="true" />
+          {isPending ? 'Saving employee...' : editingId ? 'Update employee' : 'Add employee'}
         </button>
       </div>
     </form>
