@@ -30,7 +30,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', function () {
-    return response()->json(['status' => 'ok']);
+    return response()->json([
+        'status' => 'ok',
+        'commit' => env('VERCEL_GIT_COMMIT_SHA'),
+    ]);
 });
 
 Route::post('/register', [AuthController::class, 'register']);
