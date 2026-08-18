@@ -14,7 +14,7 @@ export default function MainLayout({ children }) {
 
           <footer className="mt-8 pt-4 border-t border-slate-200 flex flex-col md:flex-row justify-between items-center gap-4 pb-2">
             <p className="text-xs text-slate-500">
-              &copy; {new Date().getFullYear()} HR1 System. All rights reserved.
+              &copy; {new Date().getFullYear()} Performance &amp; Development. All rights reserved.
             </p>
             <div className="flex items-center gap-4 text-xs text-slate-500">
               <a className="hover:text-brand-blue" href="#">

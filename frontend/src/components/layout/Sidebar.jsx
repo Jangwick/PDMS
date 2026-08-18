@@ -30,11 +30,8 @@ export default function Sidebar() {
         <div className="h-16 flex items-center px-6 border-b border-slate-700">
           <div className="flex items-center gap-2">
             <i className="fa-solid fa-users-gear text-2xl text-blue-400"></i>
-            <span className="text-xl font-bold tracking-wider">
-              HR1
-              <span className="text-xs font-normal block -mt-1 text-slate-400">
-                SYSTEM
-              </span>
+            <span className="text-sm font-bold tracking-tight leading-tight block">
+              Performance &amp; Development
             </span>
           </div>
         </div>

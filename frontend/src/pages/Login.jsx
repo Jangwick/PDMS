@@ -43,7 +43,7 @@ export default function Login() {
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand-blue text-white mb-4">
             <i className="fa-solid fa-users-gear text-2xl"></i>
           </div>
-          <h1 className="text-2xl font-bold text-slate-800">HR1 SYSTEM</h1>
+          <h1 className="text-2xl font-bold text-slate-800">Performance &amp; Development</h1>
           <p className="text-sm text-slate-500 mt-1">
             Performance & Development Management
           </p>
@@ -133,7 +133,7 @@ export default function Login() {
         </form>
 
         <p className="text-center text-xs text-slate-500 mt-6">
-          &copy; {new Date().getFullYear()} HR1 System. All rights reserved.
+          &copy; {new Date().getFullYear()} Performance &amp; Development. All rights reserved.
         </p>
       </div>
     </div>
