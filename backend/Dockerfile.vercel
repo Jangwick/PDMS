@@ -30,10 +30,7 @@ COPY . .
 # Copy Caddyfile
 COPY Caddyfile /etc/caddy/Caddyfile
 
-# Remove storage dir from repo copy — public/index.php creates
-# the /tmp/storage symlink at runtime when the container starts
-RUN rm -rf storage
-
+# Set env before runtime cache generation
 ENV PORT=80
 ENV APP_ENV=production
 ENV APP_DEBUG=false
@@ -46,5 +43,15 @@ ENV APP_PACKAGES_CACHE=/tmp/packages.php
 ENV APP_ROUTES_CACHE=/tmp/routes.php
 ENV APP_SERVICES_CACHE=/tmp/services.php
 ENV VIEW_COMPILED_PATH=/tmp/views
+
+# Pre-generate Laravel cache files and pre-create writable directories
+# This avoids runtime failures when the app tries to write to read-only paths
+RUN mkdir -p /tmp/storage/framework/views /tmp/storage/framework/cache /tmp/storage/framework/sessions /tmp/storage/logs /tmp/views && \
+    rm -rf storage && \
+    ln -sf /tmp/storage storage && \
+    chmod -R 777 /tmp/storage /tmp/views
+
+# Run package discover and config cache (does not need DB)
+RUN php artisan package:discover --ansi 2>&1 || true
 
 CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]

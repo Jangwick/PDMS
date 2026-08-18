@@ -9,6 +9,7 @@ define('LARAVEL_START', microtime(true));
 $tmpDirs = [
     '/tmp/storage/framework/views',
     '/tmp/storage/framework/cache',
+    '/tmp/storage/framework/cache/data',
     '/tmp/storage/framework/sessions',
     '/tmp/storage/logs',
     '/tmp/views',
@@ -18,13 +19,14 @@ foreach ($tmpDirs as $dir) {
         @mkdir($dir, 0777, true);
     }
 }
-// Create storage symlink if it doesn't exist or is broken
+
+// Ensure storage symlink exists and points to a valid /tmp/storage
 $storageLink = __DIR__.'/../storage';
-if (!is_link($storageLink) && !is_dir($storageLink)) {
-    @symlink('/tmp/storage', $storageLink);
-} elseif (is_link($storageLink) && !is_dir(readlink($storageLink))) {
+$storageTarget = '/tmp/storage';
+$currentTarget = @readlink($storageLink);
+if ($currentTarget === false || $currentTarget !== $storageTarget || !is_dir($storageTarget)) {
     @unlink($storageLink);
-    @symlink('/tmp/storage', $storageLink);
+    @symlink($storageTarget, $storageLink);
 }
 
 // Determine if the application is in maintenance mode...

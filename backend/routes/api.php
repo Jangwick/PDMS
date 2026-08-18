@@ -35,28 +35,36 @@ Route::get('/health', function () {
 
 // Temporary diagnostic - remove after fixing
 Route::get('/diag', function () {
-    $pw = env('DB_PASSWORD', '');
-    $pwLen = strlen($pw);
-    $pwFirst = $pwLen > 0 ? substr($pw, 0, 2) : '';
-    $pwLast = $pwLen > 2 ? substr($pw, -2) : '';
-    $pwHash = hash('sha256', $pw);
-
-    // Also check what Laravel config sees
-    $configPw = config('database.connections.pgsql.password');
-    $configLen = strlen($configPw);
-
-    return response()->json([
-        'env_password_length' => $pwLen,
-        'env_password_first2' => $pwFirst,
-        'env_password_last2' => $pwLast,
-        'env_password_sha256' => $pwHash,
-        'config_password_length' => $configLen,
+    $info = [
+        'php' => PHP_VERSION,
+        'app_env' => app()->environment(),
+        'cache_store' => config('cache.default'),
+        'storage_link' => @readlink(storage_path()) ?: 'none',
+        'storage_writable' => is_writable(storage_path()) ? true : false,
         'db_host' => config('database.connections.pgsql.host'),
         'db_username' => config('database.connections.pgsql.username'),
         'db_database' => config('database.connections.pgsql.database'),
-        'cache_store' => config('cache.default'),
-        'app_env' => app()->environment(),
-    ], 200, [], JSON_PRETTY_PRINT);
+    ];
+
+    // Test database connection
+    try {
+        $info['db_users_count'] = \DB::table('users')->count();
+        $info['db_connected'] = true;
+    } catch (\Exception $e) {
+        $info['db_connected'] = false;
+        $info['db_error'] = $e->getMessage();
+    }
+
+    // Test controller can be resolved
+    try {
+        $controller = app()->make(App\Http\Controllers\GoalController::class);
+        $info['goal_controller_resolved'] = true;
+    } catch (\Exception $e) {
+        $info['goal_controller_resolved'] = false;
+        $info['goal_controller_error'] = $e->getMessage();
+    }
+
+    return response()->json($info, 200, [], JSON_PRETTY_PRINT);
 });
 
 Route::post('/register', [AuthController::class, 'register']);
