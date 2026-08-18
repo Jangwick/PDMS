@@ -1,18 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  PieChart,
-  Pie,
-  Cell,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
+  Chart as ChartJS,
+  ArcElement,
+  BarElement,
+  CategoryScale,
+  LinearScale,
   Tooltip,
-  ResponsiveContainer,
-} from 'recharts'
+  Legend,
+} from 'chart.js'
+import { Pie, Bar } from 'react-chartjs-2'
 import MainLayout from '../components/layout/MainLayout'
 import { api } from '../lib/api'
+
+ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend)
 
 const reportStats = [
   { title: 'Employees', key: 'employees', subKey: 'active_employees', icon: 'bi-people-fill', iconBg: 'bg-brand-dark', iconColor: 'text-white' },
@@ -41,7 +41,54 @@ const typeLabels = {
   training: 'Training',
 }
 
-const PIE_COLORS = ['#1e3a8a', '#2563eb', '#f59e0b', '#10b981', '#8b5cf6', '#ef4444', '#06b6d4', '#ec4899']
+const PALETTE = ['#1e3a8a', '#2563eb', '#f59e0b', '#10b981', '#8b5cf6', '#ef4444', '#06b6d4', '#ec4899']
+
+function toPieData(items) {
+  return {
+    labels: items.map((i) => i.name),
+    datasets: [
+      {
+        data: items.map((i) => i.value),
+        backgroundColor: items.map((_, idx) => PALETTE[idx % PALETTE.length]),
+        borderColor: '#fff',
+        borderWidth: 2,
+      },
+    ],
+  }
+}
+
+function toBarData(items, color) {
+  return {
+    labels: items.map((i) => i.name),
+    datasets: [
+      {
+        label: 'Count',
+        data: items.map((i) => i.value),
+        backgroundColor: color,
+        borderRadius: 6,
+        maxBarThickness: 50,
+      },
+    ],
+  }
+}
+
+const pieOptions = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: {
+    legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+  },
+}
+
+const barOptions = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { display: false } },
+  scales: {
+    x: { ticks: { font: { size: 11 } }, grid: { display: false } },
+    y: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } }, grid: { color: '#f1f5f9' } },
+  },
+}
 
 function ChartCard({ title, children, height = 280 }) {
   return (
@@ -98,9 +145,18 @@ export default function Reports() {
   const enrollmentStats = charts?.enrollment_stats || []
   const perfDist = charts?.performance_distribution || []
 
-  // Convert status objects to arrays for charts
   const recByStatusArr = Object.entries(recByStatus).map(([name, value]) => ({ name, value }))
   const trainingByStatusArr = Object.entries(trainingByStatus).map(([name, value]) => ({ name, value }))
+
+  // Chart data objects — Chart.js handles re-renders efficiently
+  const empDeptData = toPieData(empByDept)
+  const recCategoryData = toBarData(recByCategory, '#f59e0b')
+  const recStatusData = toPieData(recByStatusArr)
+  const trainingStatusData = toPieData(trainingByStatusArr)
+  const coursesPubData = toPieData(coursesByPub)
+  const successionData = toBarData(successionReadiness, '#8b5cf6')
+  const perfDistData = toBarData(perfDist, '#2563eb')
+  const enrollmentData = toPieData(enrollmentStats)
 
   return (
     <MainLayout>
@@ -170,24 +226,7 @@ export default function Reports() {
           {chartsLoading || empByDept.length === 0 ? (
             <EmptyChart />
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={empByDept}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={90}
-                  label={(entry) => `${entry.name}: ${entry.value}`}
-                >
-                  {empByDept.map((_, index) => (
-                    <Cell key={index} fill={PIE_COLORS[index % PIE_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
+            <Pie data={empDeptData} options={pieOptions} />
           )}
         </ChartCard>
 
@@ -195,15 +234,7 @@ export default function Reports() {
           {chartsLoading || recByCategory.length === 0 ? (
             <EmptyChart />
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={recByCategory} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} angle={-15} textAnchor="end" height={60} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Bar dataKey="value" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <Bar data={recCategoryData} options={barOptions} />
           )}
         </ChartCard>
       </div>
@@ -214,24 +245,7 @@ export default function Reports() {
           {chartsLoading || recByStatusArr.length === 0 ? (
             <EmptyChart />
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={recByStatusArr}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={70}
-                  label={(entry) => `${entry.name}: ${entry.value}`}
-                >
-                  {recByStatusArr.map((_, index) => (
-                    <Cell key={index} fill={PIE_COLORS[index % PIE_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
+            <Pie data={recStatusData} options={pieOptions} />
           )}
         </ChartCard>
 
@@ -239,24 +253,7 @@ export default function Reports() {
           {chartsLoading || trainingByStatusArr.length === 0 ? (
             <EmptyChart />
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={trainingByStatusArr}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={70}
-                  label={(entry) => `${entry.name}: ${entry.value}`}
-                >
-                  {trainingByStatusArr.map((_, index) => (
-                    <Cell key={index} fill={PIE_COLORS[index % PIE_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
+            <Pie data={trainingStatusData} options={pieOptions} />
           )}
         </ChartCard>
 
@@ -264,24 +261,7 @@ export default function Reports() {
           {chartsLoading || coursesByPub.length === 0 ? (
             <EmptyChart />
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={coursesByPub}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={70}
-                  label={(entry) => `${entry.name}: ${entry.value}`}
-                >
-                  {coursesByPub.map((_, index) => (
-                    <Cell key={index} fill={PIE_COLORS[index % PIE_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
+            <Pie data={coursesPubData} options={pieOptions} />
           )}
         </ChartCard>
       </div>
@@ -292,15 +272,7 @@ export default function Reports() {
           {chartsLoading || successionReadiness.length === 0 ? (
             <EmptyChart />
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={successionReadiness} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Bar dataKey="value" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <Bar data={successionData} options={barOptions} />
           )}
         </ChartCard>
 
@@ -308,15 +280,7 @@ export default function Reports() {
           {chartsLoading || perfDist.every((d) => d.value === 0) ? (
             <EmptyChart />
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={perfDist} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} angle={-15} textAnchor="end" height={60} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Bar dataKey="value" fill="#2563eb" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            <Bar data={perfDistData} options={barOptions} />
           )}
         </ChartCard>
       </div>
@@ -325,24 +289,7 @@ export default function Reports() {
       {enrollmentStats.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
           <ChartCard title="Course Enrollment Status">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={enrollmentStats}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={90}
-                  label={(entry) => `${entry.name}: ${entry.value}`}
-                >
-                  {enrollmentStats.map((_, index) => (
-                    <Cell key={index} fill={PIE_COLORS[index % PIE_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
+            <Pie data={enrollmentData} options={pieOptions} />
           </ChartCard>
         </div>
       )}
