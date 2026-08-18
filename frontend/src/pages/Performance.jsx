@@ -1,33 +1,55 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
+import Modal from '../components/ui/Modal'
+import PerformanceReviewForm from '../components/performance/PerformanceReviewForm'
+import PerformanceCycleForm from '../components/performance/PerformanceCycleForm'
+import PerformanceReviewList from '../components/performance/PerformanceReviewList'
+import PerformanceCycleList from '../components/performance/PerformanceCycleList'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
 
-const statusColors = {
-  draft: 'bg-slate-100 text-slate-600',
-  pending: 'bg-amber-50 text-amber-600',
-  self_review: 'bg-blue-50 text-brand-blue',
-  manager_review: 'bg-purple-50 text-purple-600',
-  completed: 'bg-emerald-50 text-emerald-600',
+const initialReviewForm = {
+  performance_cycle_id: '',
+  employee_id: '',
+  manager_id: '',
+  status: 'pending',
+  overall_score: '',
+  summary: '',
+}
+
+const initialCycleForm = {
+  name: '',
+  start_date: '',
+  end_date: '',
+  status: 'planning',
 }
 
 export default function Performance() {
   const queryClient = useQueryClient()
   const { user } = useAuthStore()
+  const [activeTab, setActiveTab] = useState('reviews')
+  const [reviewModal, setReviewModal] = useState(false)
+  const [cycleModal, setCycleModal] = useState(false)
+  const [editingReviewId, setEditingReviewId] = useState(null)
+  const [editingCycleId, setEditingCycleId] = useState(null)
+  const [reviewForm, setReviewForm] = useState(initialReviewForm)
+  const [cycleForm, setCycleForm] = useState(initialCycleForm)
+  const [reviewFormError, setReviewFormError] = useState('')
+  const [cycleFormError, setCycleFormError] = useState('')
 
-  const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({
-    performance_cycle_id: '',
-    employee_id: '',
-    status: 'pending',
-    overall_score: '',
-  })
-
-  const { data, isLoading, isError, error } = useQuery({
+  const { data: reviews, isLoading: reviewsLoading } = useQuery({
     queryKey: ['performance-reviews'],
     queryFn: async () => {
-      const { data } = await api.get('/performance-reviews')
+      const { data } = await api.get('/performance-reviews?per_page=100')
+      return data
+    },
+  })
+
+  const { data: cycles, isLoading: cyclesLoading } = useQuery({
+    queryKey: ['performance-cycles'],
+    queryFn: async () => {
+      const { data } = await api.get('/performance-cycles?per_page=100')
       return data
     },
   })
@@ -40,242 +62,242 @@ export default function Performance() {
     },
   })
 
-  const employeeMap = useMemo(() => {
-    const map = {}
-    employees?.forEach((emp) => {
-      map[emp.id] = emp
-    })
-    return map
-  }, [employees])
-
-  const cycles = useMemo(() => {
-    const map = new Map()
-    data?.data?.forEach((review) => {
-      if (review.cycle) {
-        map.set(review.cycle.id, review.cycle)
-      }
-    })
-    return Array.from(map.values())
-  }, [data])
-
   const createReview = useMutation({
     mutationFn: (payload) => api.post('/performance-reviews', payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['performance-reviews'] })
-      setShowForm(false)
-      setForm({
-        performance_cycle_id: '',
-        employee_id: '',
-        status: 'pending',
-        overall_score: '',
-      })
+      resetReviewForm()
     },
+    onError: (err) => setReviewFormError(err?.response?.data?.message || 'Failed to create review.'),
   })
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    createReview.mutate({
-      performance_cycle_id: Number(form.performance_cycle_id),
-      employee_id: Number(form.employee_id),
-      manager_id: user?.id,
-      status: form.status,
-      overall_score: form.overall_score === '' ? null : Number(form.overall_score),
-    })
+  const updateReview = useMutation({
+    mutationFn: ({ id, payload }) => api.put(`/performance-reviews/${id}`, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['performance-reviews'] })
+      resetReviewForm()
+    },
+    onError: (err) => setReviewFormError(err?.response?.data?.message || 'Failed to update review.'),
+  })
+
+  const deleteReview = useMutation({
+    mutationFn: (id) => api.delete(`/performance-reviews/${id}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['performance-reviews'] }),
+  })
+
+  const createCycle = useMutation({
+    mutationFn: (payload) => api.post('/performance-cycles', payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['performance-cycles'] })
+      resetCycleForm()
+    },
+    onError: (err) => setCycleFormError(err?.response?.data?.message || 'Failed to create cycle.'),
+  })
+
+  const updateCycle = useMutation({
+    mutationFn: ({ id, payload }) => api.put(`/performance-cycles/${id}`, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['performance-cycles'] })
+      resetCycleForm()
+    },
+    onError: (err) => setCycleFormError(err?.response?.data?.message || 'Failed to update cycle.'),
+  })
+
+  const deleteCycle = useMutation({
+    mutationFn: (id) => api.delete(`/performance-cycles/${id}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['performance-cycles'] }),
+  })
+
+  const resetReviewForm = () => {
+    setReviewForm(initialReviewForm)
+    setReviewFormError('')
+    setEditingReviewId(null)
+    setReviewModal(false)
   }
 
-  const getEmployeeName = (review) => {
-    if (review.employee?.user?.name) {
-      return review.employee.user.name
+  const resetCycleForm = () => {
+    setCycleForm(initialCycleForm)
+    setCycleFormError('')
+    setEditingCycleId(null)
+    setCycleModal(false)
+  }
+
+  const startReviewEdit = (review) => {
+    setReviewForm({
+      performance_cycle_id: review.performance_cycle_id,
+      employee_id: review.employee_id,
+      manager_id: review.manager_id,
+      status: review.status,
+      overall_score: review.overall_score ?? '',
+      summary: review.summary ?? '',
+    })
+    setEditingReviewId(review.id)
+    setReviewFormError('')
+    setReviewModal(true)
+  }
+
+  const startCycleEdit = (cycle) => {
+    setCycleForm({
+      name: cycle.name,
+      start_date: cycle.start_date,
+      end_date: cycle.end_date,
+      status: cycle.status,
+    })
+    setEditingCycleId(cycle.id)
+    setCycleFormError('')
+    setCycleModal(true)
+  }
+
+  const handleReviewSubmit = (e) => {
+    e.preventDefault()
+    setReviewFormError('')
+
+    const payload = {
+      ...reviewForm,
+      manager_id: user?.id,
+      performance_cycle_id: Number(reviewForm.performance_cycle_id),
+      employee_id: Number(reviewForm.employee_id),
+      overall_score: reviewForm.overall_score === '' ? null : Number(reviewForm.overall_score),
     }
-    const emp = employeeMap[review.employee_id]
-    return emp?.user?.name || `Employee #${review.employee_id}`
+
+    if (editingReviewId) {
+      updateReview.mutate({ id: editingReviewId, payload })
+    } else {
+      createReview.mutate(payload)
+    }
+  }
+
+  const handleCycleSubmit = (e) => {
+    e.preventDefault()
+    setCycleFormError('')
+
+    if (editingCycleId) {
+      updateCycle.mutate({ id: editingCycleId, payload: cycleForm })
+    } else {
+      createCycle.mutate(cycleForm)
+    }
+  }
+
+  const handleDeleteReview = (review) => {
+    if (window.confirm(`Delete review for ${review.employee?.user?.name || 'this employee'}?`)) {
+      deleteReview.mutate(review.id)
+    }
+  }
+
+  const handleDeleteCycle = (cycle) => {
+    if (window.confirm(`Delete cycle "${cycle.name}"?`)) {
+      deleteCycle.mutate(cycle.id)
+    }
   }
 
   return (
     <MainLayout>
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end mb-6 gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Performance Management</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Manage employee performance reviews and evaluation cycles.
-          </p>
+          <p className="text-sm text-slate-500 mt-1">Manage employee performance reviews and evaluation cycles.</p>
         </div>
+        <div className="flex items-center gap-2">
+          {activeTab === 'reviews' ? (
+            <button
+              onClick={() => {
+                resetReviewForm()
+                setReviewModal(true)
+              }}
+              className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+            >
+              <i className="fa-solid fa-plus text-xs"></i>
+              Add Review
+            </button>
+          ) : (
+            <button
+              onClick={() => {
+                resetCycleForm()
+                setCycleModal(true)
+              }}
+              className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+            >
+              <i className="fa-solid fa-plus text-xs"></i>
+              Add Cycle
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-4 border-b border-slate-200 mb-6">
         <button
-          onClick={() => setShowForm(!showForm)}
-          className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+          onClick={() => setActiveTab('reviews')}
+          className={`pb-2 text-sm font-medium transition-colors ${
+            activeTab === 'reviews'
+              ? 'text-brand-blue border-b-2 border-brand-blue'
+              : 'text-slate-500 hover:text-slate-700'
+          }`}
         >
-          <i className="fa-solid fa-plus text-xs"></i>
-          {showForm ? 'Cancel' : 'Add Review'}
+          Reviews
+        </button>
+        <button
+          onClick={() => setActiveTab('cycles')}
+          className={`pb-2 text-sm font-medium transition-colors ${
+            activeTab === 'cycles'
+              ? 'text-brand-blue border-b-2 border-brand-blue'
+              : 'text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          Cycles
         </button>
       </div>
 
-      {showForm && (
-        <form
-          onSubmit={handleSubmit}
-          className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 mb-6"
-        >
-          <h2 className="text-base font-semibold text-slate-800 mb-4">
-            Create Performance Review
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-            {cycles.length > 0 ? (
-              <select
-                required
-                value={form.performance_cycle_id}
-                onChange={(e) =>
-                  setForm({ ...form, performance_cycle_id: e.target.value })
-                }
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-              >
-                <option value="">Select cycle</option>
-                {cycles.map((cycle) => (
-                  <option key={cycle.id} value={cycle.id}>
-                    {cycle.name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                type="number"
-                required
-                placeholder="Performance cycle ID"
-                value={form.performance_cycle_id}
-                onChange={(e) =>
-                  setForm({ ...form, performance_cycle_id: e.target.value })
-                }
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-              />
-            )}
+      <Modal
+        isOpen={reviewModal}
+        onClose={resetReviewForm}
+        title={editingReviewId ? 'Edit Performance Review' : 'Add Performance Review'}
+      >
+        <PerformanceReviewForm
+          form={reviewForm}
+          setForm={setReviewForm}
+          formError={reviewFormError}
+          editingId={editingReviewId}
+          cycles={cycles?.data || []}
+          employees={employees}
+          employeesLoading={employeesLoading}
+          user={user}
+          isPending={createReview.isPending || updateReview.isPending}
+          onSubmit={handleReviewSubmit}
+          onCancel={resetReviewForm}
+        />
+      </Modal>
 
-            <select
-              required
-              value={form.employee_id}
-              onChange={(e) => setForm({ ...form, employee_id: e.target.value })}
-              disabled={employeesLoading}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue disabled:opacity-70"
-            >
-              <option value="">Select employee</option>
-              {employees?.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.user?.name} ({emp.employee_code})
-                </option>
-              ))}
-            </select>
+      <Modal
+        isOpen={cycleModal}
+        onClose={resetCycleForm}
+        title={editingCycleId ? 'Edit Performance Cycle' : 'Add Performance Cycle'}
+      >
+        <PerformanceCycleForm
+          form={cycleForm}
+          setForm={setCycleForm}
+          formError={cycleFormError}
+          editingId={editingCycleId}
+          isPending={createCycle.isPending || updateCycle.isPending}
+          onSubmit={handleCycleSubmit}
+          onCancel={resetCycleForm}
+        />
+      </Modal>
 
-            <select
-              value={form.status}
-              onChange={(e) => setForm({ ...form, status: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            >
-              <option value="draft">Draft</option>
-              <option value="pending">Pending</option>
-              <option value="completed">Completed</option>
-            </select>
-
-            <input
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
-              placeholder="Overall score"
-              value={form.overall_score}
-              onChange={(e) => setForm({ ...form, overall_score: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            />
-
-            <input
-              type="text"
-              readOnly
-              value={`Manager: ${user?.name || 'Current user'}`}
-              className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-sm text-slate-600 md:col-span-2 cursor-not-allowed"
-            />
-          </div>
-
-          {createReview.isError && (
-            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm flex items-center gap-2">
-              <i className="fa-solid fa-circle-exclamation"></i>
-              {createReview.error?.response?.data?.message ||
-                'Failed to create performance review.'}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={
-              createReview.isPending ||
-              !form.performance_cycle_id ||
-              !form.employee_id
-            }
-            className="bg-brand-blue hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-70"
-          >
-            {createReview.isPending ? 'Saving...' : 'Save Review'}
-          </button>
-        </form>
+      {activeTab === 'reviews' ? (
+        <PerformanceReviewList
+          reviews={reviews}
+          isLoading={reviewsLoading}
+          onEdit={startReviewEdit}
+          onDelete={handleDeleteReview}
+        />
+      ) : (
+        <PerformanceCycleList
+          cycles={cycles}
+          isLoading={cyclesLoading}
+          onEdit={startCycleEdit}
+          onDelete={handleDeleteCycle}
+        />
       )}
-
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-        <h2 className="text-base font-semibold text-slate-800 mb-4">Review List</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="border-b border-slate-200 text-xs font-medium text-slate-500 uppercase">
-              <tr>
-                <th className="pb-3 pr-4">Employee</th>
-                <th className="pb-3 pr-4">Manager</th>
-                <th className="pb-3 pr-4">Cycle</th>
-                <th className="pb-3 pr-4">Status</th>
-                <th className="pb-3">Overall Score</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {isLoading ? (
-                <tr>
-                  <td colSpan="5" className="py-6 text-center text-slate-500">
-                    Loading...
-                  </td>
-                </tr>
-              ) : isError ? (
-                <tr>
-                  <td colSpan="5" className="py-6 text-center text-red-500">
-                    {error?.response?.data?.message || 'Error loading reviews.'}
-                  </td>
-                </tr>
-              ) : data?.data?.length === 0 ? (
-                <tr>
-                  <td colSpan="5" className="py-6 text-center text-slate-500">
-                    No performance reviews found.
-                  </td>
-                </tr>
-              ) : (
-                data?.data?.map((review) => (
-                  <tr key={review.id} className="hover:bg-slate-50">
-                    <td className="py-3 pr-4 text-slate-800">
-                      {getEmployeeName(review)}
-                    </td>
-                    <td className="py-3 pr-4 text-slate-600">
-                      {review.manager?.name || '-'}
-                    </td>
-                    <td className="py-3 pr-4 text-slate-600">
-                      {review.cycle?.name || '-'}
-                    </td>
-                    <td className="py-3 pr-4">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                          statusColors[review.status] || 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {review.status || 'pending'}
-                      </span>
-                    </td>
-                    <td className="py-3 text-slate-800">
-                      {review.overall_score ?? '-'}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
     </MainLayout>
   )
 }

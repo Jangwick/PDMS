@@ -1,0 +1,30 @@
+Implement full Performance Management features.
+
+Backend:
+- Add PerformanceCycleController with full CRUD for performance
+  cycles.
+- Register /performance-cycles API resource routes.
+- Fix PerformanceReviewController status validation to match
+  database enum (pending, self_review, manager_review, completed).
+- Default new review status to pending instead of invalid draft.
+- Eager-load employee.user in review index for display.
+- Fix Feedback model table name to use feedbacks table.
+
+Frontend:
+- Redesign Performance.jsx with tabbed Reviews/Cycles views.
+- Add modal-based forms for both reviews and cycles.
+- Add create, edit, and delete for performance reviews and cycles.
+- Add PerformanceReviewForm, PerformanceCycleForm,
+  PerformanceReviewList, and PerformanceCycleList components.
+- Use real /performance-cycles endpoint for cycle selection.
+
+Verified:
+- Vite build and oxlint pass.
+- PHP syntax check on PerformanceReviewController and
+  PerformanceCycleController.
+- cURL end-to-end create, update, list for cycles and reviews.
+- Chrome DevTools MCP shows review/cycle tabs, modals, and data.
+
+Generated with Devin
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

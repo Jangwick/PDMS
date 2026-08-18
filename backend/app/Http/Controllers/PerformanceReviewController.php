@@ -12,7 +12,7 @@ class PerformanceReviewController extends Controller
 {
     public function index(Request $request)
     {
-        $query = PerformanceReview::with(['cycle', 'employee', 'manager', 'assessors.assessor', 'feedbacks']);
+        $query = PerformanceReview::with(['cycle', 'employee.user', 'manager', 'assessors.assessor', 'feedbacks']);
 
         if ($request->has('employee_id')) {
             $query->where('employee_id', $request->input('employee_id'));
@@ -37,12 +37,12 @@ class PerformanceReviewController extends Controller
             'performance_cycle_id' => 'required|exists:performance_cycles,id',
             'employee_id' => 'required|exists:employees,id',
             'manager_id' => 'required|exists:users,id',
-            'status' => 'nullable|string|in:draft,pending,completed',
+            'status' => 'nullable|string|in:pending,self_review,manager_review,completed',
             'overall_score' => 'nullable|numeric|min:0|max:100',
             'summary' => 'nullable|string',
         ]);
 
-        $validated['status'] = $validated['status'] ?? 'draft';
+        $validated['status'] = $validated['status'] ?? 'pending';
 
         $review = PerformanceReview::create($validated);
 
@@ -69,7 +69,7 @@ class PerformanceReviewController extends Controller
             'performance_cycle_id' => 'sometimes|exists:performance_cycles,id',
             'employee_id' => 'sometimes|exists:employees,id',
             'manager_id' => 'sometimes|exists:users,id',
-            'status' => 'nullable|string|in:draft,pending,completed',
+            'status' => 'nullable|string|in:pending,self_review,manager_review,completed',
             'overall_score' => 'nullable|numeric|min:0|max:100',
             'summary' => 'nullable|string',
         ]);

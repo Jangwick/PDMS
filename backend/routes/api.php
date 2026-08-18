@@ -16,6 +16,7 @@ use App\Http\Controllers\JobPositionController;
 use App\Http\Controllers\KpiController;
 use App\Http\Controllers\LearningController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PerformanceCycleController;
 use App\Http\Controllers\PerformanceReviewController;
 use App\Http\Controllers\RecognitionController;
 use App\Http\Controllers\ReportController;
@@ -69,7 +70,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/kpis/{kpi}/measurements', [KpiController::class, 'addMeasurement']);
     Route::apiResource('kpis', KpiController::class);
 
-    // Performance reviews
+    // Performance cycles & reviews
+    Route::apiResource('performance-cycles', PerformanceCycleController::class);
     Route::post('/performance-reviews/{performanceReview}/assessors', [PerformanceReviewController::class, 'addAssessor']);
     Route::post('/performance-reviews/{performanceReview}/feedbacks', [PerformanceReviewController::class, 'submitFeedback']);
     Route::apiResource('performance-reviews', PerformanceReviewController::class);
