@@ -33,6 +33,32 @@ Route::get('/health', function () {
     return response()->json(['status' => 'ok']);
 });
 
+// Temporary diagnostic - remove after fixing
+Route::get('/diag', function () {
+    $pw = env('DB_PASSWORD', '');
+    $pwLen = strlen($pw);
+    $pwFirst = $pwLen > 0 ? substr($pw, 0, 2) : '';
+    $pwLast = $pwLen > 2 ? substr($pw, -2) : '';
+    $pwHash = hash('sha256', $pw);
+
+    // Also check what Laravel config sees
+    $configPw = config('database.connections.pgsql.password');
+    $configLen = strlen($configPw);
+
+    return response()->json([
+        'env_password_length' => $pwLen,
+        'env_password_first2' => $pwFirst,
+        'env_password_last2' => $pwLast,
+        'env_password_sha256' => $pwHash,
+        'config_password_length' => $configLen,
+        'db_host' => config('database.connections.pgsql.host'),
+        'db_username' => config('database.connections.pgsql.username'),
+        'db_database' => config('database.connections.pgsql.database'),
+        'cache_store' => config('cache.default'),
+        'app_env' => app()->environment(),
+    ], 200, [], JSON_PRETTY_PRINT);
+});
+
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 
