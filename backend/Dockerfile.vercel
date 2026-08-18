@@ -37,7 +37,7 @@ RUN rm -rf storage
 ENV PORT=80
 ENV APP_ENV=production
 ENV APP_DEBUG=false
-ENV CACHE_STORE=array
+ENV CACHE_STORE=file
 ENV SESSION_DRIVER=array
 ENV LOG_CHANNEL=stderr
 ENV APP_CONFIG_CACHE=/tmp/config.php

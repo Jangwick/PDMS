@@ -45,7 +45,11 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
-        $user = User::where('email', $validated['email'])->first();
+        // Eager-load roles and permissions to avoid N+1 queries
+        // Each extra query is ~200ms round trip to Supabase Singapore
+        $user = User::where('email', $validated['email'])
+            ->with(['roles.permissions', 'permissions'])
+            ->first();
 
         if (! $user || ! Hash::check($validated['password'], $user->password)) {
             return response()->json(['message' => 'The provided credentials are incorrect.'], 401);

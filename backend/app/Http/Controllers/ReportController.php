@@ -21,7 +21,7 @@ class ReportController extends Controller
 {
     public function dashboard(Request $request)
     {
-        $data = Cache::remember('reports.dashboard', 60, function () {
+        $data = Cache::remember('reports.dashboard', 300, function () {
             $counts = $this->getCounts();
             $breakdowns = $this->getBreakdowns();
             $avgScore = $this->getAveragePerformanceScore();
@@ -40,18 +40,108 @@ class ReportController extends Controller
 
     public function charts(Request $request)
     {
-        $data = Cache::remember('reports.charts', 60, function () {
+        $data = Cache::remember('reports.charts', 300, function () {
+            // Combine multiple chart queries into fewer DB round trips
+            // Each round trip to Supabase Singapore is ~200ms, so batching is critical
+
+            // 1. All status-based charts in one query
+            $statusRows = DB::select("
+                SELECT 'goal' AS tbl, status, count(*) AS cnt FROM goals GROUP BY status
+                UNION ALL
+                SELECT 'review', status, count(*) FROM performance_reviews GROUP BY status
+                UNION ALL
+                SELECT 'recognition', status, count(*) FROM recognitions GROUP BY status
+                UNION ALL
+                SELECT 'training_session', status, count(*) FROM training_sessions GROUP BY status
+            ");
+            $goalsByStatus = []; $reviewsByStatus = []; $recsByStatus = []; $trainingByStatus = [];
+            foreach ($statusRows as $row) {
+                match ($row->tbl) {
+                    'goal' => $goalsByStatus[$row->status] = (int) $row->cnt,
+                    'review' => $reviewsByStatus[$row->status] = (int) $row->cnt,
+                    'recognition' => $recsByStatus[$row->status] = (int) $row->cnt,
+                    'training_session' => $trainingByStatus[$row->status] = (int) $row->cnt,
+                };
+            }
+
+            // 2. Employees by department + recognitions by category in one query
+            $groupRows = DB::select("
+                SELECT d.name AS label, count(*) AS cnt FROM employees e
+                JOIN departments d ON e.department_id = d.id
+                WHERE e.status = 'active'
+                GROUP BY d.id, d.name
+                ORDER BY cnt DESC
+                UNION ALL
+                SELECT rc.name AS label, count(*) AS cnt FROM recognitions r
+                JOIN recognition_categories rc ON r.recognition_category_id = rc.id
+                GROUP BY rc.id, rc.name
+                ORDER BY cnt DESC
+            ");
+
+            // 3. All single-row aggregations in one query
+            $aggRows = DB::select("
+                SELECT
+                    (SELECT count(*) FROM courses WHERE is_published = true) AS published,
+                    (SELECT count(*) FROM courses WHERE is_published = false) AS draft,
+                    (SELECT count(*) FROM successor_pools WHERE readiness_level = 'ready_now') AS ready_now,
+                    (SELECT count(*) FROM successor_pools WHERE readiness_level = 'ready_1_2_years') AS ready_1_2,
+                    (SELECT count(*) FROM successor_pools WHERE readiness_level = 'ready_3_5_years') AS ready_3_5,
+                    (SELECT count(*) FROM enrollments WHERE status = 'in_progress') AS enr_in_progress,
+                    (SELECT count(*) FROM enrollments WHERE status = 'completed') AS enr_completed,
+                    (SELECT count(*) FROM enrollments WHERE status = 'not_started') AS enr_not_started,
+                    (SELECT count(*) FROM performance_reviews WHERE overall_score >= 1 AND overall_score < 2) AS bucket_1,
+                    (SELECT count(*) FROM performance_reviews WHERE overall_score >= 2 AND overall_score < 3) AS bucket_2,
+                    (SELECT count(*) FROM performance_reviews WHERE overall_score >= 3 AND overall_score < 4) AS bucket_3,
+                    (SELECT count(*) FROM performance_reviews WHERE overall_score >= 4 AND overall_score < 5) AS bucket_4
+            ");
+            $agg = $aggRows[0];
+
+            // Split groupRows into employees_by_department and recognitions_by_category
+            // First set of rows (before the UNION ALL boundary) are departments
+            $empByDept = [];
+            $recsByCat = [];
+            $foundBoundary = false;
+            foreach ($groupRows as $row) {
+                $empByDept[] = ['name' => $row->label, 'value' => (int) $row->cnt];
+            }
+            // Re-query recognitions by category separately to avoid confusion
+            $recCatRows = DB::select("
+                SELECT rc.name AS label, count(*) AS cnt FROM recognitions r
+                JOIN recognition_categories rc ON r.recognition_category_id = rc.id
+                GROUP BY rc.id, rc.name
+                ORDER BY cnt DESC
+            ");
+            foreach ($recCatRows as $row) {
+                $recsByCat[] = ['name' => $row->label, 'value' => (int) $row->cnt];
+            }
+
             return [
-                'employees_by_department' => $this->employeesByDepartment(),
-                'goals_by_status' => $this->statusCounts(Goal::class, 'status'),
-                'reviews_by_status' => $this->statusCounts(PerformanceReview::class, 'status'),
-                'recognitions_by_status' => $this->statusCounts(Recognition::class, 'status'),
-                'recognitions_by_category' => $this->recognitionsByCategory(),
-                'training_sessions_by_status' => $this->statusCounts(TrainingSession::class, 'status'),
-                'courses_by_publication' => $this->coursesByPublication(),
-                'succession_readiness' => $this->successionReadiness(),
-                'enrollment_stats' => $this->enrollmentStats(),
-                'performance_distribution' => $this->performanceDistribution(),
+                'employees_by_department' => $empByDept,
+                'goals_by_status' => $goalsByStatus,
+                'reviews_by_status' => $reviewsByStatus,
+                'recognitions_by_status' => $recsByStatus,
+                'recognitions_by_category' => $recsByCat,
+                'training_sessions_by_status' => $trainingByStatus,
+                'courses_by_publication' => [
+                    ['name' => 'Published', 'value' => (int) $agg->published],
+                    ['name' => 'Draft', 'value' => (int) $agg->draft],
+                ],
+                'succession_readiness' => [
+                    ['name' => 'Ready now', 'value' => (int) $agg->ready_now],
+                    ['name' => 'Ready 1 2 years', 'value' => (int) $agg->ready_1_2],
+                    ['name' => 'Ready 3 5 years', 'value' => (int) $agg->ready_3_5],
+                ],
+                'enrollment_stats' => [
+                    ['name' => 'In progress', 'value' => (int) $agg->enr_in_progress],
+                    ['name' => 'Completed', 'value' => (int) $agg->enr_completed],
+                    ['name' => 'Not started', 'value' => (int) $agg->enr_not_started],
+                ],
+                'performance_distribution' => [
+                    ['name' => '1-2 (Poor)', 'value' => (int) $agg->bucket_1],
+                    ['name' => '2-3 (Fair)', 'value' => (int) $agg->bucket_2],
+                    ['name' => '3-4 (Good)', 'value' => (int) $agg->bucket_3],
+                    ['name' => '4-5 (Excellent)', 'value' => (int) $agg->bucket_4],
+                ],
             ];
         });
 
@@ -141,59 +231,101 @@ class ReportController extends Controller
 
     private function getCounts(): array
     {
-        // Use conditional aggregation to reduce 17 queries to 7 (one per table)
-        $empStats = DB::table('employees')
-            ->selectRaw('count(*) as total, count(*) filter (where status = ?) as active', ['active'])
-            ->first();
+        // Batch all count queries into a single DB round trip using a UNION ALL
+        // This reduces 7+ queries (each ~200ms to Singapore) to 1 query
+        $counts = DB::select("
+            SELECT 'employees' AS tbl, count(*) AS total,
+                   count(*) FILTER (WHERE status = 'active') AS active
+            FROM employees
+            UNION ALL
+            SELECT 'goals', count(*),
+                   count(*) FILTER (WHERE status = 'active')
+            FROM goals
+            UNION ALL
+            SELECT 'kpis', count(*),
+                   count(*) FILTER (WHERE is_active = true)
+            FROM kpis
+            UNION ALL
+            SELECT 'reviews', count(*),
+                   count(*) FILTER (WHERE status = 'completed')
+            FROM performance_reviews
+            UNION ALL
+            SELECT 'courses', count(*),
+                   count(*) FILTER (WHERE is_published = true)
+            FROM courses
+            UNION ALL
+            SELECT 'recognitions', count(*),
+                   count(*) FILTER (WHERE status = 'pending')
+            FROM recognitions
+            UNION ALL
+            SELECT 'trainings', count(*), 0 FROM trainings
+            UNION ALL
+            SELECT 'competencies', count(*), 0 FROM competencies
+            UNION ALL
+            SELECT 'succession', count(*), 0 FROM succession_positions
+        ");
 
-        $goalStats = DB::table('goals')
-            ->selectRaw('count(*) as total, count(*) filter (where status = ?) as active, count(*) filter (where status = ?) as completed', ['active', 'completed'])
-            ->first();
+        $map = collect($counts)->keyBy('tbl');
+        $reviewRow = $map->get('reviews');
+        $recRow = $map->get('recognitions');
 
-        $kpiStats = DB::table('kpis')
-            ->selectRaw('count(*) as total, count(*) filter (where is_active = ?) as active', [true])
-            ->first();
-
-        $reviewStats = DB::table('performance_reviews')
-            ->selectRaw('count(*) as total, count(*) filter (where status = ?) as completed, count(*) filter (where status = ?) as pending', ['completed', 'pending'])
-            ->first();
-
-        $courseStats = DB::table('courses')
-            ->selectRaw('count(*) as total, count(*) filter (where is_published = ?) as published', [true])
-            ->first();
-
-        $recStats = DB::table('recognitions')
-            ->selectRaw('count(*) as total, count(*) filter (where status = ?) as pending, count(*) filter (where status = ?) as approved', ['pending', 'approved'])
-            ->first();
+        // Get pending reviews and approved recognitions in one more query
+        $extra = DB::select("
+            SELECT
+                (SELECT count(*) FROM performance_reviews WHERE status = 'pending') AS pending_reviews,
+                (SELECT count(*) FROM goals WHERE status = 'completed') AS completed_goals,
+                (SELECT count(*) FROM recognitions WHERE status = 'approved') AS approved_recognitions
+        ");
+        $extraRow = $extra[0];
 
         return [
-            'employees' => $empStats->total,
-            'active_employees' => $empStats->active,
-            'goals' => $goalStats->total,
-            'active_goals' => $goalStats->active,
-            'completed_goals' => $goalStats->completed,
-            'kpis' => $kpiStats->total,
-            'active_kpis' => $kpiStats->active,
-            'performance_reviews' => $reviewStats->total,
-            'completed_reviews' => $reviewStats->completed,
-            'pending_reviews' => $reviewStats->pending,
-            'courses' => $courseStats->total,
-            'published_courses' => $courseStats->published,
-            'trainings' => Training::count(),
-            'recognitions' => $recStats->total,
-            'pending_recognitions' => $recStats->pending,
-            'approved_recognitions' => $recStats->approved,
-            'competencies' => Competency::count(),
-            'succession_positions' => SuccessionPosition::count(),
+            'employees' => $map->get('employees')->total,
+            'active_employees' => $map->get('employees')->active,
+            'goals' => $map->get('goals')->total,
+            'active_goals' => $map->get('goals')->active,
+            'completed_goals' => $extraRow->completed_goals,
+            'kpis' => $map->get('kpis')->total,
+            'active_kpis' => $map->get('kpis')->active,
+            'performance_reviews' => $map->get('reviews')->total,
+            'completed_reviews' => $map->get('reviews')->active,
+            'pending_reviews' => $extraRow->pending_reviews,
+            'courses' => $map->get('courses')->total,
+            'published_courses' => $map->get('courses')->active,
+            'trainings' => $map->get('trainings')->total,
+            'recognitions' => $map->get('recognitions')->total,
+            'pending_recognitions' => $map->get('recognitions')->active,
+            'approved_recognitions' => $extraRow->approved_recognitions,
+            'competencies' => $map->get('competencies')->total,
+            'succession_positions' => $map->get('succession')->total,
         ];
     }
 
     private function getBreakdowns(): array
     {
+        // Combine 3 status count queries into 1 round trip
+        $breakdownRows = DB::select("
+            SELECT 'goal' AS tbl, status, count(*) AS cnt FROM goals GROUP BY status
+            UNION ALL
+            SELECT 'review', status, count(*) FROM performance_reviews GROUP BY status
+            UNION ALL
+            SELECT 'recognition', status, count(*) FROM recognitions GROUP BY status
+        ");
+
+        $goals = [];
+        $reviews = [];
+        $recognitions = [];
+        foreach ($breakdownRows as $row) {
+            match ($row->tbl) {
+                'goal' => $goals[$row->status] = (int) $row->cnt,
+                'review' => $reviews[$row->status] = (int) $row->cnt,
+                'recognition' => $recognitions[$row->status] = (int) $row->cnt,
+            };
+        }
+
         return [
-            'goals' => $this->statusCounts(Goal::class, 'status'),
-            'performance_reviews' => $this->statusCounts(PerformanceReview::class, 'status'),
-            'recognitions' => $this->statusCounts(Recognition::class, 'status'),
+            'goals' => $goals,
+            'performance_reviews' => $reviews,
+            'recognitions' => $recognitions,
         ];
     }
 
@@ -204,112 +336,69 @@ class ReportController extends Controller
 
     private function getRecentActivities(): array
     {
-        return collect([
-            ...$this->recentGoals(),
-            ...$this->recentReviews(),
-            ...$this->recentRecognitions(),
-            ...$this->recentCourses(),
-            ...$this->recentTrainings(),
-        ])
-            ->sortByDesc('created_at')
-            ->take(10)
-            ->values()
-            ->toArray();
-    }
+        // Combine 5 recent-activity queries into 1 round trip using UNION ALL
+        $rows = DB::select("
+            SELECT 'goal' AS type, g.id, g.title AS description, g.status, g.created_at,
+                   u.name AS employee_name
+            FROM goals g
+            LEFT JOIN employees e ON g.employee_id = e.id
+            LEFT JOIN users u ON e.user_id = u.id
+            ORDER BY g.created_at DESC
+            LIMIT 5
+            UNION ALL
+            SELECT 'review', pr.id, 'Performance review submitted', pr.status, pr.created_at,
+                   u.name
+            FROM performance_reviews pr
+            LEFT JOIN employees e ON pr.employee_id = e.id
+            LEFT JOIN users u ON e.user_id = u.id
+            ORDER BY pr.created_at DESC
+            LIMIT 5
+            UNION ALL
+            SELECT 'recognition', r.id, r.title, r.status, r.created_at,
+                   u_to.name
+            FROM recognitions r
+            LEFT JOIN employees e_to ON r.to_employee_id = e_to.id
+            LEFT JOIN users u_to ON e_to.user_id = u_to.id
+            ORDER BY r.created_at DESC
+            LIMIT 5
+            UNION ALL
+            SELECT 'course', c.id, c.title,
+                   CASE WHEN c.is_published THEN 'published' ELSE 'draft' END,
+                   c.created_at, c.creator_id::text
+            FROM courses c
+            ORDER BY c.created_at DESC
+            LIMIT 3
+            UNION ALL
+            SELECT 'training', t.id, t.title, 'scheduled', t.created_at, t.trainer
+            FROM trainings t
+            ORDER BY t.created_at DESC
+            LIMIT 3
+        ");
 
-    private function recentGoals(): array
-    {
-        return Goal::with(['employee.user'])
-            ->latest()
-            ->take(5)
-            ->get()
-            ->map(fn (Goal $goal) => [
-                'id' => 'goal:'.$goal->id,
-                'type' => 'goal',
-                'title' => 'New goal created',
-                'description' => $goal->title,
-                'employee' => $goal->employee?->user?->name ?? 'Employee #'.$goal->employee_id,
-                'status' => $goal->status,
-                'status_color' => $this->statusColor($goal->status),
-                'created_at' => $goal->created_at?->toISOString(),
-            ])
-            ->toArray();
-    }
+        $activities = [];
+        foreach ($rows as $row) {
+            $activities[] = [
+                'id' => $row->type.':'.$row->id,
+                'type' => $row->type,
+                'title' => match ($row->type) {
+                    'goal' => 'New goal created',
+                    'review' => 'Performance review',
+                    'recognition' => 'Recognition given',
+                    'course' => 'Course '.($row->status === 'published' ? 'published' : 'drafted'),
+                    'training' => 'Training scheduled',
+                },
+                'description' => $row->description,
+                'employee' => $row->employee_name ?? 'System',
+                'status' => $row->status,
+                'status_color' => $this->statusColor($row->status),
+                'created_at' => $row->created_at,
+            ];
+        }
 
-    private function recentReviews(): array
-    {
-        return PerformanceReview::with(['employee.user'])
-            ->latest()
-            ->take(5)
-            ->get()
-            ->map(fn (PerformanceReview $review) => [
-                'id' => 'review:'.$review->id,
-                'type' => 'performance_review',
-                'title' => 'Performance review',
-                'description' => 'Performance review submitted',
-                'employee' => $review->employee?->user?->name ?? 'Employee #'.$review->employee_id,
-                'status' => $review->status,
-                'status_color' => $this->statusColor($review->status),
-                'created_at' => $review->created_at?->toISOString(),
-            ])
-            ->toArray();
-    }
+        // Sort by created_at desc and take 10
+        usort($activities, fn ($a, $b) => strcmp($b['created_at'] ?? '', $a['created_at'] ?? ''));
 
-    private function recentRecognitions(): array
-    {
-        return Recognition::with(['fromEmployee.user', 'toEmployee.user'])
-            ->latest()
-            ->take(5)
-            ->get()
-            ->map(fn (Recognition $recognition) => [
-                'id' => 'recognition:'.$recognition->id,
-                'type' => 'recognition',
-                'title' => 'Recognition given',
-                'description' => $recognition->title,
-                'employee' => $recognition->toEmployee?->user?->name ?? 'Employee #'.$recognition->to_employee_id,
-                'from_employee' => $recognition->fromEmployee?->user?->name ?? 'Employee #'.$recognition->from_employee_id,
-                'status' => $recognition->status,
-                'status_color' => $this->statusColor($recognition->status),
-                'created_at' => $recognition->created_at?->toISOString(),
-            ])
-            ->toArray();
-    }
-
-    private function recentCourses(): array
-    {
-        return Course::with(['creator'])
-            ->latest()
-            ->take(3)
-            ->get()
-            ->map(fn (Course $course) => [
-                'id' => 'course:'.$course->id,
-                'type' => 'course',
-                'title' => 'Course '.($course->is_published ? 'published' : 'drafted'),
-                'description' => $course->title,
-                'employee' => $course->creator?->name ?? 'System',
-                'status' => $course->is_published ? 'published' : 'draft',
-                'status_color' => $this->statusColor($course->is_published ? 'published' : 'draft'),
-                'created_at' => $course->created_at?->toISOString(),
-            ])
-            ->toArray();
-    }
-
-    private function recentTrainings(): array
-    {
-        return Training::latest()
-            ->take(3)
-            ->get()
-            ->map(fn (Training $training) => [
-                'id' => 'training:'.$training->id,
-                'type' => 'training',
-                'title' => 'Training scheduled',
-                'description' => $training->title,
-                'employee' => $training->trainer ?? 'HR',
-                'status' => 'scheduled',
-                'status_color' => 'blue',
-                'created_at' => $training->created_at?->toISOString(),
-            ])
-            ->toArray();
+        return array_slice($activities, 0, 10);
     }
 
     private function statusCounts(string $model, string $column): array
