@@ -20,7 +20,7 @@ class Competency extends Model
 
     public function category()
     {
-        return $this->belongsTo(CompetencyCategory::class);
+        return $this->belongsTo(CompetencyCategory::class, 'competency_category_id');
     }
 
     public function employeeCompetencies()

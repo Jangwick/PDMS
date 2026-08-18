@@ -11,7 +11,7 @@ class CompetencyProfileController extends Controller
 {
     public function index(Request $request)
     {
-        $query = EmployeeCompetency::with(['employee', 'competency.category', 'assessor']);
+        $query = EmployeeCompetency::with(['employee.user', 'competency.category', 'assessor']);
 
         if ($request->has('employee_id')) {
             $query->where('employee_id', $request->input('employee_id'));
@@ -40,12 +40,12 @@ class CompetencyProfileController extends Controller
 
         $competency = EmployeeCompetency::create($validated);
 
-        return response()->json($competency->load(['employee', 'competency.category', 'assessor']), 201);
+        return response()->json($competency->load(['employee.user', 'competency.category', 'assessor']), 201);
     }
 
     public function show(EmployeeCompetency $competencyProfile)
     {
-        return response()->json($competencyProfile->load(['employee', 'competency.category', 'assessor']));
+        return response()->json($competencyProfile->load(['employee.user', 'competency.category', 'assessor']));
     }
 
     public function update(Request $request, EmployeeCompetency $competencyProfile)
@@ -64,7 +64,7 @@ class CompetencyProfileController extends Controller
 
         $competencyProfile->update($validated);
 
-        return response()->json($competencyProfile->load(['employee', 'competency.category', 'assessor']));
+        return response()->json($competencyProfile->load(['employee.user', 'competency.category', 'assessor']));
     }
 
     public function destroy(Request $request, EmployeeCompetency $competencyProfile)
@@ -81,7 +81,7 @@ class CompetencyProfileController extends Controller
      */
     public function forEmployee(Request $request, Employee $employee)
     {
-        $competencies = $employee->competencies()->with('competency.category', 'assessor')->paginate(20);
+        $competencies = $employee->competencies()->with(['competency.category', 'assessor'])->paginate(20);
 
         return response()->json($competencies);
     }
