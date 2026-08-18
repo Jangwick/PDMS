@@ -50,7 +50,7 @@ class CombinedController extends Controller
         $competencies = \App\Models\Competency::with('category')
             ->paginate($perPage, ['*'], 'page', $page);
 
-        $profiles = \App\Models\CompetencyProfile::with(['employee.user', 'competency.category', 'assessor'])
+        $profiles = \App\Models\EmployeeCompetency::with(['employee.user', 'competency.category', 'assessor'])
             ->paginate($perPage, ['*'], 'profile_page', $page);
 
         $categories = \App\Models\CompetencyCategory::withCount('competencies')->get();
