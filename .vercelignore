@@ -1,0 +1,40 @@
+# Dependencies (installed during build)
+backend/vendor
+frontend/node_modules
+
+# Environment files (secrets must be set in Vercel dashboard)
+backend/.env
+backend/.env.local
+backend/.env.neon
+backend/.env.supabase
+
+# Development files
+backend/.idea
+backend/.vscode
+frontend/.vscode
+
+# Build artifacts (regenerated during build)
+frontend/dist
+
+# Git
+.git
+.gitignore
+
+# Documentation (not needed in deployment)
+docs
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary test files
+backend/test_*.php
+backend/commit-msg.txt
+commit-msg.txt
+
+# Plan files
+*.md
+!AGENTS.md
+!frontend/README.md
+!backend/README.md

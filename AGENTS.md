@@ -140,6 +140,85 @@ npm run build
 - [Neon — Laravel Migrations](https://neon.com/docs/guides/laravel-migrations)
 - [Neon — Connection Errors (SNI)](https://neon.com/docs/connect/connection-errors)
 
+## Deploying to Vercel
+
+The app deploys as a single Vercel project with both frontend (static SPA) and backend (Laravel serverless functions via `vercel-php`).
+
+### Config files (already in repo)
+
+- `vercel.json` — routes `/api/*` to PHP serverless function, everything else to the SPA
+- `api/index.php` — serverless entry point that bootstraps Laravel from `backend/`
+- `vercel-build.sh` — builds frontend (`npm run build`) and installs backend deps (`composer install`)
+- `.vercelignore` — excludes `vendor/`, `node_modules/`, `.env` files from upload
+- `backend/.env.vercel` — template of env vars to set in Vercel dashboard
+
+### Setup steps
+
+1. Install Vercel CLI:
+   ```powershell
+   npm i -g vercel
+   ```
+
+2. Generate an APP_KEY:
+   ```powershell
+   cd C:\xampp\htdocs\PDMS\backend
+   php artisan key:generate --show
+   ```
+
+3. Link the project:
+   ```powershell
+   cd C:\xampp\htdocs\PDMS
+   vercel link
+   ```
+
+4. Set environment variables in the Vercel dashboard (Settings → Environment Variables):
+   ```
+   APP_KEY=<from step 2>
+   APP_NAME=PDMS
+   APP_URL=https://your-project.vercel.app
+   DB_CONNECTION=pgsql
+   DB_HOST=aws-0-ap-southeast-1.pooler.supabase.com
+   DB_PORT=5432
+   DB_DATABASE=postgres
+   DB_USERNAME=postgres.<project-ref>
+   DB_PASSWORD=<your-supabase-password>
+   DB_SSLMODE=require
+   VITE_API_URL=/api
+   ```
+   See `backend/.env.vercel` for the full template.
+
+5. Deploy:
+   ```powershell
+   vercel --prod
+   ```
+
+6. Run migrations on Supabase (from local machine, pointing at the same DB):
+   ```powershell
+   cd C:\xampp\htdocs\PDMS\backend
+   php artisan migrate:fresh --seed
+   ```
+
+### How it works
+
+- **Frontend**: Vite builds `frontend/dist/` → served as static files by Vercel
+- **Backend**: `api/index.php` → `backend/public/index.php` → Laravel handles `/api/*` routes
+- **Database**: Supabase PostgreSQL (Session Pooler for IPv4 compatibility)
+- **Cache**: `array` driver (serverless = no persistent filesystem; use Redis/Upstash for production caching)
+- **Sessions**: `array` driver (app uses Sanctum token auth, not session-based)
+- **Logs**: `stderr` (viewable in Vercel function logs)
+- **Writable paths**: `/tmp` (config, routes, views cache redirected there via env vars)
+
+### Limitations
+
+- `php artisan` commands cannot run on Vercel — run migrations locally against the same Supabase DB
+- File uploads to `storage/` won't persist — use external storage (S3, Supabase Storage) for production
+- Serverless cold starts add ~1-2s latency on first request after idle
+
+**Sources:**
+- [vercel-php runtime](https://github.com/vercel-community/php)
+- [Vercel — Rewrites](https://vercel.com/docs/projects/project-configuration#rewrites)
+- [Vercel — Environment Variables](https://vercel.com/docs/projects/environment-variables)
+
 ## Documentation
 
 - [Architecture](../docs/ARCHITECTURE.md)
