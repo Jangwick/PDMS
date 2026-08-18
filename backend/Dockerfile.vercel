@@ -30,11 +30,9 @@ COPY . .
 # Copy Caddyfile
 COPY Caddyfile /etc/caddy/Caddyfile
 
-# Remove storage dir from repo, create a startup script that
-# sets up /tmp/storage at runtime (since /tmp is ephemeral)
-RUN rm -rf storage && \
-    printf '#!/bin/sh\nmkdir -p /tmp/storage/framework/views /tmp/storage/framework/cache /tmp/storage/framework/sessions /tmp/storage/logs\nmkdir -p /tmp/views\nln -sf /tmp/storage storage\nchmod -R 777 /tmp/storage /tmp/views\nexec frankenphp run --config /etc/caddy/Caddyfile\n' > /app/start.sh && \
-    chmod +x /app/start.sh
+# Remove storage dir from repo copy — public/index.php creates
+# the /tmp/storage symlink at runtime when the container starts
+RUN rm -rf storage
 
 ENV PORT=80
 ENV APP_ENV=production
@@ -49,4 +47,4 @@ ENV APP_ROUTES_CACHE=/tmp/routes.php
 ENV APP_SERVICES_CACHE=/tmp/services.php
 ENV VIEW_COMPILED_PATH=/tmp/views
 
-CMD ["/app/start.sh"]
+CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]
