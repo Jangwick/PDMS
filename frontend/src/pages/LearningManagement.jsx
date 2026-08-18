@@ -67,35 +67,23 @@ export default function LearningManagement() {
   const [deleteTarget, setDeleteTarget] = useState(null)
 
   // Queries
-  const { data: courses, isLoading: coursesLoading } = useQuery({
-    queryKey: ['courses'],
+  const { data: combined, isLoading: coursesLoading } = useQuery({
+    queryKey: ['learning-data'],
     queryFn: async () => {
-      const { data } = await api.get('/courses?per_page=100')
+      const { data } = await api.get('/combined/learning-data?per_page=100')
       return data
     },
   })
 
-  const { data: enrollments, isLoading: enrollmentsLoading } = useQuery({
-    queryKey: ['enrollments'],
-    queryFn: async () => {
-      const { data } = await api.get('/learning/enrollments?per_page=100')
-      return data
-    },
-  })
-
-  const { data: employees } = useQuery({
-    queryKey: ['employees-select'],
-    queryFn: async () => {
-      const { data } = await api.get('/employees?per_page=100')
-      return data.data
-    },
-  })
+  const courses = combined?.courses
+  const enrollments = combined?.enrollments
+  const employees = combined?.employees?.data
 
   // Course mutations
   const createCourse = useMutation({
     mutationFn: (payload) => api.post('/courses', payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['courses'] })
+      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
       resetCourseForm()
     },
     onError: (err) => setCourseError(err?.response?.data?.message || 'Failed to create course.'),
@@ -104,7 +92,7 @@ export default function LearningManagement() {
   const updateCourse = useMutation({
     mutationFn: ({ id, payload }) => api.put(`/courses/${id}`, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['courses'] })
+      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
       resetCourseForm()
     },
     onError: (err) => setCourseError(err?.response?.data?.message || 'Failed to update course.'),
@@ -112,14 +100,14 @@ export default function LearningManagement() {
 
   const deleteCourse = useMutation({
     mutationFn: (id) => api.delete(`/courses/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['learning-data'] }),
   })
 
   // Module mutations
   const createModule = useMutation({
     mutationFn: ({ courseId, payload }) => api.post(`/courses/${courseId}/modules`, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['courses'] })
+      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
       resetModuleForm()
     },
     onError: (err) => setModuleError(err?.response?.data?.message || 'Failed to create module.'),
@@ -129,7 +117,7 @@ export default function LearningManagement() {
     mutationFn: ({ courseId, moduleId, payload }) =>
       api.put(`/courses/${courseId}/modules/${moduleId}`, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['courses'] })
+      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
       resetModuleForm()
     },
     onError: (err) => setModuleError(err?.response?.data?.message || 'Failed to update module.'),
@@ -138,7 +126,7 @@ export default function LearningManagement() {
   const deleteModule = useMutation({
     mutationFn: ({ courseId, moduleId }) =>
       api.delete(`/courses/${courseId}/modules/${moduleId}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['learning-data'] }),
   })
 
   // Lesson mutations
@@ -146,7 +134,7 @@ export default function LearningManagement() {
     mutationFn: ({ courseId, moduleId, payload }) =>
       api.post(`/courses/${courseId}/modules/${moduleId}/lessons`, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['courses'] })
+      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
       resetLessonForm()
     },
     onError: (err) => setLessonError(err?.response?.data?.message || 'Failed to create lesson.'),
@@ -156,7 +144,7 @@ export default function LearningManagement() {
     mutationFn: ({ courseId, moduleId, lessonId, payload }) =>
       api.put(`/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}`, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['courses'] })
+      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
       resetLessonForm()
     },
     onError: (err) => setLessonError(err?.response?.data?.message || 'Failed to update lesson.'),
@@ -165,14 +153,14 @@ export default function LearningManagement() {
   const deleteLesson = useMutation({
     mutationFn: ({ courseId, moduleId, lessonId }) =>
       api.delete(`/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['courses'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['learning-data'] }),
   })
 
   // Enrollment mutations
   const createEnrollment = useMutation({
     mutationFn: (payload) => api.post('/learning/enroll', payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['enrollments'] })
+      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
       resetEnrollmentForm()
     },
     onError: (err) =>
@@ -181,7 +169,7 @@ export default function LearningManagement() {
 
   const deleteEnrollment = useMutation({
     mutationFn: (id) => api.delete(`/learning/enrollments/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['enrollments'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['learning-data'] }),
   })
 
   // Reset functions
@@ -697,7 +685,7 @@ export default function LearningManagement() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {enrollmentsLoading ? (
+                {coursesLoading ? (
                   <tr>
                     <td colSpan="5" className="py-6 text-center text-slate-500">Loading...</td>
                   </tr>

@@ -26,20 +26,13 @@ const routeQueries = {
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/performance': [
-    { key: ['performance-reviews'], fn: () => api.get('/performance-reviews?per_page=100').then((r) => r.data) },
-    { key: ['performance-cycles'], fn: () => api.get('/performance-cycles?per_page=100').then((r) => r.data) },
-    { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
+    { key: ['performance-data'], fn: () => api.get('/combined/performance-data?per_page=100').then((r) => r.data) },
   ],
   '/competencies': [
-    { key: ['competencies'], fn: () => api.get('/competencies?per_page=100').then((r) => r.data) },
-    { key: ['competency-categories'], fn: () => api.get('/competency-categories?per_page=100').then((r) => r.data) },
-    { key: ['competency-profiles'], fn: () => api.get('/competency-profiles?per_page=100').then((r) => r.data) },
-    { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
+    { key: ['competency-data'], fn: () => api.get('/combined/competency-data?per_page=100').then((r) => r.data) },
   ],
   '/learning': [
-    { key: ['courses'], fn: () => api.get('/courses?per_page=100').then((r) => r.data) },
-    { key: ['enrollments'], fn: () => api.get('/enrollments?per_page=100').then((r) => r.data) },
-    { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
+    { key: ['learning-data'], fn: () => api.get('/combined/learning-data?per_page=100').then((r) => r.data) },
   ],
   '/training': [
     { key: ['trainings'], fn: () => api.get('/trainings?per_page=100').then((r) => r.data) },
@@ -50,10 +43,7 @@ const routeQueries = {
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/recognitions': [
-    { key: ['recognitions'], fn: () => api.get('/recognitions?per_page=100').then((r) => r.data) },
-    { key: ['badges'], fn: () => api.get('/badges?per_page=100').then((r) => r.data) },
-    { key: ['recognition-categories'], fn: () => api.get('/recognition-categories?per_page=100').then((r) => r.data) },
-    { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
+    { key: ['recognition-data'], fn: () => api.get('/combined/recognition-data?per_page=100').then((r) => r.data) },
   ],
   '/reports': [
     { key: ['reports', 'dashboard'], fn: () => api.get('/reports/dashboard').then((r) => r.data) },

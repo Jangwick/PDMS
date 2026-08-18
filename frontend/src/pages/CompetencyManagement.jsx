@@ -46,44 +46,28 @@ export default function CompetencyManagement() {
   const [profileError, setProfileError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
 
-  const { data: competencies, isLoading: competenciesLoading } = useQuery({
-    queryKey: ['competencies'],
+  const { data: combined, isLoading: competenciesLoading } = useQuery({
+    queryKey: ['competency-data'],
     queryFn: async () => {
-      const { data } = await api.get('/competencies?per_page=100')
+      const { data } = await api.get('/combined/competency-data?per_page=100')
       return data
     },
   })
 
-  const { data: categories, isLoading: categoriesLoading } = useQuery({
-    queryKey: ['competency-categories'],
-    queryFn: async () => {
-      const { data } = await api.get('/competency-categories?per_page=100')
-      return data
-    },
-  })
+  const competencies = combined?.competencies
+  const categories = combined?.categories
+  const profiles = combined?.profiles
+  const employees = combined?.employees?.data
 
-  const { data: profiles, isLoading: profilesLoading } = useQuery({
-    queryKey: ['competency-profiles'],
-    queryFn: async () => {
-      const { data } = await api.get('/competency-profiles?per_page=100')
-      return data
-    },
-  })
-
-  const { data: employees } = useQuery({
-    queryKey: ['employees-select'],
-    queryFn: async () => {
-      const { data } = await api.get('/employees?per_page=100')
-      return data.data
-    },
-  })
+  // Derive loading states for each tab from the single combined query
+  const categoriesLoading = competenciesLoading
+  const profilesLoading = competenciesLoading
 
   // Competency mutations
   const createCompetency = useMutation({
     mutationFn: (payload) => api.post('/competencies', payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['competencies'] })
-      queryClient.invalidateQueries({ queryKey: ['competency-categories'] })
+      queryClient.invalidateQueries({ queryKey: ['competency-data'] })
       resetCompetencyForm()
     },
     onError: (err) => setCompetencyError(err?.response?.data?.message || 'Failed to create competency.'),
@@ -92,8 +76,7 @@ export default function CompetencyManagement() {
   const updateCompetency = useMutation({
     mutationFn: ({ id, payload }) => api.put(`/competencies/${id}`, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['competencies'] })
-      queryClient.invalidateQueries({ queryKey: ['competency-categories'] })
+      queryClient.invalidateQueries({ queryKey: ['competency-data'] })
       resetCompetencyForm()
     },
     onError: (err) => setCompetencyError(err?.response?.data?.message || 'Failed to update competency.'),
@@ -102,8 +85,7 @@ export default function CompetencyManagement() {
   const deleteCompetency = useMutation({
     mutationFn: (id) => api.delete(`/competencies/${id}`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['competencies'] })
-      queryClient.invalidateQueries({ queryKey: ['competency-categories'] })
+      queryClient.invalidateQueries({ queryKey: ['competency-data'] })
     },
   })
 
@@ -111,7 +93,7 @@ export default function CompetencyManagement() {
   const createCategory = useMutation({
     mutationFn: (payload) => api.post('/competency-categories', payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['competency-categories'] })
+      queryClient.invalidateQueries({ queryKey: ['competency-data'] })
       resetCategoryForm()
     },
     onError: (err) => setCategoryError(err?.response?.data?.message || 'Failed to create category.'),
@@ -120,7 +102,7 @@ export default function CompetencyManagement() {
   const updateCategory = useMutation({
     mutationFn: ({ id, payload }) => api.put(`/competency-categories/${id}`, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['competency-categories'] })
+      queryClient.invalidateQueries({ queryKey: ['competency-data'] })
       resetCategoryForm()
     },
     onError: (err) => setCategoryError(err?.response?.data?.message || 'Failed to update category.'),
@@ -128,14 +110,14 @@ export default function CompetencyManagement() {
 
   const deleteCategory = useMutation({
     mutationFn: (id) => api.delete(`/competency-categories/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['competency-categories'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['competency-data'] }),
   })
 
   // Profile mutations
   const createProfile = useMutation({
     mutationFn: (payload) => api.post('/competency-profiles', payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['competency-profiles'] })
+      queryClient.invalidateQueries({ queryKey: ['competency-data'] })
       resetProfileForm()
     },
     onError: (err) => setProfileError(err?.response?.data?.message || 'Failed to create assessment.'),
@@ -144,7 +126,7 @@ export default function CompetencyManagement() {
   const updateProfile = useMutation({
     mutationFn: ({ id, payload }) => api.put(`/competency-profiles/${id}`, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['competency-profiles'] })
+      queryClient.invalidateQueries({ queryKey: ['competency-data'] })
       resetProfileForm()
     },
     onError: (err) => setProfileError(err?.response?.data?.message || 'Failed to update assessment.'),
@@ -152,7 +134,7 @@ export default function CompetencyManagement() {
 
   const deleteProfile = useMutation({
     mutationFn: (id) => api.delete(`/competency-profiles/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['competency-profiles'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['competency-data'] }),
   })
 
   const resetCompetencyForm = () => {

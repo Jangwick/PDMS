@@ -84,4 +84,17 @@ return [
         'validate_csrf_token' => ValidateCsrfToken::class,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Custom Token Model
+    |--------------------------------------------------------------------------
+    |
+    | Use a custom PersonalAccessToken model that caches token lookups
+    | to avoid hitting the remote Neon database on every authenticated
+    | API request.
+    |
+    */
+
+    'personal_access_token_model' => \App\Models\PersonalAccessToken::class,
+
 ];

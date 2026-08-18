@@ -40,34 +40,22 @@ export default function Performance() {
   const [cycleFormError, setCycleFormError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
 
-  const { data: reviews, isLoading: reviewsLoading } = useQuery({
-    queryKey: ['performance-reviews'],
+  const { data: combined, isLoading: reviewsLoading } = useQuery({
+    queryKey: ['performance-data'],
     queryFn: async () => {
-      const { data } = await api.get('/performance-reviews?per_page=100')
+      const { data } = await api.get('/combined/performance-data?per_page=100')
       return data
     },
   })
 
-  const { data: cycles, isLoading: cyclesLoading } = useQuery({
-    queryKey: ['performance-cycles'],
-    queryFn: async () => {
-      const { data } = await api.get('/performance-cycles?per_page=100')
-      return data
-    },
-  })
-
-  const { data: employees, isLoading: employeesLoading } = useQuery({
-    queryKey: ['employees-select'],
-    queryFn: async () => {
-      const { data } = await api.get('/employees?per_page=100')
-      return data.data
-    },
-  })
+  const reviews = combined?.reviews
+  const cycles = combined?.cycles
+  const employees = combined?.employees?.data
 
   const createReview = useMutation({
     mutationFn: (payload) => api.post('/performance-reviews', payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['performance-reviews'] })
+      queryClient.invalidateQueries({ queryKey: ['performance-data'] })
       resetReviewForm()
     },
     onError: (err) => setReviewFormError(err?.response?.data?.message || 'Failed to create review.'),
@@ -76,7 +64,7 @@ export default function Performance() {
   const updateReview = useMutation({
     mutationFn: ({ id, payload }) => api.put(`/performance-reviews/${id}`, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['performance-reviews'] })
+      queryClient.invalidateQueries({ queryKey: ['performance-data'] })
       resetReviewForm()
     },
     onError: (err) => setReviewFormError(err?.response?.data?.message || 'Failed to update review.'),
@@ -84,13 +72,13 @@ export default function Performance() {
 
   const deleteReview = useMutation({
     mutationFn: (id) => api.delete(`/performance-reviews/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['performance-reviews'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['performance-data'] }),
   })
 
   const createCycle = useMutation({
     mutationFn: (payload) => api.post('/performance-cycles', payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['performance-cycles'] })
+      queryClient.invalidateQueries({ queryKey: ['performance-data'] })
       resetCycleForm()
     },
     onError: (err) => setCycleFormError(err?.response?.data?.message || 'Failed to create cycle.'),
@@ -99,7 +87,7 @@ export default function Performance() {
   const updateCycle = useMutation({
     mutationFn: ({ id, payload }) => api.put(`/performance-cycles/${id}`, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['performance-cycles'] })
+      queryClient.invalidateQueries({ queryKey: ['performance-data'] })
       resetCycleForm()
     },
     onError: (err) => setCycleFormError(err?.response?.data?.message || 'Failed to update cycle.'),
@@ -107,7 +95,7 @@ export default function Performance() {
 
   const deleteCycle = useMutation({
     mutationFn: (id) => api.delete(`/performance-cycles/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['performance-cycles'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['performance-data'] }),
   })
 
   const resetReviewForm = () => {
@@ -267,7 +255,7 @@ export default function Performance() {
           editingId={editingReviewId}
           cycles={cycles?.data || []}
           employees={employees}
-          employeesLoading={employeesLoading}
+          employeesLoading={reviewsLoading}
           user={user}
           isPending={createReview.isPending || updateReview.isPending}
           onSubmit={handleReviewSubmit}
@@ -301,7 +289,7 @@ export default function Performance() {
       ) : (
         <PerformanceCycleList
           cycles={cycles}
-          isLoading={cyclesLoading}
+          isLoading={reviewsLoading}
           onEdit={startCycleEdit}
           onDelete={handleDeleteCycle}
         />

@@ -4,6 +4,7 @@ use App\Http\Controllers\AiEngineController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BadgeController;
 use App\Http\Controllers\CareerPlanController;
+use App\Http\Controllers\CombinedController;
 use App\Http\Controllers\CompetencyCategoryController;
 use App\Http\Controllers\CompetencyController;
 use App\Http\Controllers\CompetencyProfileController;
@@ -47,37 +48,47 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Employees
-    Route::apiResource('employees', EmployeeController::class);
+    Route::get('/employees', [EmployeeController::class, 'index'])->middleware('cache.api:60');
+    Route::apiResource('employees', EmployeeController::class)->except(['index']);
 
     // Departments
-    Route::apiResource('departments', DepartmentController::class);
+    Route::get('/departments', [DepartmentController::class, 'index'])->middleware('cache.api:120');
+    Route::apiResource('departments', DepartmentController::class)->except(['index']);
 
     // Job positions
-    Route::apiResource('job-positions', JobPositionController::class);
+    Route::get('/job-positions', [JobPositionController::class, 'index'])->middleware('cache.api:120');
+    Route::apiResource('job-positions', JobPositionController::class)->except(['index']);
 
     // Competency categories
-    Route::apiResource('competency-categories', CompetencyCategoryController::class);
+    Route::get('/competency-categories', [CompetencyCategoryController::class, 'index'])->middleware('cache.api:120');
+    Route::apiResource('competency-categories', CompetencyCategoryController::class)->except(['index']);
 
     // Competencies
-    Route::apiResource('competencies', CompetencyController::class);
+    Route::get('/competencies', [CompetencyController::class, 'index'])->middleware('cache.api:60');
+    Route::apiResource('competencies', CompetencyController::class)->except(['index']);
 
     // Competency profiles
     Route::get('/competency-profiles/employee/{employee}', [CompetencyProfileController::class, 'forEmployee']);
-    Route::apiResource('competency-profiles', CompetencyProfileController::class);
+    Route::get('/competency-profiles', [CompetencyProfileController::class, 'index'])->middleware('cache.api:60');
+    Route::apiResource('competency-profiles', CompetencyProfileController::class)->except(['index']);
 
     // Goals
     Route::post('/goals/{goal}/updates', [GoalController::class, 'addUpdate']);
-    Route::apiResource('goals', GoalController::class);
+    Route::get('/goals', [GoalController::class, 'index'])->middleware('cache.api:60');
+    Route::apiResource('goals', GoalController::class)->except(['index']);
 
     // KPIs
     Route::post('/kpis/{kpi}/measurements', [KpiController::class, 'addMeasurement']);
-    Route::apiResource('kpis', KpiController::class);
+    Route::get('/kpis', [KpiController::class, 'index'])->middleware('cache.api:60');
+    Route::apiResource('kpis', KpiController::class)->except(['index']);
 
     // Performance cycles & reviews
-    Route::apiResource('performance-cycles', PerformanceCycleController::class);
+    Route::get('/performance-cycles', [PerformanceCycleController::class, 'index'])->middleware('cache.api:60');
+    Route::apiResource('performance-cycles', PerformanceCycleController::class)->except(['index']);
     Route::post('/performance-reviews/{performanceReview}/assessors', [PerformanceReviewController::class, 'addAssessor']);
     Route::post('/performance-reviews/{performanceReview}/feedbacks', [PerformanceReviewController::class, 'submitFeedback']);
-    Route::apiResource('performance-reviews', PerformanceReviewController::class);
+    Route::get('/performance-reviews', [PerformanceReviewController::class, 'index'])->middleware('cache.api:60');
+    Route::apiResource('performance-reviews', PerformanceReviewController::class)->except(['index']);
 
     // Feedback
     Route::apiResource('feedbacks', FeedbackController::class);
@@ -91,12 +102,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/courses/{course}/modules/{module}/lessons', [CourseController::class, 'addLesson']);
     Route::put('/courses/{course}/modules/{module}/lessons/{lesson}', [CourseController::class, 'updateLesson']);
     Route::delete('/courses/{course}/modules/{module}/lessons/{lesson}', [CourseController::class, 'destroyLesson']);
-    Route::apiResource('courses', CourseController::class);
+    Route::get('/courses', [CourseController::class, 'index'])->middleware('cache.api:60');
+    Route::apiResource('courses', CourseController::class)->except(['index']);
 
     // Learning
-    Route::get('/learning/enrollments', [LearningController::class, 'enrollments']);
+    Route::get('/learning/enrollments', [LearningController::class, 'enrollments'])->middleware('cache.api:60');
     Route::delete('/learning/enrollments/{enrollment}', [LearningController::class, 'destroyEnrollment']);
-    Route::get('/learning/courses', [LearningController::class, 'courses']);
+    Route::get('/learning/courses', [LearningController::class, 'courses'])->middleware('cache.api:60');
     Route::post('/learning/enroll', [LearningController::class, 'enroll']);
     Route::post('/learning/complete-lesson', [LearningController::class, 'completeLesson']);
     Route::get('/learning/progress', [LearningController::class, 'progress']);
@@ -106,7 +118,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/trainings/{training}/sessions', [TrainingController::class, 'addSession']);
     Route::put('/trainings/{training}/sessions/{session}', [TrainingController::class, 'updateSession']);
     Route::delete('/trainings/{training}/sessions/{session}', [TrainingController::class, 'destroySession']);
-    Route::apiResource('trainings', TrainingController::class);
+    Route::get('/trainings', [TrainingController::class, 'index'])->middleware('cache.api:60');
+    Route::apiResource('trainings', TrainingController::class)->except(['index']);
 
     // Training sessions
     Route::get('/training-sessions/{trainingSession}/attendees', [TrainingSessionController::class, 'getAttendees']);
@@ -117,17 +130,21 @@ Route::middleware('auth:sanctum')->group(function () {
     // Recognitions
     Route::post('/recognitions/{recognition}/approve', [RecognitionController::class, 'approve']);
     Route::post('/recognitions/{recognition}/reject', [RecognitionController::class, 'reject']);
-    Route::apiResource('recognitions', RecognitionController::class);
+    Route::get('/recognitions', [RecognitionController::class, 'index'])->middleware('cache.api:60');
+    Route::apiResource('recognitions', RecognitionController::class)->except(['index']);
 
     // Recognition categories
-    Route::apiResource('recognition-categories', RecognitionCategoryController::class);
+    Route::get('/recognition-categories', [RecognitionCategoryController::class, 'index'])->middleware('cache.api:120');
+    Route::apiResource('recognition-categories', RecognitionCategoryController::class)->except(['index']);
 
     // Badges
-    Route::apiResource('badges', BadgeController::class);
+    Route::get('/badges', [BadgeController::class, 'index'])->middleware('cache.api:120');
+    Route::apiResource('badges', BadgeController::class)->except(['index']);
 
     // Succession planning
     Route::get('/succession-positions/{successionPosition}/match', [SuccessionPositionController::class, 'matchCandidates']);
-    Route::apiResource('succession-positions', SuccessionPositionController::class);
+    Route::get('/succession-positions', [SuccessionPositionController::class, 'index'])->middleware('cache.api:60');
+    Route::apiResource('succession-positions', SuccessionPositionController::class)->except(['index']);
 
     // Successor pool
     Route::apiResource('successors', SuccessorController::class);
@@ -143,10 +160,16 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/ai/successor/{employee}/{successionPosition}', [AiEngineController::class, 'successor']);
 
     // Reports
-    Route::get('/reports/dashboard', [ReportController::class, 'dashboard']);
-    Route::get('/reports/charts', [ReportController::class, 'charts']);
+    Route::get('/reports/dashboard', [ReportController::class, 'dashboard'])->middleware('cache.api:60');
+    Route::get('/reports/charts', [ReportController::class, 'charts'])->middleware('cache.api:60');
 
     // Notifications
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead']);
+
+    // Combined endpoints (reduce concurrent API calls for pages with multiple queries)
+    Route::get('/combined/recognition-data', [CombinedController::class, 'recognitionData'])->middleware('cache.api:60');
+    Route::get('/combined/competency-data', [CombinedController::class, 'competencyData'])->middleware('cache.api:60');
+    Route::get('/combined/learning-data', [CombinedController::class, 'learningData'])->middleware('cache.api:60');
+    Route::get('/combined/performance-data', [CombinedController::class, 'performanceData'])->middleware('cache.api:60');
 });

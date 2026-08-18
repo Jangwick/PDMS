@@ -61,44 +61,25 @@ export default function SocialRecognition() {
   const [badgeError, setBadgeError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
 
-  // Queries
-  const { data: recognitions, isLoading: recLoading } = useQuery({
-    queryKey: ['recognitions'],
+  // Combined query — single API call instead of 4 concurrent calls
+  const { data: combined, isLoading: recLoading } = useQuery({
+    queryKey: ['recognition-data'],
     queryFn: async () => {
-      const { data } = await api.get('/recognitions?per_page=100')
+      const { data } = await api.get('/combined/recognition-data?per_page=100')
       return data
     },
   })
 
-  const { data: badges } = useQuery({
-    queryKey: ['badges'],
-    queryFn: async () => {
-      const { data } = await api.get('/badges?per_page=100')
-      return data
-    },
-  })
-
-  const { data: categories } = useQuery({
-    queryKey: ['recognition-categories'],
-    queryFn: async () => {
-      const { data } = await api.get('/recognition-categories?per_page=100')
-      return data.data
-    },
-  })
-
-  const { data: employees } = useQuery({
-    queryKey: ['employees-select'],
-    queryFn: async () => {
-      const { data } = await api.get('/employees?per_page=100')
-      return data.data
-    },
-  })
+  const recognitions = combined?.recognitions
+  const badges = combined?.badges
+  const categories = combined?.categories?.data
+  const employees = combined?.employees?.data
 
   // Recognition mutations
   const createRecognition = useMutation({
     mutationFn: (payload) => api.post('/recognitions', payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recognitions'] })
+      queryClient.invalidateQueries({ queryKey: ['recognition-data'] })
       resetRecognitionForm()
     },
     onError: (err) => setRecognitionError(err?.response?.data?.message || 'Failed to create recognition.'),
@@ -107,7 +88,7 @@ export default function SocialRecognition() {
   const updateRecognition = useMutation({
     mutationFn: ({ id, payload }) => api.put(`/recognitions/${id}`, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recognitions'] })
+      queryClient.invalidateQueries({ queryKey: ['recognition-data'] })
       resetRecognitionForm()
     },
     onError: (err) => setRecognitionError(err?.response?.data?.message || 'Failed to update recognition.'),
@@ -115,24 +96,24 @@ export default function SocialRecognition() {
 
   const deleteRecognition = useMutation({
     mutationFn: (id) => api.delete(`/recognitions/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recognitions'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recognition-data'] }),
   })
 
   const approveRecognition = useMutation({
     mutationFn: (id) => api.post(`/recognitions/${id}/approve`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recognitions'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recognition-data'] }),
   })
 
   const rejectRecognition = useMutation({
     mutationFn: (id) => api.post(`/recognitions/${id}/reject`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recognitions'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recognition-data'] }),
   })
 
   // Badge mutations
   const createBadge = useMutation({
     mutationFn: (payload) => api.post('/badges', payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['badges'] })
+      queryClient.invalidateQueries({ queryKey: ['recognition-data'] })
       resetBadgeForm()
     },
     onError: (err) => setBadgeError(err?.response?.data?.message || 'Failed to create badge.'),
@@ -141,7 +122,7 @@ export default function SocialRecognition() {
   const updateBadge = useMutation({
     mutationFn: ({ id, payload }) => api.put(`/badges/${id}`, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['badges'] })
+      queryClient.invalidateQueries({ queryKey: ['recognition-data'] })
       resetBadgeForm()
     },
     onError: (err) => setBadgeError(err?.response?.data?.message || 'Failed to update badge.'),
@@ -149,7 +130,7 @@ export default function SocialRecognition() {
 
   const deleteBadge = useMutation({
     mutationFn: (id) => api.delete(`/badges/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['badges'] }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recognition-data'] }),
   })
 
   // Reset functions
