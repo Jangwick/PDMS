@@ -12,6 +12,40 @@ use Illuminate\Support\Facades\Auth;
 class LearningController extends Controller
 {
     /**
+     * List all enrollments (managers+) or filtered by employee.
+     */
+    public function enrollments(Request $request)
+    {
+        $query = Enrollment::with(['employee.user', 'course']);
+
+        if ($request->has('employee_id')) {
+            $query->where('employee_id', $request->input('employee_id'));
+        }
+
+        if ($request->has('course_id')) {
+            $query->where('course_id', $request->input('course_id'));
+        }
+
+        if ($request->has('status')) {
+            $query->where('status', $request->input('status'));
+        }
+
+        return response()->json($query->paginate(20));
+    }
+
+    /**
+     * Remove an enrollment.
+     */
+    public function destroyEnrollment(Request $request, Enrollment $enrollment)
+    {
+        $this->requireManagerOrHigher($request);
+
+        $enrollment->delete();
+
+        return response()->json(['message' => 'Enrollment removed successfully.']);
+    }
+
+    /**
      * List published courses available for learning.
      */
     public function courses(Request $request)

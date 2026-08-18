@@ -82,9 +82,17 @@ Route::middleware('auth:sanctum')->group(function () {
     // Courses & modules
     Route::get('/courses/{course}/modules', [CourseController::class, 'getModules']);
     Route::post('/courses/{course}/modules', [CourseController::class, 'addModule']);
+    Route::put('/courses/{course}/modules/{module}', [CourseController::class, 'updateModule']);
+    Route::delete('/courses/{course}/modules/{module}', [CourseController::class, 'destroyModule']);
+    Route::get('/courses/{course}/modules/{module}/lessons', [CourseController::class, 'getLessons']);
+    Route::post('/courses/{course}/modules/{module}/lessons', [CourseController::class, 'addLesson']);
+    Route::put('/courses/{course}/modules/{module}/lessons/{lesson}', [CourseController::class, 'updateLesson']);
+    Route::delete('/courses/{course}/modules/{module}/lessons/{lesson}', [CourseController::class, 'destroyLesson']);
     Route::apiResource('courses', CourseController::class);
 
     // Learning
+    Route::get('/learning/enrollments', [LearningController::class, 'enrollments']);
+    Route::delete('/learning/enrollments/{enrollment}', [LearningController::class, 'destroyEnrollment']);
     Route::get('/learning/courses', [LearningController::class, 'courses']);
     Route::post('/learning/enroll', [LearningController::class, 'enroll']);
     Route::post('/learning/complete-lesson', [LearningController::class, 'completeLesson']);
