@@ -9,8 +9,7 @@ class PersonalAccessToken extends BasePersonalAccessToken
 {
     /**
      * Find the token instance matching the given token.
-     * Overrides the default to cache the token lookup result,
-     * avoiding a database query on every authenticated request.
+     * Caches the result to avoid a DB query on every request.
      */
     public static function findToken($token)
     {
@@ -26,9 +25,10 @@ class PersonalAccessToken extends BasePersonalAccessToken
     }
 
     /**
-     * Get the tokenable model that the token belongs to.
-     * Overrides the default to cache the user lookup, avoiding
-     * a database query on every authenticated request.
+     * Get the tokenable model (user) with roles and permissions
+     * pre-loaded and cached. This avoids 3 separate DB queries
+     * (user, roles, permissions) on every authenticated request
+     * when using a remote database like Neon PostgreSQL.
      */
     public function getTokenableAttribute()
     {
@@ -39,7 +39,11 @@ class PersonalAccessToken extends BasePersonalAccessToken
         $cacheKey = 'sanctum_user:' . $this->tokenable_type . ':' . $this->tokenable_id;
 
         return Cache::remember($cacheKey, 300, function () {
-            return $this->getRelationValue('tokenable');
+            $user = $this->getRelationValue('tokenable');
+            if ($user) {
+                $user->load(['roles', 'permissions']);
+            }
+            return $user;
         });
     }
 }

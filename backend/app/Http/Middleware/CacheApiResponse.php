@@ -11,11 +11,6 @@ use Symfony\Component\HttpFoundation\Response;
  * Caches GET API list responses to avoid redundant database
  * queries when multiple concurrent requests arrive at once.
  *
- * This is especially important because `php artisan serve` is
- * single-threaded — concurrent requests queue up sequentially.
- * With caching, only the first request hits the database;
- * subsequent requests are served from cache instantly.
- *
  * For non-GET requests, clears all cached API responses to
  * ensure stale data is never served after a mutation.
  */
@@ -53,15 +48,10 @@ class CacheApiResponse
     }
 
     /**
-     * Clear all cached API responses.
-     * Uses a cache tag prefix so we only clear API cache.
+     * Clear all cached API responses by incrementing the cache version.
      */
     protected function clearApiCache(): void
     {
-        // Use a simple approach: increment a cache version key
-        // that's included in all cache keys. This invalidates
-        // all existing cached responses without needing to
-        // enumerate all cache keys.
         Cache::increment('api:cache_version');
     }
 }

@@ -54,6 +54,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Track Last Used At
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, Sanctum updates the `last_used_at` column on every
+    | authenticated request. With a remote database (Neon PostgreSQL),
+    | this adds ~200ms DB write latency to every API call. Disabled
+    | here for performance; can be re-enabled for audit purposes.
+    |
+    */
+
+    'last_used_at' => false,
+
+    /*
+    |--------------------------------------------------------------------------
     | Token Prefix
     |--------------------------------------------------------------------------
     |
