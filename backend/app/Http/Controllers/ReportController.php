@@ -64,21 +64,24 @@ class ReportController extends Controller
                 };
             }
 
-            // 2. Employees by department + recognitions by category in one query
-            $groupRows = DB::select("
+            // 2. Employees by department
+            $deptRows = DB::select("
                 SELECT d.name AS label, count(*) AS cnt FROM employees e
                 JOIN departments d ON e.department_id = d.id
                 WHERE e.status = 'active'
                 GROUP BY d.id, d.name
                 ORDER BY cnt DESC
-                UNION ALL
+            ");
+
+            // 3. Recognitions by category
+            $recCatRows = DB::select("
                 SELECT rc.name AS label, count(*) AS cnt FROM recognitions r
                 JOIN recognition_categories rc ON r.recognition_category_id = rc.id
                 GROUP BY rc.id, rc.name
                 ORDER BY cnt DESC
             ");
 
-            // 3. All single-row aggregations in one query
+            // 4. All single-row aggregations in one query
             $aggRows = DB::select("
                 SELECT
                     (SELECT count(*) FROM courses WHERE is_published = true) AS published,
@@ -96,24 +99,8 @@ class ReportController extends Controller
             ");
             $agg = $aggRows[0];
 
-            // Split groupRows into employees_by_department and recognitions_by_category
-            // First set of rows (before the UNION ALL boundary) are departments
-            $empByDept = [];
-            $recsByCat = [];
-            $foundBoundary = false;
-            foreach ($groupRows as $row) {
-                $empByDept[] = ['name' => $row->label, 'value' => (int) $row->cnt];
-            }
-            // Re-query recognitions by category separately to avoid confusion
-            $recCatRows = DB::select("
-                SELECT rc.name AS label, count(*) AS cnt FROM recognitions r
-                JOIN recognition_categories rc ON r.recognition_category_id = rc.id
-                GROUP BY rc.id, rc.name
-                ORDER BY cnt DESC
-            ");
-            foreach ($recCatRows as $row) {
-                $recsByCat[] = ['name' => $row->label, 'value' => (int) $row->cnt];
-            }
+            $empByDept = collect($deptRows)->map(fn ($row) => ['name' => $row->label, 'value' => (int) $row->cnt])->toArray();
+            $recsByCat = collect($recCatRows)->map(fn ($row) => ['name' => $row->label, 'value' => (int) $row->cnt])->toArray();
 
             return [
                 'employees_by_department' => $empByDept,
@@ -338,41 +325,42 @@ class ReportController extends Controller
     {
         // Combine 5 recent-activity queries into 1 round trip using UNION ALL
         $rows = DB::select("
-            SELECT 'goal' AS type, g.id, g.title AS description, g.status, g.created_at,
-                   u.name AS employee_name
-            FROM goals g
-            LEFT JOIN employees e ON g.employee_id = e.id
-            LEFT JOIN users u ON e.user_id = u.id
-            ORDER BY g.created_at DESC
-            LIMIT 5
+            (SELECT 'goal' AS type, g.id, g.title AS description, g.status, g.created_at,
+                    u.name AS employee_name
+             FROM goals g
+             LEFT JOIN employees e ON g.employee_id = e.id
+             LEFT JOIN users u ON e.user_id = u.id
+             ORDER BY g.created_at DESC
+             LIMIT 5)
             UNION ALL
-            SELECT 'review', pr.id, 'Performance review submitted', pr.status, pr.created_at,
-                   u.name
-            FROM performance_reviews pr
-            LEFT JOIN employees e ON pr.employee_id = e.id
-            LEFT JOIN users u ON e.user_id = u.id
-            ORDER BY pr.created_at DESC
-            LIMIT 5
+            (SELECT 'review', pr.id, 'Performance review submitted', pr.status, pr.created_at,
+                    u.name
+             FROM performance_reviews pr
+             LEFT JOIN employees e ON pr.employee_id = e.id
+             LEFT JOIN users u ON e.user_id = u.id
+             ORDER BY pr.created_at DESC
+             LIMIT 5)
             UNION ALL
-            SELECT 'recognition', r.id, r.title, r.status, r.created_at,
-                   u_to.name
-            FROM recognitions r
-            LEFT JOIN employees e_to ON r.to_employee_id = e_to.id
-            LEFT JOIN users u_to ON e_to.user_id = u_to.id
-            ORDER BY r.created_at DESC
-            LIMIT 5
+            (SELECT 'recognition', r.id, r.title, r.status, r.created_at,
+                    u_to.name
+             FROM recognitions r
+             LEFT JOIN employees e_to ON r.to_employee_id = e_to.id
+             LEFT JOIN users u_to ON e_to.user_id = u_to.id
+             ORDER BY r.created_at DESC
+             LIMIT 5)
             UNION ALL
-            SELECT 'course', c.id, c.title,
-                   CASE WHEN c.is_published THEN 'published' ELSE 'draft' END,
-                   c.created_at, c.creator_id::text
-            FROM courses c
-            ORDER BY c.created_at DESC
-            LIMIT 3
+            (SELECT 'course', c.id, c.title,
+                    CASE WHEN c.is_published THEN 'published' ELSE 'draft' END,
+                    c.created_at, COALESCE(u.name, 'System') AS employee_name
+             FROM courses c
+             LEFT JOIN users u ON c.created_by = u.id
+             ORDER BY c.created_at DESC
+             LIMIT 3)
             UNION ALL
-            SELECT 'training', t.id, t.title, 'scheduled', t.created_at, t.trainer
-            FROM trainings t
-            ORDER BY t.created_at DESC
-            LIMIT 3
+            (SELECT 'training', t.id, t.title, 'scheduled', t.created_at, t.trainer
+             FROM trainings t
+             ORDER BY t.created_at DESC
+             LIMIT 3)
         ");
 
         $activities = [];
