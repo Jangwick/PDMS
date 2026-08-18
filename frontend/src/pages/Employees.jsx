@@ -4,6 +4,7 @@ import MainLayout from '../components/layout/MainLayout'
 import EmployeeForm from '../components/employees/EmployeeForm'
 import EmployeeRow from '../components/employees/EmployeeRow'
 import Modal from '../components/ui/Modal'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
 import { api } from '../lib/api'
 
 const initialForm = {
@@ -24,6 +25,7 @@ export default function Employees() {
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(initialForm)
   const [formError, setFormError] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
 
   const { data, isLoading } = useQuery({
     queryKey: ['employees'],
@@ -115,9 +117,7 @@ export default function Employees() {
   }
 
   const handleDelete = (emp) => {
-    if (window.confirm(`Delete employee ${emp.user?.name || emp.employee_code}?`)) {
-      deleteEmployee.mutate(emp.id)
-    }
+    setDeleteTarget(emp)
   }
 
   const employees = data?.data || []
@@ -189,6 +189,19 @@ export default function Employees() {
           </table>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          deleteEmployee.mutate(deleteTarget.id)
+          setDeleteTarget(null)
+        }}
+        title="Delete Employee"
+        message={`Delete employee ${deleteTarget?.user?.name || deleteTarget?.employee_code}?`}
+        confirmLabel="Delete"
+        variant="danger"
+      />
     </MainLayout>
   )
 }

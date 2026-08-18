@@ -5,6 +5,7 @@ import Modal from '../components/ui/Modal'
 import RecognitionForm from '../components/recognition/RecognitionForm'
 import BadgeForm from '../components/recognition/BadgeForm'
 import { api } from '../lib/api'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
 
 const initialRecognitionForm = {
   from_employee_id: '',
@@ -58,6 +59,7 @@ export default function SocialRecognition() {
   const [badgeForm, setBadgeForm] = useState(initialBadgeForm)
   const [recognitionError, setRecognitionError] = useState('')
   const [badgeError, setBadgeError] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
 
   // Queries
   const { data: recognitions, isLoading: recLoading } = useQuery({
@@ -232,15 +234,21 @@ export default function SocialRecognition() {
 
   // Delete handlers
   const handleDeleteRecognition = (rec) => {
-    if (window.confirm(`Delete recognition "${rec.title}"?`)) {
-      deleteRecognition.mutate(rec.id)
-    }
+    setDeleteTarget({ type: 'recognition', id: rec.id, name: rec.title })
   }
 
   const handleDeleteBadge = (badge) => {
-    if (window.confirm(`Delete badge "${badge.name}"?`)) {
-      deleteBadge.mutate(badge.id)
+    setDeleteTarget({ type: 'badge', id: badge.id, name: badge.name })
+  }
+
+  const confirmDelete = () => {
+    if (!deleteTarget) return
+    if (deleteTarget.type === 'recognition') {
+      deleteRecognition.mutate(deleteTarget.id)
+    } else if (deleteTarget.type === 'badge') {
+      deleteBadge.mutate(deleteTarget.id)
     }
+    setDeleteTarget(null)
   }
 
   const recognitionsData = recognitions?.data || []
@@ -482,6 +490,21 @@ export default function SocialRecognition() {
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        title="Confirm Delete"
+        message={
+          deleteTarget
+            ? `Delete ${deleteTarget.type} "${deleteTarget.name}"?`
+            : ''
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+      />
     </MainLayout>
   )
 }

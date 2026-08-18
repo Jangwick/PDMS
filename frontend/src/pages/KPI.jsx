@@ -1,19 +1,17 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
+import Modal from '../components/ui/Modal'
 import { api } from '../lib/api'
+
+const emptyForm = { name: '', description: '', target_value: '', unit: '', frequency: 'monthly' }
+const emptyMeasForm = { kpiId: null, employee_id: '', measured_value: '', measured_at: '', notes: '' }
 
 export default function KPI() {
   const queryClient = useQueryClient()
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({
-    name: '',
-    description: '',
-    target_value: '',
-    unit: '',
-    frequency: 'monthly',
-  })
-  const [measurementForm, setMeasurementForm] = useState({ kpiId: null, employee_id: '', measured_value: '', measured_at: '', notes: '' })
+  const [form, setForm] = useState(emptyForm)
+  const [measurementForm, setMeasurementForm] = useState(emptyMeasForm)
 
   const { data, isLoading } = useQuery({
     queryKey: ['kpis'],
@@ -36,7 +34,7 @@ export default function KPI() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['kpis'] })
       setShowForm(false)
-      setForm({ name: '', description: '', target_value: '', unit: '', frequency: 'monthly' })
+      setForm(emptyForm)
     },
   })
 
@@ -44,7 +42,7 @@ export default function KPI() {
     mutationFn: ({ kpiId, payload }) => api.post(`/kpis/${kpiId}/measurements`, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['kpis'] })
-      setMeasurementForm({ kpiId: null, employee_id: '', measured_value: '', measured_at: '', notes: '' })
+      setMeasurementForm(emptyMeasForm)
     },
   })
 
@@ -77,67 +75,13 @@ export default function KPI() {
           <p className="text-sm text-slate-500 mt-1">Track key performance indicators.</p>
         </div>
         <button
-          onClick={() => setShowForm(!showForm)}
+          onClick={() => setShowForm(true)}
           className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
         >
           <i className="fa-solid fa-plus text-xs"></i>
-          {showForm ? 'Cancel' : 'Add KPI'}
+          Add KPI
         </button>
       </div>
-
-      {showForm && (
-        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 mb-6">
-          <h2 className="text-base font-semibold text-slate-800 mb-4">Create KPI</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-            <input
-              required
-              placeholder="KPI name"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            />
-            <input
-              type="number"
-              required
-              placeholder="Target value"
-              value={form.target_value}
-              onChange={(e) => setForm({ ...form, target_value: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            />
-            <input
-              placeholder="Unit (e.g. %, hours)"
-              value={form.unit}
-              onChange={(e) => setForm({ ...form, unit: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            />
-            <select
-              value={form.frequency}
-              onChange={(e) => setForm({ ...form, frequency: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            >
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-              <option value="quarterly">Quarterly</option>
-              <option value="yearly">Yearly</option>
-            </select>
-            <textarea
-              placeholder="Description"
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
-              rows={3}
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={createKpi.isPending}
-            className="bg-brand-blue hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-70"
-          >
-            {createKpi.isPending ? 'Saving...' : 'Save KPI'}
-          </button>
-        </form>
-      )}
 
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
         <h2 className="text-base font-semibold text-slate-800 mb-4">KPI List</h2>
@@ -192,9 +136,76 @@ export default function KPI() {
         </div>
       </div>
 
-      {measurementForm.kpiId && (
-        <form onSubmit={handleMeasurementSubmit} className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 mt-6">
-          <h2 className="text-base font-semibold text-slate-800 mb-4">Add Measurement</h2>
+      {/* Add KPI Modal */}
+      <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Create KPI">
+        <form onSubmit={handleSubmit}>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <input
+              required
+              placeholder="KPI name"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
+            />
+            <input
+              type="number"
+              required
+              placeholder="Target value"
+              value={form.target_value}
+              onChange={(e) => setForm({ ...form, target_value: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
+            />
+            <input
+              placeholder="Unit (e.g. %, hours)"
+              value={form.unit}
+              onChange={(e) => setForm({ ...form, unit: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
+            />
+            <select
+              value={form.frequency}
+              onChange={(e) => setForm({ ...form, frequency: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
+            >
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+            <textarea
+              placeholder="Description"
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
+              rows={3}
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={createKpi.isPending}
+              className="bg-brand-blue hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-70"
+            >
+              {createKpi.isPending ? 'Saving...' : 'Save KPI'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Add Measurement Modal */}
+      <Modal
+        isOpen={!!measurementForm.kpiId}
+        onClose={() => setMeasurementForm(emptyMeasForm)}
+        title="Add Measurement"
+      >
+        <form onSubmit={handleMeasurementSubmit}>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
             <select
               required
@@ -231,7 +242,14 @@ export default function KPI() {
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-3"
             />
           </div>
-          <div className="flex gap-2">
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setMeasurementForm(emptyMeasForm)}
+              className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+            >
+              Cancel
+            </button>
             <button
               type="submit"
               disabled={addMeasurement.isPending}
@@ -239,16 +257,9 @@ export default function KPI() {
             >
               {addMeasurement.isPending ? 'Saving...' : 'Save Measurement'}
             </button>
-            <button
-              type="button"
-              onClick={() => setMeasurementForm({ kpiId: null, employee_id: '', measured_value: '', measured_at: '', notes: '' })}
-              className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100"
-            >
-              Cancel
-            </button>
           </div>
         </form>
-      )}
+      </Modal>
     </MainLayout>
   )
 }

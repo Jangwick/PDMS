@@ -6,6 +6,7 @@ import CourseForm from '../components/learning/CourseForm'
 import ModuleForm from '../components/learning/ModuleForm'
 import LessonForm from '../components/learning/LessonForm'
 import EnrollmentForm from '../components/learning/EnrollmentForm'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
 import { api } from '../lib/api'
 
 const initialCourseForm = {
@@ -63,6 +64,7 @@ export default function LearningManagement() {
   const [enrollmentError, setEnrollmentError] = useState('')
   const [expandedCourse, setExpandedCourse] = useState(null)
   const [expandedModule, setExpandedModule] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
 
   // Queries
   const { data: courses, isLoading: coursesLoading } = useQuery({
@@ -310,29 +312,69 @@ export default function LearningManagement() {
 
   // Delete handlers
   const handleDeleteCourse = (course) => {
-    if (window.confirm(`Delete course "${course.title}"?`)) {
-      deleteCourse.mutate(course.id)
-    }
+    setDeleteTarget({ type: 'course', id: course.id, name: course.title })
   }
 
   const handleDeleteModule = (courseId, module) => {
-    if (window.confirm(`Delete module "${module.title}"?`)) {
-      deleteModule.mutate({ courseId, moduleId: module.id })
-    }
+    setDeleteTarget({ type: 'module', courseId, id: module.id, name: module.title })
   }
 
   const handleDeleteLesson = (courseId, moduleId, lesson) => {
-    if (window.confirm(`Delete lesson "${lesson.title}"?`)) {
-      deleteLesson.mutate({ courseId, moduleId, lessonId: lesson.id })
-    }
+    setDeleteTarget({ type: 'lesson', courseId, moduleId, id: lesson.id, name: lesson.title })
   }
 
   const handleDeleteEnrollment = (enrollment) => {
     const name = enrollment.employee?.user?.name || 'this employee'
     const course = enrollment.course?.title || 'this course'
-    if (window.confirm(`Remove ${name} from "${course}"?`)) {
-      deleteEnrollment.mutate(enrollment.id)
+    setDeleteTarget({ type: 'enrollment', id: enrollment.id, name, course })
+  }
+
+  const handleConfirmDelete = () => {
+    if (!deleteTarget) return
+    if (deleteTarget.type === 'course') {
+      deleteCourse.mutate(deleteTarget.id)
+    } else if (deleteTarget.type === 'module') {
+      deleteModule.mutate({ courseId: deleteTarget.courseId, moduleId: deleteTarget.id })
+    } else if (deleteTarget.type === 'lesson') {
+      deleteLesson.mutate({
+        courseId: deleteTarget.courseId,
+        moduleId: deleteTarget.moduleId,
+        lessonId: deleteTarget.id,
+      })
+    } else if (deleteTarget.type === 'enrollment') {
+      deleteEnrollment.mutate(deleteTarget.id)
     }
+    setDeleteTarget(null)
+  }
+
+  const deleteDialogProps = () => {
+    if (!deleteTarget) return {}
+    if (deleteTarget.type === 'course') {
+      return {
+        title: 'Delete Course',
+        message: `Delete course "${deleteTarget.name}"?`,
+        confirmLabel: 'Delete',
+      }
+    } else if (deleteTarget.type === 'module') {
+      return {
+        title: 'Delete Module',
+        message: `Delete module "${deleteTarget.name}"?`,
+        confirmLabel: 'Delete',
+      }
+    } else if (deleteTarget.type === 'lesson') {
+      return {
+        title: 'Delete Lesson',
+        message: `Delete lesson "${deleteTarget.name}"?`,
+        confirmLabel: 'Delete',
+      }
+    } else if (deleteTarget.type === 'enrollment') {
+      return {
+        title: 'Remove Enrollment',
+        message: `Remove ${deleteTarget.name} from "${deleteTarget.course}"?`,
+        confirmLabel: 'Remove',
+      }
+    }
+    return {}
   }
 
   // Add button handlers
@@ -696,6 +738,14 @@ export default function LearningManagement() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        variant="danger"
+        {...deleteDialogProps()}
+      />
     </MainLayout>
   )
 }

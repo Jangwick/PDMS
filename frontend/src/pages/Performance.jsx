@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
 import PerformanceReviewForm from '../components/performance/PerformanceReviewForm'
 import PerformanceCycleForm from '../components/performance/PerformanceCycleForm'
 import PerformanceReviewList from '../components/performance/PerformanceReviewList'
@@ -37,6 +38,7 @@ export default function Performance() {
   const [cycleForm, setCycleForm] = useState(initialCycleForm)
   const [reviewFormError, setReviewFormError] = useState('')
   const [cycleFormError, setCycleFormError] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
 
   const { data: reviews, isLoading: reviewsLoading } = useQuery({
     queryKey: ['performance-reviews'],
@@ -179,15 +181,21 @@ export default function Performance() {
   }
 
   const handleDeleteReview = (review) => {
-    if (window.confirm(`Delete review for ${review.employee?.user?.name || 'this employee'}?`)) {
-      deleteReview.mutate(review.id)
-    }
+    setDeleteTarget({ type: 'review', id: review.id, name: review.employee?.user?.name })
   }
 
   const handleDeleteCycle = (cycle) => {
-    if (window.confirm(`Delete cycle "${cycle.name}"?`)) {
-      deleteCycle.mutate(cycle.id)
+    setDeleteTarget({ type: 'cycle', id: cycle.id, name: cycle.name })
+  }
+
+  const handleConfirmDelete = () => {
+    if (!deleteTarget) return
+    if (deleteTarget.type === 'review') {
+      deleteReview.mutate(deleteTarget.id)
+    } else if (deleteTarget.type === 'cycle') {
+      deleteCycle.mutate(deleteTarget.id)
     }
+    setDeleteTarget(null)
   }
 
   return (
@@ -298,6 +306,23 @@ export default function Performance() {
           onDelete={handleDeleteCycle}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Confirm Delete"
+        message={
+          deleteTarget?.type === 'review'
+            ? `Delete review for ${deleteTarget?.name || 'this employee'}?`
+            : deleteTarget?.type === 'cycle'
+              ? `Delete cycle "${deleteTarget?.name}"?`
+              : ''
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+      />
     </MainLayout>
   )
 }

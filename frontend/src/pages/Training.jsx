@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
 import TrainingForm from '../components/training/TrainingForm'
 import SessionForm from '../components/training/SessionForm'
 import AttendanceForm from '../components/training/AttendanceForm'
@@ -78,6 +79,7 @@ export default function Training() {
   const [attendanceError, setAttendanceError] = useState('')
   const [expandedTraining, setExpandedTraining] = useState(null)
   const [expandedSession, setExpandedSession] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
 
   // Queries
   const { data: trainings, isLoading: trainingsLoading } = useQuery({
@@ -248,15 +250,26 @@ export default function Training() {
 
   // Delete handlers
   const handleDeleteTraining = (training) => {
-    if (window.confirm(`Delete training "${training.title}"?`)) {
-      deleteTraining.mutate(training.id)
-    }
+    setDeleteTarget({ type: 'training', id: training.id, name: training.title })
   }
 
   const handleDeleteSession = (trainingId, session) => {
-    if (window.confirm(`Delete this session (${formatDateTime(session.start_time)})?`)) {
-      deleteSession.mutate({ trainingId, sessionId: session.id })
+    setDeleteTarget({
+      type: 'session',
+      trainingId,
+      id: session.id,
+      name: formatDateTime(session.start_time),
+    })
+  }
+
+  const handleConfirmDelete = () => {
+    if (!deleteTarget) return
+    if (deleteTarget.type === 'training') {
+      deleteTraining.mutate(deleteTarget.id)
+    } else if (deleteTarget.type === 'session') {
+      deleteSession.mutate({ trainingId: deleteTarget.trainingId, sessionId: deleteTarget.id })
     }
+    setDeleteTarget(null)
   }
 
   // Add button handlers
@@ -514,6 +527,22 @@ export default function Training() {
           ))
         )}
       </div>
+
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Confirm Delete"
+        message={
+          deleteTarget?.type === 'training'
+            ? `Delete training "${deleteTarget?.name}"?`
+            : deleteTarget?.type === 'session'
+              ? `Delete this session (${deleteTarget?.name})?`
+              : ''
+        }
+        confirmLabel="Delete"
+        variant="danger"
+      />
     </MainLayout>
   )
 }

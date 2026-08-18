@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
+import Modal from '../components/ui/Modal'
 import { api } from '../lib/api'
 
 const statusColors = {
@@ -10,17 +11,12 @@ const statusColors = {
   cancelled: 'bg-red-50 text-brand-red',
 }
 
+const emptyForm = { title: '', description: '', employee_id: '', status: 'active', due_date: '', weight: '' }
+
 export default function Goals() {
   const queryClient = useQueryClient()
   const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState({
-    title: '',
-    description: '',
-    employee_id: '',
-    status: 'active',
-    due_date: '',
-    weight: '',
-  })
+  const [form, setForm] = useState(emptyForm)
   const [progressForm, setProgressForm] = useState({ goalId: null, progress: '', note: '' })
 
   const { data, isLoading } = useQuery({
@@ -44,7 +40,7 @@ export default function Goals() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['goals'] })
       setShowForm(false)
-      setForm({ title: '', description: '', employee_id: '', status: 'active', due_date: '', weight: '' })
+      setForm(emptyForm)
     },
   })
 
@@ -85,78 +81,13 @@ export default function Goals() {
           <p className="text-sm text-slate-500 mt-1">Track SMART goals and progress.</p>
         </div>
         <button
-          onClick={() => setShowForm(!showForm)}
+          onClick={() => setShowForm(true)}
           className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
         >
           <i className="fa-solid fa-plus text-xs"></i>
-          {showForm ? 'Cancel' : 'Add Goal'}
+          Add Goal
         </button>
       </div>
-
-      {showForm && (
-        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 mb-6">
-          <h2 className="text-base font-semibold text-slate-800 mb-4">Create Goal</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-            <input
-              required
-              placeholder="Goal title"
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            />
-            <select
-              required
-              value={form.employee_id}
-              onChange={(e) => setForm({ ...form, employee_id: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            >
-              <option value="">Assign to employee</option>
-              {employees?.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.user?.name} ({emp.employee_code})
-                </option>
-              ))}
-            </select>
-            <input
-              type="date"
-              value={form.due_date}
-              onChange={(e) => setForm({ ...form, due_date: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            />
-            <input
-              type="number"
-              placeholder="Weight"
-              value={form.weight}
-              onChange={(e) => setForm({ ...form, weight: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            />
-            <select
-              value={form.status}
-              onChange={(e) => setForm({ ...form, status: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            >
-              <option value="draft">Draft</option>
-              <option value="active">Active</option>
-              <option value="completed">Completed</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
-            <textarea
-              placeholder="Description"
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
-              rows={3}
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={createGoal.isPending}
-            className="bg-brand-blue hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-70"
-          >
-            {createGoal.isPending ? 'Saving...' : 'Save Goal'}
-          </button>
-        </form>
-      )}
 
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
         <h2 className="text-base font-semibold text-slate-800 mb-4">Goal List</h2>
@@ -223,9 +154,87 @@ export default function Goals() {
         </div>
       </div>
 
-      {progressForm.goalId && (
-        <form onSubmit={handleProgressSubmit} className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 mt-6">
-          <h2 className="text-base font-semibold text-slate-800 mb-4">Update Progress</h2>
+      {/* Add Goal Modal */}
+      <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Create Goal">
+        <form onSubmit={handleSubmit}>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <input
+              required
+              placeholder="Goal title"
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
+            />
+            <select
+              required
+              value={form.employee_id}
+              onChange={(e) => setForm({ ...form, employee_id: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
+            >
+              <option value="">Assign to employee</option>
+              {employees?.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.user?.name} ({emp.employee_code})
+                </option>
+              ))}
+            </select>
+            <input
+              type="date"
+              value={form.due_date}
+              onChange={(e) => setForm({ ...form, due_date: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
+            />
+            <input
+              type="number"
+              placeholder="Weight"
+              value={form.weight}
+              onChange={(e) => setForm({ ...form, weight: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
+            />
+            <select
+              value={form.status}
+              onChange={(e) => setForm({ ...form, status: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
+            >
+              <option value="draft">Draft</option>
+              <option value="active">Active</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+            <textarea
+              placeholder="Description"
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
+              rows={3}
+            />
+          </div>
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={createGoal.isPending}
+              className="bg-brand-blue hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-70"
+            >
+              {createGoal.isPending ? 'Saving...' : 'Save Goal'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Update Progress Modal */}
+      <Modal
+        isOpen={!!progressForm.goalId}
+        onClose={() => setProgressForm({ goalId: null, progress: '', note: '' })}
+        title="Update Progress"
+      >
+        <form onSubmit={handleProgressSubmit}>
           <div className="flex gap-4 mb-4">
             <input
               required
@@ -244,7 +253,14 @@ export default function Goals() {
               className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
             />
           </div>
-          <div className="flex gap-2">
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setProgressForm({ goalId: null, progress: '', note: '' })}
+              className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
+            >
+              Cancel
+            </button>
             <button
               type="submit"
               disabled={addUpdate.isPending}
@@ -252,16 +268,9 @@ export default function Goals() {
             >
               {addUpdate.isPending ? 'Saving...' : 'Save Progress'}
             </button>
-            <button
-              type="button"
-              onClick={() => setProgressForm({ goalId: null, progress: '', note: '' })}
-              className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100"
-            >
-              Cancel
-            </button>
           </div>
         </form>
-      )}
+      </Modal>
     </MainLayout>
   )
 }

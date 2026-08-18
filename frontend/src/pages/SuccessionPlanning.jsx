@@ -4,6 +4,7 @@ import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import SuccessionPositionForm from '../components/succession/SuccessionPositionForm'
 import SuccessorForm from '../components/succession/SuccessorForm'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
 import { api } from '../lib/api'
 
 const initialPositionForm = {
@@ -58,6 +59,7 @@ export default function SuccessionPlanning() {
   const [positionError, setPositionError] = useState('')
   const [successorError, setSuccessorError] = useState('')
   const [expandedPosition, setExpandedPosition] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
 
   // Queries
   const { data: positions, isLoading: positionsLoading } = useQuery({
@@ -192,16 +194,22 @@ export default function SuccessionPlanning() {
   // Delete handlers
   const handleDeletePosition = (position) => {
     const title = position.job_position?.title || 'this position'
-    if (window.confirm(`Delete succession plan for "${title}"?`)) {
-      deletePosition.mutate(position.id)
-    }
+    setDeleteTarget({ type: 'position', id: position.id, name: title })
   }
 
   const handleDeleteSuccessor = (successor) => {
     const name = successor.employee?.user?.name || 'this candidate'
-    if (window.confirm(`Remove ${name} from the successor pool?`)) {
-      deleteSuccessor.mutate(successor.id)
+    setDeleteTarget({ type: 'successor', id: successor.id, name })
+  }
+
+  const handleConfirmDelete = () => {
+    if (!deleteTarget) return
+    if (deleteTarget.type === 'position') {
+      deletePosition.mutate(deleteTarget.id)
+    } else if (deleteTarget.type === 'successor') {
+      deleteSuccessor.mutate(deleteTarget.id)
     }
+    setDeleteTarget(null)
   }
 
   const handleAddSuccessor = (positionId) => {
@@ -406,6 +414,22 @@ export default function SuccessionPlanning() {
           ))
         )}
       </div>
+
+      {/* Confirm Delete Dialog */}
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title={deleteTarget?.type === 'position' ? 'Delete Succession Plan' : 'Remove Candidate'}
+        message={
+          deleteTarget?.type === 'position'
+            ? `Delete succession plan for "${deleteTarget?.name}"?`
+            : `Remove ${deleteTarget?.name} from the successor pool?`
+        }
+        confirmLabel={deleteTarget?.type === 'position' ? 'Delete' : 'Remove'}
+        cancelLabel="Cancel"
+        variant="danger"
+      />
     </MainLayout>
   )
 }

@@ -6,6 +6,7 @@ import CompetencyForm from '../components/competency/CompetencyForm'
 import CompetencyCategoryForm from '../components/competency/CompetencyCategoryForm'
 import CompetencyProfileForm from '../components/competency/CompetencyProfileForm'
 import { api } from '../lib/api'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
 
 const initialCompetencyForm = {
   competency_category_id: '',
@@ -43,6 +44,7 @@ export default function CompetencyManagement() {
   const [competencyError, setCompetencyError] = useState('')
   const [categoryError, setCategoryError] = useState('')
   const [profileError, setProfileError] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
 
   const { data: competencies, isLoading: competenciesLoading } = useQuery({
     queryKey: ['competencies'],
@@ -251,22 +253,33 @@ export default function CompetencyManagement() {
   }
 
   const handleDeleteCompetency = (comp) => {
-    if (window.confirm(`Delete competency "${comp.name}"?`)) {
-      deleteCompetency.mutate(comp.id)
-    }
+    setDeleteTarget({ type: 'competency', id: comp.id, name: comp.name })
   }
 
   const handleDeleteCategory = (cat) => {
-    if (window.confirm(`Delete category "${cat.name}"? This will also delete its competencies.`)) {
-      deleteCategory.mutate(cat.id)
-    }
+    setDeleteTarget({
+      type: 'category',
+      id: cat.id,
+      name: cat.name,
+      extraMessage: 'This will also delete its competencies.',
+    })
   }
 
   const handleDeleteProfile = (profile) => {
     const name = profile.employee?.user?.name || 'this employee'
-    if (window.confirm(`Delete competency assessment for ${name}?`)) {
-      deleteProfile.mutate(profile.id)
+    setDeleteTarget({ type: 'profile', id: profile.id, name })
+  }
+
+  const handleConfirmDelete = () => {
+    if (!deleteTarget) return
+    if (deleteTarget.type === 'competency') {
+      deleteCompetency.mutate(deleteTarget.id)
+    } else if (deleteTarget.type === 'category') {
+      deleteCategory.mutate(deleteTarget.id)
+    } else if (deleteTarget.type === 'profile') {
+      deleteProfile.mutate(deleteTarget.id)
     }
+    setDeleteTarget(null)
   }
 
   const addButtonLabel = {
@@ -519,6 +532,23 @@ export default function CompetencyManagement() {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+        title="Confirm Delete"
+        message={
+          deleteTarget?.type === 'competency'
+            ? `Delete competency "${deleteTarget.name}"?`
+            : deleteTarget?.type === 'category'
+            ? `Delete category "${deleteTarget.name}"?${deleteTarget.extraMessage ? ` ${deleteTarget.extraMessage}` : ''}`
+            : deleteTarget?.type === 'profile'
+            ? `Delete competency assessment for ${deleteTarget.name}?`
+            : ''
+        }
+        confirmLabel="Delete"
+        variant="danger"
+      />
     </MainLayout>
   )
 }
