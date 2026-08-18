@@ -25,6 +25,7 @@ class DatabaseSeeder extends Seeder
             CoursesSeeder::class,
             TrainingsSeeder::class,
             SuccessionSeeder::class,
+            RecognitionsSeeder::class,
         ]);
     }
 }

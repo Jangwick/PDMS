@@ -19,6 +19,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PerformanceCycleController;
 use App\Http\Controllers\PerformanceReviewController;
 use App\Http\Controllers\RecognitionController;
+use App\Http\Controllers\RecognitionCategoryController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SuccessionPositionController;
 use App\Http\Controllers\SuccessorController;
@@ -115,6 +116,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/recognitions/{recognition}/approve', [RecognitionController::class, 'approve']);
     Route::post('/recognitions/{recognition}/reject', [RecognitionController::class, 'reject']);
     Route::apiResource('recognitions', RecognitionController::class);
+
+    // Recognition categories
+    Route::apiResource('recognition-categories', RecognitionCategoryController::class);
 
     // Badges
     Route::apiResource('badges', BadgeController::class);

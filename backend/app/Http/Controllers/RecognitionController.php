@@ -4,12 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Recognition;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class RecognitionController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Recognition::with(['fromEmployee', 'toEmployee', 'category', 'badge']);
+        $query = Recognition::with(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver']);
 
         if ($request->has('from_employee_id')) {
             $query->where('from_employee_id', $request->input('from_employee_id'));
@@ -46,12 +47,12 @@ class RecognitionController extends Controller
 
         $recognition = Recognition::create($validated);
 
-        return response()->json($recognition->load(['fromEmployee', 'toEmployee', 'category', 'badge']), 201);
+        return response()->json($recognition->load(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver']), 201);
     }
 
     public function show(Recognition $recognition)
     {
-        return response()->json($recognition->load(['fromEmployee', 'toEmployee', 'category', 'badge']));
+        return response()->json($recognition->load(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver']));
     }
 
     public function update(Request $request, Recognition $recognition)
@@ -72,7 +73,7 @@ class RecognitionController extends Controller
 
         $recognition->update($validated);
 
-        return response()->json($recognition->load(['fromEmployee', 'toEmployee', 'category', 'badge']));
+        return response()->json($recognition->load(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver']));
     }
 
     public function destroy(Request $request, Recognition $recognition)
@@ -88,17 +89,25 @@ class RecognitionController extends Controller
     {
         $this->requireManagerOrHigher($request);
 
-        $recognition->update(['status' => 'approved']);
+        $recognition->update([
+            'status' => 'approved',
+            'approved_by' => Auth::id(),
+            'approved_at' => now(),
+        ]);
 
-        return response()->json($recognition->load(['fromEmployee', 'toEmployee', 'category', 'badge']));
+        return response()->json($recognition->load(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver']));
     }
 
     public function reject(Request $request, Recognition $recognition)
     {
         $this->requireManagerOrHigher($request);
 
-        $recognition->update(['status' => 'rejected']);
+        $recognition->update([
+            'status' => 'rejected',
+            'approved_by' => Auth::id(),
+            'approved_at' => now(),
+        ]);
 
-        return response()->json($recognition->load(['fromEmployee', 'toEmployee', 'category', 'badge']));
+        return response()->json($recognition->load(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver']));
     }
 }
