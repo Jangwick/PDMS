@@ -31,8 +31,11 @@ COPY . .
 COPY Caddyfile /etc/caddy/Caddyfile
 
 # Set writable directory for Laravel in serverless environment
-RUN mkdir -p /tmp/storage/framework/views /tmp/storage/framework/cache /tmp/storage/framework/sessions /tmp/storage/logs && \
-    ln -sf /tmp/storage storage
+# Remove existing storage dir (from COPY) and symlink to /tmp
+RUN rm -rf storage && \
+    mkdir -p /tmp/storage/framework/views /tmp/storage/framework/cache /tmp/storage/framework/sessions /tmp/storage/logs && \
+    ln -sf /tmp/storage storage && \
+    chmod -R 777 /tmp/storage
 
 ENV PORT=80
 ENV APP_ENV=production

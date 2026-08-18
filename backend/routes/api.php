@@ -33,6 +33,38 @@ Route::get('/health', function () {
     return response()->json(['status' => 'ok']);
 });
 
+// Temporary debug endpoint - remove after fixing
+Route::get('/debug', function () {
+    try {
+        $info = [
+            'php' => PHP_VERSION,
+            'app_key_set' => config('app.key') ? true : false,
+            'app_key_prefix' => substr(config('app.key'), 0, 8),
+            'db_connection' => config('database.default'),
+            'db_host' => config('database.connections.pgsql.host'),
+            'storage_writable' => is_writable(storage_path()) ? true : false,
+            'storage_path' => storage_path(),
+            'view_compiled' => config('view.compiled'),
+            'view_compiled_writable' => is_writable(config('view.compiled')) ? true : false,
+        ];
+        try {
+            \DB::connection()->getPdo();
+            $info['db_connected'] = true;
+            $info['db_driver'] = \DB::connection()->getDriverName();
+        } catch (\Exception $e) {
+            $info['db_connected'] = false;
+            $info['db_error'] = $e->getMessage();
+        }
+        return response()->json($info, 200, [], JSON_PRETTY_PRINT);
+    } catch (\Exception $e) {
+        return response()->json([
+            'error' => $e->getMessage(),
+            'file' => $e->getFile(),
+            'line' => $e->getLine(),
+        ], 500, [], JSON_PRETTY_PRINT);
+    }
+});
+
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1');
 
