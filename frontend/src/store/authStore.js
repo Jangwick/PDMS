@@ -5,23 +5,30 @@ const storedUser = localStorage.getItem('pdms_user')
 const storedRoles = localStorage.getItem('pdms_roles')
 const storedPermissions = localStorage.getItem('pdms_permissions')
 
+const parsedUser = storedUser ? JSON.parse(storedUser) : null
+const parsedRoles = storedRoles ? JSON.parse(storedRoles) : (parsedUser?.roles || [])
+const parsedPermissions = storedPermissions ? JSON.parse(storedPermissions) : (parsedUser?.permissions || [])
+
 export const useAuthStore = create((set) => ({
-  user: storedUser ? JSON.parse(storedUser) : null,
+  user: parsedUser,
   token: storedToken || null,
-  roles: storedRoles ? JSON.parse(storedRoles) : [],
-  permissions: storedPermissions ? JSON.parse(storedPermissions) : [],
+  roles: parsedRoles,
+  permissions: parsedPermissions,
   isAuthenticated: !!storedToken,
 
   login: (userData, token, roles = [], permissions = []) => {
+    const effectiveRoles = roles.length ? roles : (userData?.roles || [])
+    const effectivePermissions = permissions.length ? permissions : (userData?.permissions || [])
+
     localStorage.setItem('pdms_token', token)
     localStorage.setItem('pdms_user', JSON.stringify(userData))
-    localStorage.setItem('pdms_roles', JSON.stringify(roles))
-    localStorage.setItem('pdms_permissions', JSON.stringify(permissions))
+    localStorage.setItem('pdms_roles', JSON.stringify(effectiveRoles))
+    localStorage.setItem('pdms_permissions', JSON.stringify(effectivePermissions))
     set({
       user: userData,
       token,
-      roles,
-      permissions,
+      roles: effectiveRoles,
+      permissions: effectivePermissions,
       isAuthenticated: true,
     })
   },

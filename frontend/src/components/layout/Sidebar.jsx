@@ -20,10 +20,17 @@ const baseNavItems = [
 export default function Sidebar() {
   const [isOpen, setIsOpen] = useState(false)
   const location = useLocation()
-  const { roles } = useAuthStore()
+  const { user, roles } = useAuthStore()
   const queryClient = useQueryClient()
 
-  const navItems = roles.includes('System Admin')
+  const allRoles = Array.isArray(roles) ? roles : []
+  if (Array.isArray(user?.roles)) {
+    user.roles.forEach((role) => {
+      if (! allRoles.includes(role)) allRoles.push(role)
+    })
+  }
+
+  const navItems = allRoles.includes('System Admin')
     ? [...baseNavItems, { name: 'Audit Logs', path: '/audit-logs', icon: 'fa-shield-halved' }]
     : baseNavItems
 
