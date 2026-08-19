@@ -9,6 +9,7 @@ import PerformanceCycleForm from '../components/performance/PerformanceCycleForm
 import PerformanceReviewCard from '../components/performance/PerformanceReviewCard'
 import PerformanceReviewDetails from '../components/performance/PerformanceReviewDetails'
 import PerformanceReviewForm from '../components/performance/PerformanceReviewForm'
+import KpiPanel from '../components/performance/KpiPanel'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
 import { reviewStatuses, cycleStatuses, reviewEmployeeName } from '../lib/performance'
@@ -299,13 +300,14 @@ export default function Performance() {
     { label: 'Closed', value: cycleSummary.closed ?? 0, icon: 'fa-lock', tone: 'bg-blue-50 text-blue-700' },
   ]
 
-  const loading = activeTab === 'reviews' ? reviewsLoading : cyclesLoading
-  const errorObj = activeTab === 'reviews' ? reviewsErrorObj : cyclesErrorObj
-  const isError = activeTab === 'reviews' ? reviewsError : cyclesError
-  const currentList = activeTab === 'reviews' ? reviewList : cycleList
-  const currentData = activeTab === 'reviews' ? reviews : cycles
+  const isKpi = activeTab === 'kpis'
+  const loading = activeTab === 'reviews' ? reviewsLoading : activeTab === 'cycles' ? cyclesLoading : false
+  const errorObj = activeTab === 'reviews' ? reviewsErrorObj : activeTab === 'cycles' ? cyclesErrorObj : null
+  const isError = activeTab === 'reviews' ? reviewsError : activeTab === 'cycles' ? cyclesError : false
+  const currentList = activeTab === 'reviews' ? reviewList : activeTab === 'cycles' ? cycleList : []
+  const currentData = activeTab === 'reviews' ? reviews : activeTab === 'cycles' ? cycles : null
   const setCurrentPage = activeTab === 'reviews' ? setReviewPage : setCyclePage
-  const summaryCards = activeTab === 'reviews' ? summaryForReviews : summaryForCycles
+  const summaryCards = activeTab === 'reviews' ? summaryForReviews : activeTab === 'cycles' ? summaryForCycles : []
 
   return (
     <MainLayout>
@@ -316,7 +318,7 @@ export default function Performance() {
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Performance Management</h1>
             <p className="mt-1 text-sm text-slate-500">Manage review cycles, employee evaluations, and 360° feedback.</p>
           </div>
-          {canManage && (
+          {canManage && activeTab !== 'kpis' && (
             <button
               type="button"
               onClick={() => {
@@ -339,7 +341,7 @@ export default function Performance() {
         )}
 
         <div className="flex items-center gap-4 border-b border-slate-200">
-          {['reviews', 'cycles'].map((tab) => (
+          {['reviews', 'cycles', 'kpis'].map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -349,12 +351,17 @@ export default function Performance() {
                   : 'text-slate-500 hover:text-slate-700'
               }`}
             >
-              {tab === 'reviews' ? 'Reviews' : 'Cycles'}
+              {tab === 'reviews' ? 'Reviews' : tab === 'cycles' ? 'Cycles' : 'KPIs'}
             </button>
           ))}
         </div>
 
-        <section className={`grid grid-cols-2 gap-3 ${activeTab === 'reviews' ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`} aria-label={activeTab === 'reviews' ? 'Review summary' : 'Cycle summary'}>
+        {isKpi && (
+          <KpiPanel employees={employees} canManage={canManage} />
+        )}
+
+        {!isKpi && (<>
+          <section className={`grid grid-cols-2 gap-3 ${activeTab === 'reviews' ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`} aria-label={activeTab === 'reviews' ? 'Review summary' : 'Cycle summary'}>
           {summaryCards.map((card) => (
             <SummaryCard key={card.label} label={card.label} value={card.value} icon={card.icon} tone={card.tone} loading={loading} />
           ))}
@@ -453,6 +460,7 @@ export default function Performance() {
             <Pagination currentPage={currentData?.current_page || 1} lastPage={currentData?.last_page || 1} total={currentData?.total || 0} from={currentData?.from || 0} to={currentData?.to || 0} onPageChange={setCurrentPage} />
           </div>
         </section>
+        </>)}
       </div>
 
       <Modal isOpen={reviewModal} onClose={resetReviewForm} title={editingReviewId ? 'Edit performance review' : 'Create performance review'}>

@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
-import MainLayout from '../components/layout/MainLayout'
-import Modal from '../components/ui/Modal'
-import Pagination from '../components/ui/Pagination'
-import { api } from '../lib/api'
+import Modal from '../ui/Modal'
+import Pagination from '../ui/Pagination'
+import { api } from '../../lib/api'
 
 const emptyForm = { name: '', description: '', target_value: '', unit: '', frequency: 'monthly' }
 const emptyMeasForm = { kpiId: null, employee_id: '', measured_value: '', measured_at: '', notes: '' }
 
-export default function KPI() {
+export default function KpiPanel({ employees, canManage }) {
   const queryClient = useQueryClient()
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(emptyForm)
@@ -22,14 +21,6 @@ export default function KPI() {
       return data
     },
     placeholderData: keepPreviousData,
-  })
-
-  const { data: employees } = useQuery({
-    queryKey: ['employees-select'],
-    queryFn: async () => {
-      const { data } = await api.get('/employees?per_page=100')
-      return data.data
-    },
   })
 
   const createKpi = useMutation({
@@ -71,19 +62,21 @@ export default function KPI() {
   }
 
   return (
-    <MainLayout>
-      <div className="flex justify-between items-center mb-6">
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">KPIs</h1>
-          <p className="text-sm text-slate-500 mt-1">Track key performance indicators.</p>
+          <h2 className="text-base font-semibold text-slate-900">KPIs</h2>
+          <p className="text-xs text-slate-500 mt-0.5">Track key performance indicators.</p>
         </div>
-        <button
-          onClick={() => setShowForm(true)}
-          className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
-        >
-          <i className="fa-solid fa-plus text-xs"></i>
-          Add KPI
-        </button>
+        {canManage && (
+          <button
+            onClick={() => setShowForm(true)}
+            className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+          >
+            <i className="fa-solid fa-plus text-xs"></i>
+            Add KPI
+          </button>
+        )}
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
@@ -121,14 +114,16 @@ export default function KPI() {
                       <td className="py-3 pr-4 text-slate-500 capitalize">{kpi.frequency}</td>
                       <td className="py-3 pr-4 text-slate-600">{latest ? `${latest.measured_value} ${kpi.unit}` : '-'}</td>
                       <td className="py-3">
-                        <button
-                          onClick={() => setMeasurementForm({ ...measurementForm, kpiId: kpi.id })}
-                          title="Add Measurement"
-                          aria-label="Add Measurement"
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                        >
-                          <i className="bi bi-plus-circle"></i>
-                        </button>
+                        {canManage && (
+                          <button
+                            onClick={() => setMeasurementForm({ ...measurementForm, kpiId: kpi.id })}
+                            title="Add Measurement"
+                            aria-label="Add Measurement"
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
+                          >
+                            <i className="bi bi-plus-circle"></i>
+                          </button>
+                        )}
                       </td>
                     </tr>
                   )
@@ -147,7 +142,6 @@ export default function KPI() {
         />
       </div>
 
-      {/* Add KPI Modal */}
       <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Create KPI">
         <form onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
@@ -210,7 +204,6 @@ export default function KPI() {
         </form>
       </Modal>
 
-      {/* Add Measurement Modal */}
       <Modal
         isOpen={!!measurementForm.kpiId}
         onClose={() => setMeasurementForm(emptyMeasForm)}
@@ -271,6 +264,6 @@ export default function KPI() {
           </div>
         </form>
       </Modal>
-    </MainLayout>
+    </div>
   )
 }

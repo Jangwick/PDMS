@@ -24,13 +24,10 @@ const routeQueries = {
     { key: ['goals', 1, '', { status: '', employee_id: '', deadline: '' }], fn: () => api.get('/goals?page=1').then((r) => r.data) },
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
-  '/kpi': [
-    { key: ['kpis', 1], fn: () => api.get('/kpis?page=1').then((r) => r.data) },
-    { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
-  ],
   '/performance': [
     { key: ['performance-reviews', 1, '', { status: '', performance_cycle_id: '' }], fn: () => api.get('/performance-reviews?page=1').then((r) => r.data) },
     { key: ['performance-cycles', 1, '', { status: '' }], fn: () => api.get('/performance-cycles?page=1').then((r) => r.data) },
+    { key: ['kpis', 1], fn: () => api.get('/kpis?page=1').then((r) => r.data) },
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/competencies': [

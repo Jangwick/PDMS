@@ -8,7 +8,6 @@ import Dashboard from './pages/Dashboard'
 import Employees from './pages/Employees'
 import Performance from './pages/Performance'
 import Goals from './pages/Goals'
-import KPI from './pages/KPI'
 import Training from './pages/Training'
 import CompetencyManagement from './pages/CompetencyManagement'
 import LearningManagement from './pages/LearningManagement'
@@ -92,14 +91,7 @@ function App() {
           }
         />
 
-        <Route
-          path="/kpi"
-          element={
-            <ProtectedRoute>
-              <KPI />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/kpi" element={<Navigate to="/performance" replace />} />
 
         <Route
           path="/training"
