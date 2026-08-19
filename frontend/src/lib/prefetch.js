@@ -29,7 +29,9 @@ const routeQueries = {
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/performance': [
-    { key: ['performance-data', 1], fn: () => api.get('/combined/performance-data?page=1').then((r) => r.data) },
+    { key: ['performance-reviews', 1, '', { status: '', performance_cycle_id: '' }], fn: () => api.get('/performance-reviews?page=1').then((r) => r.data) },
+    { key: ['performance-cycles', 1, '', { status: '' }], fn: () => api.get('/performance-cycles?page=1').then((r) => r.data) },
+    { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/competencies': [
     { key: ['competency-data', 1], fn: () => api.get('/combined/competency-data?page=1').then((r) => r.data) },

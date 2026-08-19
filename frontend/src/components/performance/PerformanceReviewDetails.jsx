@@ -1,0 +1,169 @@
+import { assessmentTypes, feedbackTypes, reviewEmployeeName, reviewStatuses } from '../../lib/performance'
+import PerformanceAssessorForm from './PerformanceAssessorForm'
+import PerformanceFeedbackForm from './PerformanceFeedbackForm'
+
+function Detail({ label, value, icon }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+        <i className={`fa-solid ${icon}`} aria-hidden="true" />
+        {label}
+      </p>
+      <p className="mt-2 text-sm font-medium text-slate-900">{value || '—'}</p>
+    </div>
+  )
+}
+
+export default function PerformanceReviewDetails({
+  review,
+  isLoading,
+  employees,
+  canManage,
+  onEdit,
+  onDelete,
+  onAddFeedback,
+  onAddAssessor,
+  feedbackPending,
+  assessorPending,
+}) {
+  if (isLoading || !review) {
+    return (
+      <div className="space-y-3" aria-label="Loading review details">
+        {Array.from({ length: 5 }, (_, index) => (
+          <div key={index} className="h-16 animate-pulse rounded-lg bg-slate-100" />
+        ))}
+      </div>
+    )
+  }
+
+  const status = reviewStatuses[review.status] || reviewStatuses.pending
+  const feedbackList = Array.isArray(review.feedbacks) ? review.feedbacks : []
+  const assessorList = Array.isArray(review.assessors) ? review.assessors : []
+
+  return (
+    <div className="space-y-6">
+      <section className="rounded-xl bg-brand-dark p-5 text-white">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${status.tone}`}>
+                {status.label}
+              </span>
+              {review.overall_score !== null && review.overall_score !== undefined && (
+                <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white">
+                  Score: {Number(review.overall_score).toFixed(2)}
+                </span>
+              )}
+            </div>
+            <h3 className="mt-3 text-xl font-bold">{reviewEmployeeName(review)}</h3>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">
+              {review.summary || 'No summary provided.'}
+            </p>
+          </div>
+          {canManage && (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => onEdit(review)}
+                className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/15"
+              >
+                <i className="fa-regular fa-pen-to-square mr-2" aria-hidden="true" />
+                Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => onDelete(review)}
+                className="rounded-lg border border-red-300/30 bg-red-500/15 px-3 py-2 text-xs font-semibold text-red-100 hover:bg-red-500/25"
+              >
+                <i className="fa-regular fa-trash-can mr-2" aria-hidden="true" />
+                Delete
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <Detail label="Employee" value={review.employee?.user?.name} icon="fa-user" />
+        <Detail label="Manager" value={review.manager?.name} icon="fa-user-tie" />
+        <Detail label="Cycle" value={review.cycle?.name} icon="fa-calendar-day" />
+        <Detail label="Overall score" value={review.overall_score !== null ? Number(review.overall_score).toFixed(2) : '—'} icon="fa-star" />
+      </div>
+
+      <section aria-labelledby="assessors-heading">
+        <div className="flex items-center justify-between">
+          <h3 id="assessors-heading" className="text-sm font-semibold text-slate-900">
+            Assessors
+          </h3>
+          <span className="text-xs text-slate-400">{assessorList.length}</span>
+        </div>
+        {assessorList.length === 0 ? (
+          <div className="mt-3 rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+            No assessors assigned yet.
+          </div>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {assessorList.map((assessor) => {
+              const type = assessmentTypes[assessor.assessment_type] || assessmentTypes.peer
+              return (
+                <li key={assessor.id} className="rounded-lg border border-slate-200 bg-white p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900">{assessor.assessor?.name || 'Unknown'}</p>
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${type.tone}`}>{type.label}</span>
+                  </div>
+                  {assessor.score !== null && assessor.score !== undefined && (
+                    <p className="mt-1 text-sm text-slate-600">
+                      Score: <strong>{Number(assessor.score).toFixed(2)}</strong>
+                    </p>
+                  )}
+                  {assessor.comments && <p className="mt-2 text-sm text-slate-600">{assessor.comments}</p>}
+                  {assessor.completed_at && (
+                    <p className="mt-2 text-xs text-slate-400">
+                      Completed {new Date(assessor.completed_at).toLocaleDateString()}
+                    </p>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {canManage && (
+          <PerformanceAssessorForm employees={employees} onSubmit={onAddAssessor} isPending={assessorPending} />
+        )}
+      </section>
+
+      <section aria-labelledby="feedback-heading">
+        <div className="flex items-center justify-between">
+          <h3 id="feedback-heading" className="text-sm font-semibold text-slate-900">
+            360° feedback
+          </h3>
+          <span className="text-xs text-slate-400">{feedbackList.length}</span>
+        </div>
+        {feedbackList.length === 0 ? (
+          <div className="mt-3 rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+            No feedback submitted yet.
+          </div>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {feedbackList.map((feedback) => {
+              const type = feedbackTypes[feedback.feedback_type] || feedbackTypes.general
+              return (
+                <li key={feedback.id} className="rounded-lg border border-slate-200 bg-white p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900">
+                      {feedback.is_anonymous ? 'Anonymous' : feedback.fromUser?.name || 'Unknown'} → {feedback.toUser?.name || 'Unknown'}
+                    </p>
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${type.tone}`}>{type.label}</span>
+                  </div>
+                  <p className="mt-2 text-sm text-slate-600">{feedback.content}</p>
+                  <p className="mt-2 text-xs text-slate-400">{new Date(feedback.created_at).toLocaleString()}</p>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        <PerformanceFeedbackForm review={review} onSubmit={onAddFeedback} isPending={feedbackPending} />
+      </section>
+    </div>
+  )
+}

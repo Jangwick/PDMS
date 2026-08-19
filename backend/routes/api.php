@@ -88,11 +88,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('kpis', KpiController::class)->except(['index']);
 
     // Performance cycles & reviews
-    Route::get('/performance-cycles', [PerformanceCycleController::class, 'index'])->middleware('cache.api:60');
+    Route::get('/performance-cycles', [PerformanceCycleController::class, 'index']);
     Route::apiResource('performance-cycles', PerformanceCycleController::class)->except(['index']);
     Route::post('/performance-reviews/{performanceReview}/assessors', [PerformanceReviewController::class, 'addAssessor']);
     Route::post('/performance-reviews/{performanceReview}/feedbacks', [PerformanceReviewController::class, 'submitFeedback']);
-    Route::get('/performance-reviews', [PerformanceReviewController::class, 'index'])->middleware('cache.api:60');
+    Route::get('/performance-reviews', [PerformanceReviewController::class, 'index']);
     Route::apiResource('performance-reviews', PerformanceReviewController::class)->except(['index']);
 
     // Feedback
@@ -176,5 +176,5 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/combined/recognition-data', [CombinedController::class, 'recognitionData'])->middleware('cache.api:60');
     Route::get('/combined/competency-data', [CombinedController::class, 'competencyData'])->middleware('cache.api:60');
     Route::get('/combined/learning-data', [CombinedController::class, 'learningData'])->middleware('cache.api:60');
-    Route::get('/combined/performance-data', [CombinedController::class, 'performanceData'])->middleware('cache.api:60');
+    Route::get('/combined/performance-data', [CombinedController::class, 'performanceData']);
 });

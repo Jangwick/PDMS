@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Feedback;
 use App\Models\PerformanceReview;
 use App\Models\ReviewAssessor;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -12,21 +14,41 @@ class PerformanceReviewController extends Controller
 {
     public function index(Request $request)
     {
-        $query = PerformanceReview::with(['cycle', 'employee.user', 'manager', 'assessors.assessor', 'feedbacks']);
+        $user = $request->user();
+        $baseQuery = $this->visibleQuery($user);
 
-        if ($request->has('employee_id')) {
-            $query->where('employee_id', $request->input('employee_id'));
+        $listQuery = clone $baseQuery;
+
+        if ($request->filled('employee_id')) {
+            $listQuery->where('employee_id', $request->input('employee_id'));
         }
 
-        if ($request->has('performance_cycle_id')) {
-            $query->where('performance_cycle_id', $request->input('performance_cycle_id'));
+        if ($request->filled('performance_cycle_id')) {
+            $listQuery->where('performance_cycle_id', $request->input('performance_cycle_id'));
         }
 
-        if ($request->has('status')) {
-            $query->where('status', $request->input('status'));
+        if ($request->filled('status')) {
+            $listQuery->where('status', $request->input('status'));
         }
 
-        return response()->json($query->paginate(20));
+        if ($request->filled('search')) {
+            $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
+            $listQuery->where(function (Builder $q) use ($search) {
+                $q->whereHas('employee.user', fn (Builder $employee) => $employee->whereRaw('LOWER(name) LIKE ?', [$search]))
+                    ->orWhereHas('manager', fn (Builder $manager) => $manager->whereRaw('LOWER(name) LIKE ?', [$search]))
+                    ->orWhereHas('cycle', fn (Builder $cycle) => $cycle->whereRaw('LOWER(name) LIKE ?', [$search]));
+            });
+        }
+
+        $summary = $this->summary($baseQuery);
+
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+        $reviews = $listQuery->with(['cycle', 'employee.user', 'manager'])->latest()->paginate($perPage);
+
+        return response()->json([
+            ...$reviews->toArray(),
+            'summary' => $summary,
+        ]);
     }
 
     public function store(Request $request)
@@ -38,7 +60,7 @@ class PerformanceReviewController extends Controller
             'employee_id' => 'required|exists:employees,id',
             'manager_id' => 'required|exists:users,id',
             'status' => 'nullable|string|in:pending,self_review,manager_review,completed',
-            'overall_score' => 'nullable|numeric|min:0|max:100',
+            'overall_score' => 'nullable|numeric|min:0|max:100|required_if:status,completed',
             'summary' => 'nullable|string',
         ]);
 
@@ -46,19 +68,14 @@ class PerformanceReviewController extends Controller
 
         $review = PerformanceReview::create($validated);
 
-        return response()->json($review->load(['cycle', 'employee', 'manager']), 201);
+        return response()->json($review->load(['cycle', 'employee.user', 'manager']), 201);
     }
 
-    public function show(PerformanceReview $performanceReview)
+    public function show(Request $request, PerformanceReview $performanceReview)
     {
-        return response()->json($performanceReview->load([
-            'cycle',
-            'employee',
-            'manager',
-            'assessors.assessor',
-            'feedbacks.fromUser',
-            'feedbacks.toUser',
-        ]));
+        abort_unless($this->canAccess($request->user(), $performanceReview), 403, 'You do not have access to this review.');
+
+        return response()->json($this->loadReview($performanceReview));
     }
 
     public function update(Request $request, PerformanceReview $performanceReview)
@@ -70,13 +87,13 @@ class PerformanceReviewController extends Controller
             'employee_id' => 'sometimes|exists:employees,id',
             'manager_id' => 'sometimes|exists:users,id',
             'status' => 'nullable|string|in:pending,self_review,manager_review,completed',
-            'overall_score' => 'nullable|numeric|min:0|max:100',
+            'overall_score' => 'nullable|numeric|min:0|max:100|required_if:status,completed',
             'summary' => 'nullable|string',
         ]);
 
         $performanceReview->update($validated);
 
-        return response()->json($performanceReview->load(['cycle', 'employee', 'manager', 'assessors.assessor', 'feedbacks']));
+        return response()->json($this->loadReview($performanceReview->fresh()));
     }
 
     public function destroy(Request $request, PerformanceReview $performanceReview)
@@ -94,7 +111,7 @@ class PerformanceReviewController extends Controller
 
         $validated = $request->validate([
             'assessor_id' => 'required|exists:users,id',
-            'assessment_type' => 'required|string|in:self,manager,peer,external',
+            'assessment_type' => 'required|string|in:self,manager,peer',
             'score' => 'nullable|numeric|min:0|max:100',
             'comments' => 'nullable|string',
             'completed_at' => 'nullable|date',
@@ -109,6 +126,8 @@ class PerformanceReviewController extends Controller
 
     public function submitFeedback(Request $request, PerformanceReview $performanceReview)
     {
+        abort_unless($this->canAccess($request->user(), $performanceReview), 403, 'You cannot submit feedback for this review.');
+
         $validated = $request->validate([
             'to_user_id' => 'required|exists:users,id',
             'feedback_type' => 'required|string|in:positive,constructive,general',
@@ -126,5 +145,75 @@ class PerformanceReviewController extends Controller
         ]);
 
         return response()->json($feedback->load(['fromUser', 'toUser']), 201);
+    }
+
+    private function visibleQuery(User $user): Builder
+    {
+        if ($this->isManager($user)) {
+            return PerformanceReview::query();
+        }
+
+        $employeeId = $user->employee?->id;
+
+        return PerformanceReview::query()->where(function (Builder $query) use ($user, $employeeId) {
+            if ($employeeId) {
+                $query->where('employee_id', $employeeId);
+            }
+
+            $query->orWhere('manager_id', $user->id)
+                ->orWhereHas('assessors', fn (Builder $assessor) => $assessor->where('assessor_id', $user->id));
+        });
+    }
+
+    private function summary(Builder $query): array
+    {
+        $counts = $query
+            ->selectRaw('status, count(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
+        return [
+            'total' => (int) $counts->sum(),
+            'pending' => (int) ($counts['pending'] ?? 0),
+            'self_review' => (int) ($counts['self_review'] ?? 0),
+            'manager_review' => (int) ($counts['manager_review'] ?? 0),
+            'completed' => (int) ($counts['completed'] ?? 0),
+        ];
+    }
+
+    private function canAccess(User $user, PerformanceReview $review): bool
+    {
+        if ($this->isManager($user)) {
+            return true;
+        }
+
+        if ($review->manager_id === $user->id) {
+            return true;
+        }
+
+        if ($review->assessors()->where('assessor_id', $user->id)->exists()) {
+            return true;
+        }
+
+        $employeeId = $user->employee?->id;
+
+        return $employeeId && $review->employee_id === $employeeId;
+    }
+
+    private function isManager(User $user): bool
+    {
+        return $user->hasAnyRole(['Manager', 'HR Admin', 'System Admin']);
+    }
+
+    private function loadReview(PerformanceReview $review): PerformanceReview
+    {
+        return $review->load([
+            'cycle',
+            'employee.user',
+            'manager',
+            'assessors.assessor',
+            'feedbacks.fromUser',
+            'feedbacks.toUser',
+        ]);
     }
 }
