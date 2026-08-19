@@ -48,7 +48,17 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/change-password', [AuthController::class, 'changePassword']);
 
     Route::get('/user', function (Request $request) {
-        return $request->user();
+        $user = $request->user();
+
+        return response()->json([
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'roles' => $user->getRoleNames(),
+            'permissions' => $user->getAllPermissions()->pluck('name'),
+            'created_at' => $user->created_at,
+            'updated_at' => $user->updated_at,
+        ]);
     });
 
     // Employees

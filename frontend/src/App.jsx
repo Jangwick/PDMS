@@ -1,4 +1,7 @@
+import { useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { useAuthStore } from './store/authStore'
+import { api } from './lib/api'
 import ProtectedRoute from './components/auth/ProtectedRoute'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
@@ -16,6 +19,29 @@ import AuditLogs from './pages/AuditLogs'
 import Settings from './pages/Settings'
 
 function App() {
+  const { token, isAuthenticated } = useAuthStore()
+
+  useEffect(() => {
+    if (!token || !isAuthenticated) return
+
+    api
+      .get('/user')
+      .then((response) => {
+        const user = response.data
+        if (user) {
+          useAuthStore.getState().login(
+            user,
+            token,
+            user.roles || [],
+            user.permissions || []
+          )
+        }
+      })
+      .catch(() => {
+        // Token may be invalid; ignore here and let route guards handle it
+      })
+  }, [token, isAuthenticated])
+
   return (
     <BrowserRouter>
       <Routes>

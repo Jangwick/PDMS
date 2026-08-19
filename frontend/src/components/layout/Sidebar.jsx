@@ -23,10 +23,11 @@ export default function Sidebar() {
   const { user, roles } = useAuthStore()
   const queryClient = useQueryClient()
 
-  const allRoles = Array.isArray(roles) ? roles : []
+  const allRoles = Array.isArray(roles) ? [...roles] : []
   if (Array.isArray(user?.roles)) {
     user.roles.forEach((role) => {
-      if (! allRoles.includes(role)) allRoles.push(role)
+      const roleName = typeof role === 'string' ? role : role?.name
+      if (roleName && ! allRoles.includes(roleName)) allRoles.push(roleName)
     })
   }
 
