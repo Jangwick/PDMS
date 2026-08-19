@@ -15,7 +15,6 @@ const navItems = [
   { name: 'Succession Planning', path: '/succession', icon: 'fa-sitemap' },
   { name: 'Social Recognition', path: '/recognitions', icon: 'fa-award' },
   { name: 'Reports', path: '/reports', icon: 'fa-chart-pie' },
-  { name: 'Settings', path: '/settings', icon: 'fa-gear' },
 ]
 
 export default function Sidebar() {
