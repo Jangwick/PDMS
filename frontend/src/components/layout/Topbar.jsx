@@ -57,13 +57,6 @@ export default function Topbar() {
           </span>
         </button>
 
-        <button type="button" className="relative text-slate-400 transition-colors hover:text-slate-600" aria-label="Messages">
-          <i className="fa-regular fa-envelope text-lg" aria-hidden="true" />
-          <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-red-500 text-[10px] font-bold text-white">
-            5
-          </span>
-        </button>
-
         <div ref={dropdownRef} className="relative pl-4">
           <button
             type="button"
