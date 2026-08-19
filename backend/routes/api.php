@@ -65,16 +65,16 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('job-positions', JobPositionController::class)->except(['index']);
 
     // Competency categories
-    Route::get('/competency-categories', [CompetencyCategoryController::class, 'index'])->middleware('cache.api:120');
+    Route::get('/competency-categories', [CompetencyCategoryController::class, 'index']);
     Route::apiResource('competency-categories', CompetencyCategoryController::class)->except(['index']);
 
     // Competencies
-    Route::get('/competencies', [CompetencyController::class, 'index'])->middleware('cache.api:60');
+    Route::get('/competencies', [CompetencyController::class, 'index']);
     Route::apiResource('competencies', CompetencyController::class)->except(['index']);
 
     // Competency profiles
     Route::get('/competency-profiles/employee/{employee}', [CompetencyProfileController::class, 'forEmployee']);
-    Route::get('/competency-profiles', [CompetencyProfileController::class, 'index'])->middleware('cache.api:60');
+    Route::get('/competency-profiles', [CompetencyProfileController::class, 'index']);
     Route::apiResource('competency-profiles', CompetencyProfileController::class)->except(['index']);
 
     // Goals
@@ -174,7 +174,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Combined endpoints (reduce concurrent API calls for pages with multiple queries)
     Route::get('/combined/recognition-data', [CombinedController::class, 'recognitionData'])->middleware('cache.api:60');
-    Route::get('/combined/competency-data', [CombinedController::class, 'competencyData'])->middleware('cache.api:60');
+    Route::get('/combined/competency-data', [CombinedController::class, 'competencyData']);
     Route::get('/combined/learning-data', [CombinedController::class, 'learningData'])->middleware('cache.api:60');
     Route::get('/combined/performance-data', [CombinedController::class, 'performanceData']);
 });

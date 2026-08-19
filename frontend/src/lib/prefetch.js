@@ -34,7 +34,10 @@ const routeQueries = {
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/competencies': [
-    { key: ['competency-data', 1], fn: () => api.get('/combined/competency-data?page=1').then((r) => r.data) },
+    { key: ['competencies', 1, '', { competency_category_id: '', is_active: '' }], fn: () => api.get('/competencies?page=1').then((r) => r.data) },
+    { key: ['competency-categories', 1, ''], fn: () => api.get('/competency-categories?page=1').then((r) => r.data) },
+    { key: ['competency-profiles', 1, '', { employee_id: '', competency_id: '', proficiency_level: '' }], fn: () => api.get('/competency-profiles?page=1').then((r) => r.data) },
+    { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/learning': [
     { key: ['learning-data', 1], fn: () => api.get('/combined/learning-data?page=1').then((r) => r.data) },

@@ -3,23 +3,44 @@
 namespace App\Http\Controllers;
 
 use App\Models\Competency;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class CompetencyController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Competency::with('category');
+        $listQuery = Competency::query();
 
-        if ($request->has('competency_category_id')) {
-            $query->where('competency_category_id', $request->input('competency_category_id'));
+        if ($request->filled('competency_category_id')) {
+            $listQuery->where('competency_category_id', $request->input('competency_category_id'));
         }
 
-        if ($request->has('is_active')) {
-            $query->where('is_active', $request->input('is_active'));
+        if ($request->filled('is_active')) {
+            $isActive = filter_var($request->input('is_active'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($isActive !== null) {
+                $listQuery->where('is_active', $isActive);
+            }
         }
 
-        return response()->json($query->paginate(20));
+        if ($request->filled('search')) {
+            $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
+            $listQuery->where(function (Builder $q) use ($search) {
+                $q->whereRaw('LOWER(name) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(description) LIKE ?', [$search])
+                    ->orWhereHas('category', fn (Builder $category) => $category->whereRaw('LOWER(name) LIKE ?', [$search]));
+            });
+        }
+
+        $summary = $this->summary($listQuery);
+
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+        $competencies = $listQuery->with('category')->latest()->paginate($perPage);
+
+        return response()->json([
+            ...$competencies->toArray(),
+            'summary' => $summary,
+        ]);
     }
 
     public function store(Request $request)
@@ -70,5 +91,14 @@ class CompetencyController extends Controller
         $competency->delete();
 
         return response()->json(['message' => 'Competency deleted successfully.']);
+    }
+
+    private function summary(Builder $query): array
+    {
+        return [
+            'total' => (int) (clone $query)->count(),
+            'active' => (int) (clone $query)->where('is_active', true)->count(),
+            'inactive' => (int) (clone $query)->where('is_active', false)->count(),
+        ];
     }
 }

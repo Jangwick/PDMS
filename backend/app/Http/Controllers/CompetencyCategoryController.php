@@ -3,19 +3,33 @@
 namespace App\Http\Controllers;
 
 use App\Models\CompetencyCategory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class CompetencyCategoryController extends Controller
 {
     public function index(Request $request)
     {
-        $query = CompetencyCategory::with('competencies');
+        $listQuery = CompetencyCategory::query();
 
-        if ($request->has('name')) {
-            $query->where('name', 'like', '%'.$request->input('name').'%');
+        if ($request->filled('search')) {
+            $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
+            $listQuery->where(function (Builder $q) use ($search) {
+                $q->whereRaw('LOWER(name) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(description) LIKE ?', [$search]);
+            });
         }
 
-        return response()->json($query->paginate(20));
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+        $categories = $listQuery->withCount('competencies')->latest()->paginate($perPage);
+
+        return response()->json([
+            ...$categories->toArray(),
+            'summary' => [
+                'total' => (int) CompetencyCategory::count(),
+                'with_competencies' => (int) CompetencyCategory::has('competencies')->count(),
+            ],
+        ]);
     }
 
     public function store(Request $request)
@@ -54,6 +68,12 @@ class CompetencyCategoryController extends Controller
     public function destroy(Request $request, CompetencyCategory $competencyCategory)
     {
         $this->requireManagerOrHigher($request);
+
+        if ($competencyCategory->competencies()->exists()) {
+            return response()->json([
+                'message' => 'Cannot delete category because it contains competencies.',
+            ], 422);
+        }
 
         $competencyCategory->delete();
 
