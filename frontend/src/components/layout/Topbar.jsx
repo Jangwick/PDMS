@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import NotificationBell from '../notifications/NotificationBell'
 import { useAuthStore } from '../../store/authStore'
 
 const routeTitles = [
@@ -79,12 +80,7 @@ export default function Topbar({ sidebarOpen, onMenuClick }) {
       </div>
 
       <div className="flex shrink-0 items-center gap-3 sm:gap-5">
-        <button type="button" className="relative text-slate-400 transition-colors hover:text-slate-600" aria-label="Notifications">
-          <i className="fa-regular fa-bell text-lg" aria-hidden="true" />
-          <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-red-500 text-[10px] font-bold text-white">
-            2
-          </span>
-        </button>
+        <NotificationBell />
 
         <div ref={dropdownRef} className="relative">
           <button

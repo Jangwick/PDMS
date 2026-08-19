@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Attendance;
 use App\Models\Evaluation;
 use App\Models\TrainingSession;
+use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
@@ -118,8 +119,19 @@ class TrainingSessionController extends Controller
             ],
             $validated
         );
+        $attendance->load('employee');
 
-        return response()->json($attendance->load('employee'), 201);
+        if ($attendance->wasRecentlyCreated && $attendance->employee?->user) {
+            app(NotificationService::class)->forEmployee(
+                $attendance->employee,
+                'training_attendance_marked',
+                'Training attendance recorded',
+                "You have been marked as {$attendance->status} for a training session.",
+                ['attendance_id' => $attendance->id, 'training_session_id' => $attendance->training_session_id]
+            );
+        }
+
+        return response()->json($attendance, 201);
     }
 
     public function submitEvaluation(Request $request, TrainingSession $trainingSession)

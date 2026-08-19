@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Recognition;
+use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -77,8 +78,21 @@ class RecognitionController extends Controller
         $validated['status'] = $validated['status'] ?? 'pending';
 
         $recognition = Recognition::create($validated);
+        $recognition->load(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver']);
 
-        return response()->json($recognition->load(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver']), 201);
+        if ($recognition->toEmployee?->user && $recognition->to_employee_id !== $recognition->from_employee_id) {
+            $fromName = $recognition->fromEmployee?->user?->name ?? 'someone';
+
+            app(NotificationService::class)->forEmployee(
+                $recognition->toEmployee,
+                'recognition_received',
+                'You received recognition',
+                "You received \"{$recognition->title}\" from {$fromName}.",
+                ['recognition_id' => $recognition->id, 'from_employee_id' => $recognition->from_employee_id]
+            );
+        }
+
+        return response()->json($recognition, 201);
     }
 
     public function show(Recognition $recognition)

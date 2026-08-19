@@ -29,6 +29,7 @@ class DatabaseSeeder extends Seeder
             TrainingsSeeder::class,
             SuccessionSeeder::class,
             RecognitionsSeeder::class,
+            NotificationsSeeder::class,
         ]);
     }
 }

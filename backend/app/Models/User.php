@@ -53,4 +53,9 @@ class User extends Authenticatable
     {
         return $this->hasOne(Employee::class);
     }
+
+    public function inAppNotifications()
+    {
+        return $this->hasMany(Notification::class);
+    }
 }

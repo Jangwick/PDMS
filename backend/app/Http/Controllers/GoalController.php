@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Employee;
 use App\Models\Goal;
 use App\Models\User;
+use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -67,6 +68,17 @@ class GoalController extends Controller
         $validated['status'] = $validated['status'] ?? 'draft';
 
         $goal = Goal::create($validated);
+        $goal->load('employee.user');
+
+        if ($goal->employee?->user) {
+            app(NotificationService::class)->forEmployee(
+                $goal->employee,
+                'goal_assigned',
+                'New goal assigned',
+                "You have been assigned a new goal: {$goal->title}",
+                ['goal_id' => $goal->id, 'employee_id' => $goal->employee_id]
+            );
+        }
 
         return response()->json($this->loadGoal($goal), 201);
     }

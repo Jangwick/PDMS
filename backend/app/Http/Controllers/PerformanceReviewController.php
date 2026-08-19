@@ -6,6 +6,7 @@ use App\Models\Feedback;
 use App\Models\PerformanceReview;
 use App\Models\ReviewAssessor;
 use App\Models\User;
+use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -67,8 +68,21 @@ class PerformanceReviewController extends Controller
         $validated['status'] = $validated['status'] ?? 'pending';
 
         $review = PerformanceReview::create($validated);
+        $review->load(['cycle', 'employee.user', 'manager']);
 
-        return response()->json($review->load(['cycle', 'employee.user', 'manager']), 201);
+        if ($review->employee?->user) {
+            $cycleName = $review->cycle?->name ?? 'the current cycle';
+
+            app(NotificationService::class)->forEmployee(
+                $review->employee,
+                'performance_review_created',
+                'Performance review scheduled',
+                "A performance review has been scheduled for you in cycle {$cycleName}.",
+                ['performance_review_id' => $review->id, 'performance_cycle_id' => $review->performance_cycle_id]
+            );
+        }
+
+        return response()->json($review, 201);
     }
 
     public function show(Request $request, PerformanceReview $performanceReview)

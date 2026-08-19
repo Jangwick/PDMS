@@ -190,7 +190,10 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | Method | Path | Description |
 |---|---|---|
 | `GET`  | `/notifications` | List notifications |
+| `GET`  | `/notifications/unread-count` | Get unread count |
+| `PATCH` | `/notifications/mark-all-as-read` | Mark all as read |
 | `PATCH` | `/notifications/{id}/read` | Mark as read |
+| `DELETE` | `/notifications/{id}` | Delete notification |
 
 ## Common response patterns
 

@@ -6,6 +6,7 @@ use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\Progress;
+use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -98,8 +99,21 @@ class LearningController extends Controller
                 'enrolled_at' => now(),
             ]
         );
+        $enrollment->load(['employee', 'course']);
 
-        return response()->json($enrollment->load(['employee', 'course']), 201);
+        if ($enrollment->wasRecentlyCreated && $enrollment->employee?->user) {
+            $courseTitle = $enrollment->course?->title ?? 'a course';
+
+            app(NotificationService::class)->forEmployee(
+                $enrollment->employee,
+                'course_enrolled',
+                'Enrolled in course',
+                "You have been enrolled in {$courseTitle}.",
+                ['enrollment_id' => $enrollment->id, 'course_id' => $enrollment->course_id]
+            );
+        }
+
+        return response()->json($enrollment, 201);
     }
 
     /**
