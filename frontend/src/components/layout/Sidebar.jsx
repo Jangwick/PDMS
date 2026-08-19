@@ -21,7 +21,7 @@ const navItems = [
 export default function Sidebar() {
   const [isOpen, setIsOpen] = useState(false)
   const location = useLocation()
-  const { user, logout } = useAuthStore()
+  const { logout } = useAuthStore()
   const queryClient = useQueryClient()
 
   const handleHover = (path) => {
@@ -79,27 +79,6 @@ export default function Sidebar() {
         </div>
 
         <div className="p-4 border-t border-slate-700">
-          <div className="flex items-center gap-3 px-2 py-2 rounded-lg bg-sidebar-hover cursor-pointer mb-2">
-            <img
-              alt={user?.name || 'User'}
-              className="w-8 h-8 rounded-full"
-              src={
-                user?.avatar ||
-                'https://ui-avatars.com/api/?name=' +
-                  encodeURIComponent(user?.name || 'User') +
-                  '&background=1e3a8a&color=fff'
-              }
-            />
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-white truncate">
-                {user?.name || 'User'}
-              </p>
-              <p className="text-xs text-slate-400 truncate">
-                {user?.role || 'Employee'}
-              </p>
-            </div>
-            <i className="fa-solid fa-chevron-down text-xs text-slate-400"></i>
-          </div>
           <button
             onClick={logout}
             className="flex items-center gap-3 px-3 py-2 w-full text-sm font-medium text-slate-400 hover:text-white transition-colors"
