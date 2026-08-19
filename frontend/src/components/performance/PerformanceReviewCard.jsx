@@ -78,18 +78,10 @@ export default function PerformanceReviewCard({ review, canManage, onView, onEdi
         </div>
       </div>
 
-      <div className="mt-auto flex items-center justify-between gap-3 pt-5">
+      <div className="mt-auto flex items-center gap-3 pt-5">
         <span className="text-xs text-slate-400">
           {review.assessors?.length ?? 0} assessors · {review.feedbacks?.length ?? 0} feedback
         </span>
-        <button
-          type="button"
-          onClick={() => onView(review)}
-          className="inline-flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-brand-blue hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-300"
-        >
-          <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
-          View details
-        </button>
       </div>
     </article>
   )
