@@ -1,12 +1,44 @@
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
 import Pagination from '../components/ui/Pagination'
+import SuccessionPositionCard from '../components/succession/SuccessionPositionCard'
 import SuccessionPositionForm from '../components/succession/SuccessionPositionForm'
 import SuccessorForm from '../components/succession/SuccessorForm'
-import ConfirmDialog from '../components/ui/ConfirmDialog'
+import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
+import { urgencyLevels, positionStatuses } from '../lib/succession'
+
+function asList(value) {
+  if (Array.isArray(value)) return value
+  if (Array.isArray(value?.data)) return value.data
+  if (Array.isArray(value?.data?.data)) return value.data.data
+  return []
+}
+
+function apiError(error, fallback) {
+  const validationErrors = error?.response?.data?.errors
+  if (validationErrors) return Object.values(validationErrors).flat()[0]
+  return error?.response?.data?.message || fallback
+}
+
+function SummaryCard({ label, value, icon, tone, loading }) {
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+          {loading ? <div className="mt-2 h-7 w-12 animate-pulse rounded bg-slate-100" /> : <p className="mt-1 text-2xl font-bold text-slate-900">{value}</p>}
+        </div>
+        <span className={`flex h-10 w-10 items-center justify-center rounded-lg ${tone}`}>
+          <i className={`fa-solid ${icon}`} aria-hidden="true" />
+        </span>
+      </div>
+    </article>
+  )
+}
 
 const initialPositionForm = {
   job_position_id: '',
@@ -24,118 +56,83 @@ const initialSuccessorForm = {
   notes: '',
 }
 
-const statusColors = {
-  active: 'bg-emerald-50 text-emerald-600',
-  filled: 'bg-blue-50 text-brand-blue',
-  closed: 'bg-slate-100 text-slate-600',
-}
-
-const urgencyColors = {
-  low: 'bg-slate-100 text-slate-600',
-  medium: 'bg-amber-50 text-amber-600',
-  high: 'bg-orange-50 text-orange-600',
-  critical: 'bg-red-50 text-brand-red',
-}
-
-const readinessColors = {
-  ready: 'bg-emerald-50 text-emerald-600',
-  high_potential: 'bg-blue-50 text-brand-blue',
-  not_ready: 'bg-amber-50 text-amber-600',
-}
-
-const readinessLabels = {
-  ready: 'Ready',
-  high_potential: 'High Potential',
-  not_ready: 'Not Ready',
-}
-
 export default function SuccessionPlanning() {
   const queryClient = useQueryClient()
+  const { roles } = useAuthStore()
+  const canManage = roles.some((role) => ['Manager', 'HR Admin', 'System Admin'].includes(typeof role === 'string' ? role : role?.name))
+
+  const [page, setPage] = useState(1)
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [urgencyFilter, setUrgencyFilter] = useState('')
+  const [criticalFilter, setCriticalFilter] = useState('')
+
   const [positionModal, setPositionModal] = useState(false)
   const [successorModal, setSuccessorModal] = useState(false)
   const [editingPositionId, setEditingPositionId] = useState(null)
-  const [selectedPositionId, setSelectedPositionId] = useState(null)
+  const [selectedPosition, setSelectedPosition] = useState(null)
+
   const [positionForm, setPositionForm] = useState(initialPositionForm)
   const [successorForm, setSuccessorForm] = useState(initialSuccessorForm)
+
   const [positionError, setPositionError] = useState('')
   const [successorError, setSuccessorError] = useState('')
-  const [expandedPosition, setExpandedPosition] = useState(null)
-  const [deleteTarget, setDeleteTarget] = useState(null)
-  const [page, setPage] = useState(1)
 
-  // Queries
-  const { data: successionPositions, isLoading: positionsLoading } = useQuery({
-    queryKey: ['succession-positions', page],
-    queryFn: async () => {
-      const { data } = await api.get(`/succession-positions?page=${page}`)
-      return data
-    },
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [notice, setNotice] = useState(null)
+
+  useEffect(() => {
+    const timeout = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 350)
+    return () => clearTimeout(timeout)
+  }, [searchInput])
+
+  useEffect(() => { setPage(1) }, [statusFilter, urgencyFilter, criticalFilter])
+
+  const params = useMemo(() => {
+    const query = new URLSearchParams({ page: String(page) })
+    if (search) query.set('search', search)
+    if (statusFilter) query.set('status', statusFilter)
+    if (urgencyFilter) query.set('urgency', urgencyFilter)
+    if (criticalFilter !== '') query.set('is_critical', criticalFilter)
+    return query.toString()
+  }, [page, search, statusFilter, urgencyFilter, criticalFilter])
+
+  const {
+    data: positions,
+    isLoading,
+    isFetching,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ['succession-positions', page, search, statusFilter, urgencyFilter, { is_critical: criticalFilter }],
+    queryFn: async () => (await api.get(`/succession-positions?${params}`)).data,
     placeholderData: keepPreviousData,
   })
 
-  const { data: jobPositions } = useQuery({
+  const { data: jobPositionsData } = useQuery({
     queryKey: ['job-positions'],
-    queryFn: async () => {
-      const { data } = await api.get('/job-positions?per_page=100')
-      return data.data
-    },
+    queryFn: async () => (await api.get('/job-positions?per_page=100')).data,
   })
 
-  const { data: employees } = useQuery({
+  const { data: employeeSelect } = useQuery({
     queryKey: ['employees-select'],
-    queryFn: async () => {
-      const { data } = await api.get('/employees?per_page=100')
-      return data.data
-    },
+    queryFn: async () => (await api.get('/employees?per_page=100')).data,
   })
 
-  // Position mutations
-  const createPosition = useMutation({
-    mutationFn: (payload) => api.post('/succession-positions', payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['succession-positions'] })
-      resetPositionForm()
-    },
-    onError: (err) => setPositionError(err?.response?.data?.message || 'Failed to create position.'),
-  })
+  const positionList = asList(positions)
+  const jobPositions = asList(jobPositionsData)
+  const employeeList = asList(employeeSelect)
+  const summary = positions?.summary || {}
 
-  const updatePosition = useMutation({
-    mutationFn: ({ id, payload }) => api.put(`/succession-positions/${id}`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['succession-positions'] })
-      resetPositionForm()
-    },
-    onError: (err) => setPositionError(err?.response?.data?.message || 'Failed to update position.'),
-  })
+  const showNotice = (message, type = 'success') => {
+    setNotice({ message, type })
+    setTimeout(() => setNotice(null), 4000)
+  }
 
-  const deletePosition = useMutation({
-    mutationFn: (id) => api.delete(`/succession-positions/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['succession-positions'] }),
-  })
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['succession-positions'] })
 
-  // Successor mutations
-  const createSuccessor = useMutation({
-    mutationFn: ({ positionId, payload }) =>
-      api.post('/successors', { ...payload, succession_position_id: positionId }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['succession-positions'] })
-      resetSuccessorForm()
-    },
-    onError: (err) => setSuccessorError(err?.response?.data?.message || 'Failed to add candidate.'),
-  })
-
-  const updateReadiness = useMutation({
-    mutationFn: ({ successorId, payload }) =>
-      api.put(`/successors/${successorId}/readiness`, payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['succession-positions'] }),
-  })
-
-  const deleteSuccessor = useMutation({
-    mutationFn: (id) => api.delete(`/successors/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['succession-positions'] }),
-  })
-
-  // Reset functions
   const resetPositionForm = () => {
     setPositionForm(initialPositionForm)
     setPositionError('')
@@ -146,11 +143,46 @@ export default function SuccessionPlanning() {
   const resetSuccessorForm = () => {
     setSuccessorForm(initialSuccessorForm)
     setSuccessorError('')
-    setSelectedPositionId(null)
+    setSelectedPosition(null)
     setSuccessorModal(false)
   }
 
-  // Edit starters
+  const createPosition = useMutation({
+    mutationFn: (payload) => api.post('/succession-positions', payload),
+    onSuccess: () => { refresh(); resetPositionForm(); showNotice('Succession position created successfully.') },
+    onError: (err) => setPositionError(apiError(err, 'Failed to create position.')),
+  })
+
+  const updatePosition = useMutation({
+    mutationFn: ({ id, payload }) => api.put(`/succession-positions/${id}`, payload),
+    onSuccess: () => { refresh(); resetPositionForm(); showNotice('Succession position updated successfully.') },
+    onError: (err) => setPositionError(apiError(err, 'Failed to update position.')),
+  })
+
+  const deletePosition = useMutation({
+    mutationFn: (id) => api.delete(`/succession-positions/${id}`),
+    onSuccess: () => { refresh(); showNotice('Succession position deleted successfully.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to delete position.'), 'error'),
+  })
+
+  const createSuccessor = useMutation({
+    mutationFn: ({ positionId, payload }) => api.post('/successors', { ...payload, succession_position_id: positionId }),
+    onSuccess: () => { refresh(); resetSuccessorForm(); showNotice('Candidate added successfully.') },
+    onError: (err) => setSuccessorError(apiError(err, 'Failed to add candidate.')),
+  })
+
+  const updateReadiness = useMutation({
+    mutationFn: ({ successorId, payload }) => api.put(`/successors/${successorId}/readiness`, payload),
+    onSuccess: () => { refresh(); showNotice('Candidate readiness updated.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to update readiness.'), 'error'),
+  })
+
+  const deleteSuccessor = useMutation({
+    mutationFn: (id) => api.delete(`/successors/${id}`),
+    onSuccess: () => { refresh(); showNotice('Candidate removed successfully.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to remove candidate.'), 'error'),
+  })
+
   const startPositionEdit = (position) => {
     setPositionForm({
       job_position_id: position.job_position_id,
@@ -165,26 +197,19 @@ export default function SuccessionPlanning() {
     setPositionModal(true)
   }
 
-  // Submit handlers
-  const handlePositionSubmit = (e) => {
-    e.preventDefault()
+  const submitPosition = (event) => {
+    event.preventDefault()
     setPositionError('')
-    const payload = {
-      ...positionForm,
-      job_position_id: Number(positionForm.job_position_id),
-    }
-    if (editingPositionId) {
-      updatePosition.mutate({ id: editingPositionId, payload })
-    } else {
-      createPosition.mutate(payload)
-    }
+    const payload = { ...positionForm, job_position_id: Number(positionForm.job_position_id) }
+    if (editingPositionId) updatePosition.mutate({ id: editingPositionId, payload })
+    else createPosition.mutate(payload)
   }
 
-  const handleSuccessorSubmit = (e) => {
-    e.preventDefault()
+  const submitSuccessor = (event) => {
+    event.preventDefault()
     setSuccessorError('')
     createSuccessor.mutate({
-      positionId: selectedPositionId,
+      positionId: selectedPosition.id,
       payload: {
         employee_id: Number(successorForm.employee_id),
         readiness_level: successorForm.readiness_level,
@@ -194,72 +219,188 @@ export default function SuccessionPlanning() {
     })
   }
 
-  // Delete handlers
-  const handleDeletePosition = (position) => {
-    const title = position.job_position?.title || 'this position'
-    setDeleteTarget({ type: 'position', id: position.id, name: title })
-  }
-
-  const handleDeleteSuccessor = (successor) => {
-    const name = successor.employee?.user?.name || 'this candidate'
-    setDeleteTarget({ type: 'successor', id: successor.id, name })
-  }
-
-  const handleConfirmDelete = () => {
-    if (!deleteTarget) return
-    if (deleteTarget.type === 'position') {
-      deletePosition.mutate(deleteTarget.id)
-    } else if (deleteTarget.type === 'successor') {
-      deleteSuccessor.mutate(deleteTarget.id)
-    }
-    setDeleteTarget(null)
-  }
-
-  const handleAddSuccessor = (positionId) => {
+  const handleAddCandidate = (position) => {
     resetSuccessorForm()
-    setSelectedPositionId(positionId)
+    setSelectedPosition(position)
     setSuccessorModal(true)
   }
 
-  const handleCycleReadiness = (successor) => {
-    const levels = ['not_ready', 'high_potential', 'ready']
-    const currentIndex = levels.indexOf(successor.readiness_level)
-    const nextLevel = levels[(currentIndex + 1) % levels.length]
-    updateReadiness.mutate({
-      successorId: successor.id,
-      payload: { readiness_level: nextLevel },
-    })
+  const handleEditCandidate = (successor, readinessLevel) => {
+    updateReadiness.mutate({ successorId: successor.id, payload: { readiness_level: readinessLevel } })
   }
 
-  const positionsData = successionPositions?.data || []
+  const handleDeletePosition = (position) => setDeleteTarget({ type: 'position', id: position.id, name: position.job_position?.title || 'this position' })
+  const handleDeleteSuccessor = (position, successor) => setDeleteTarget({ type: 'successor', id: successor.id, name: successor.employee?.user?.name || 'this candidate' })
+
+  const confirmDelete = () => {
+    if (!deleteTarget) return
+    if (deleteTarget.type === 'position') deletePosition.mutate(deleteTarget.id)
+    else deleteSuccessor.mutate(deleteTarget.id)
+    setDeleteTarget(null)
+  }
+
+  const clearFilters = () => {
+    setSearchInput('')
+    setSearch('')
+    setStatusFilter('')
+    setUrgencyFilter('')
+    setCriticalFilter('')
+    setPage(1)
+  }
+
+  const summaryCards = [
+    { label: 'Total positions', value: summary.total ?? 0, icon: 'fa-sitemap', tone: 'bg-slate-100 text-slate-700' },
+    { label: 'Critical', value: summary.critical ?? 0, icon: 'fa-triangle-exclamation', tone: 'bg-red-50 text-red-700' },
+    { label: 'Active', value: summary.active ?? 0, icon: 'fa-circle-check', tone: 'bg-emerald-50 text-emerald-700' },
+    { label: 'Candidates', value: summary.candidates ?? 0, icon: 'fa-users', tone: 'bg-blue-50 text-blue-700' },
+  ]
 
   return (
     <MainLayout>
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end mb-6 gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Succession Planning</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Track critical positions and identify future successors.
-          </p>
-        </div>
-        <button
-          onClick={() => {
-            resetPositionForm()
-            setPositionModal(true)
-          }}
-          className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
-        >
-          <i className="fa-solid fa-plus text-xs"></i>
-          Add Position
-        </button>
+      <div className="space-y-6">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-blue">Workforce Planning</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Succession Planning</h1>
+            <p className="mt-1 text-sm text-slate-500">Track critical positions and identify future successors.</p>
+          </div>
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => { resetPositionForm(); setPositionModal(true) }}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400"
+            >
+              <i className="fa-solid fa-plus" aria-hidden="true" />
+              Create position
+            </button>
+          )}
+        </header>
+
+        {notice && (
+          <div role="status" aria-live="polite" className={`flex items-center gap-2 rounded-lg border p-3 text-sm font-medium ${notice.type === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+            <i className={`fa-solid ${notice.type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}`} aria-hidden="true" />
+            {notice.message}
+          </div>
+        )}
+
+        <section aria-label="Succession summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {summaryCards.map((card) => (
+            <SummaryCard key={card.label} label={card.label} value={card.value} icon={card.icon} tone={card.tone} loading={isLoading} />
+          ))}
+        </section>
+
+        <section aria-labelledby="succession-list-heading">
+          <div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between">
+            <div>
+              <h2 id="succession-list-heading" className="text-base font-semibold text-slate-900">Succession positions</h2>
+              <p className="mt-0.5 text-xs text-slate-500">{positions?.total ?? 0} matching positions</p>
+            </div>
+            <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_1fr_auto]">
+              <label className="relative">
+                <span className="sr-only">Search positions</span>
+                <i className="fa-solid fa-magnifying-glass absolute left-3 top-3 text-xs text-slate-400" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                  placeholder="Search positions"
+                  className="w-full rounded-lg border border-slate-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-100"
+                />
+              </label>
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+              >
+                <option value="">All statuses</option>
+                {Object.entries(positionStatuses).map(([key, option]) => (
+                  <option key={key} value={key}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter by urgency"
+                value={urgencyFilter}
+                onChange={(event) => setUrgencyFilter(event.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+              >
+                <option value="">All urgencies</option>
+                {Object.entries(urgencyLevels).map(([key, option]) => (
+                  <option key={key} value={key}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter by critical"
+                value={criticalFilter}
+                onChange={(event) => setCriticalFilter(event.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+              >
+                <option value="">All positions</option>
+                <option value="1">Critical</option>
+                <option value="0">Non-critical</option>
+              </select>
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          {isError ? (
+            <div className="rounded-xl border border-red-200 bg-white p-10 text-center">
+              <i className="fa-solid fa-triangle-exclamation text-2xl text-red-500" aria-hidden="true" />
+              <h3 className="mt-3 font-semibold text-slate-900">Could not load positions</h3>
+              <p className="mt-1 text-sm text-slate-500">{apiError(error, 'Please try again.')}</p>
+              <button type="button" onClick={refetch} className="mt-4 rounded-lg bg-brand-dark px-4 py-2 text-sm font-semibold text-white">Try again</button>
+            </div>
+          ) : isLoading ? (
+            <div className="grid grid-cols-1 gap-4" aria-label="Loading positions">
+              {Array.from({ length: 6 }, (_, index) => <div key={index} className="h-40 animate-pulse rounded-xl border border-slate-200 bg-white" />)}
+            </div>
+          ) : positionList.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center">
+              <i className="fa-solid fa-sitemap text-3xl text-slate-300" aria-hidden="true" />
+              <h3 className="mt-3 font-semibold text-slate-800">No succession positions found</h3>
+              <p className="mt-1 text-sm text-slate-500">Create one or adjust the filters.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {positionList.map((position) => (
+                <SuccessionPositionCard
+                  key={position.id}
+                  position={position}
+                  canManage={canManage}
+                  onEdit={startPositionEdit}
+                  onDelete={handleDeletePosition}
+                  onAddCandidate={handleAddCandidate}
+                  onEditCandidate={handleEditCandidate}
+                  onDeleteCandidate={handleDeleteSuccessor}
+                />
+              ))}
+            </div>
+          )}
+          {isFetching && !isLoading && <p className="mt-3 text-xs font-medium text-slate-400">Refreshing positions...</p>}
+          <div className="mt-4">
+            <Pagination
+              currentPage={positions?.current_page || 1}
+              lastPage={positions?.last_page || 1}
+              total={positions?.total || 0}
+              from={positions?.from || 0}
+              to={positions?.to || 0}
+              onPageChange={setPage}
+            />
+          </div>
+        </section>
       </div>
 
-      {/* Position Modal */}
-      <Modal
-        isOpen={positionModal}
-        onClose={resetPositionForm}
-        title={editingPositionId ? 'Edit Succession Position' : 'Add Succession Position'}
-      >
+      <Modal isOpen={positionModal} onClose={resetPositionForm} title={editingPositionId ? 'Edit succession position' : 'Create succession position'}>
         <SuccessionPositionForm
           form={positionForm}
           setForm={setPositionForm}
@@ -267,171 +408,27 @@ export default function SuccessionPlanning() {
           editingId={editingPositionId}
           isPending={createPosition.isPending || updatePosition.isPending}
           jobPositions={jobPositions}
-          onSubmit={handlePositionSubmit}
+          onSubmit={submitPosition}
           onCancel={resetPositionForm}
         />
       </Modal>
 
-      {/* Successor Modal */}
-      <Modal
-        isOpen={successorModal}
-        onClose={resetSuccessorForm}
-        title="Add Successor Candidate"
-      >
+      <Modal isOpen={successorModal} onClose={resetSuccessorForm} title={`Add candidate for ${selectedPosition?.job_position?.title || 'position'}`}>
         <SuccessorForm
           form={successorForm}
           setForm={setSuccessorForm}
           formError={successorError}
           isPending={createSuccessor.isPending}
-          employees={employees}
-          onSubmit={handleSuccessorSubmit}
+          employees={employeeList}
+          onSubmit={submitSuccessor}
           onCancel={resetSuccessorForm}
         />
       </Modal>
 
-      {/* Position List */}
-      <div className="space-y-4">
-        {positionsLoading ? (
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 text-center text-slate-500">
-            Loading...
-          </div>
-        ) : positionsData.length === 0 ? (
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 text-center text-slate-500">
-            No succession positions found.
-          </div>
-        ) : (
-          positionsData.map((position) => (
-            <div key={position.id} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="p-5">
-                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <h3 className="text-base font-semibold text-slate-800">
-                        {position.job_position?.title || 'Unknown Position'}
-                      </h3>
-                      {position.is_critical && (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-50 text-brand-red">
-                          <i className="bi bi-exclamation-triangle mr-1"></i>
-                          Critical
-                        </span>
-                      )}
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${urgencyColors[position.urgency] || 'bg-slate-100 text-slate-600'}`}>
-                        {position.urgency || 'No urgency'}
-                      </span>
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${statusColors[position.status] || 'bg-slate-100 text-slate-600'}`}>
-                        {position.status}
-                      </span>
-                    </div>
-                    {position.notes && (
-                      <p className="text-sm text-slate-500 mt-1">{position.notes}</p>
-                    )}
-                    <div className="flex items-center gap-4 mt-2 text-xs text-slate-500">
-                      {position.target_date && (
-                        <span><i className="bi bi-calendar mr-1"></i>Target: {new Date(position.target_date).toLocaleDateString()}</span>
-                      )}
-                      <span><i className="bi bi-people mr-1"></i>{position.successors?.length || 0} candidates</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => setExpandedPosition(expandedPosition === position.id ? null : position.id)}
-                      title={expandedPosition === position.id ? 'Hide candidates' : 'View candidates'}
-                      aria-label={expandedPosition === position.id ? 'Hide candidates' : 'View candidates'}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 transition-colors"
-                    >
-                      <i className={`bi ${expandedPosition === position.id ? 'bi-chevron-up' : 'bi-chevron-down'}`}></i>
-                    </button>
-                    <button
-                      onClick={() => handleAddSuccessor(position.id)}
-                      title="Add Candidate"
-                      aria-label="Add Candidate"
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                    >
-                      <i className="bi bi-person-plus"></i>
-                    </button>
-                    <button
-                      onClick={() => startPositionEdit(position)}
-                      title="Edit"
-                      aria-label="Edit"
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                    >
-                      <i className="bi bi-pencil-square"></i>
-                    </button>
-                    <button
-                      onClick={() => handleDeletePosition(position)}
-                      title="Delete"
-                      aria-label="Delete"
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
-                    >
-                      <i className="bi bi-trash"></i>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {expandedPosition === position.id && (
-                <div className="border-t border-slate-100 bg-slate-50 p-4">
-                  {!(position.successors || []).length ? (
-                    <p className="text-sm text-slate-500 text-center py-4">No successor candidates yet. Click + to add one.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {position.successors.map((successor) => (
-                        <div key={successor.id} className="bg-white rounded-lg border border-slate-200 p-3 flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-full bg-brand-blue text-white flex items-center justify-center text-xs font-semibold">
-                              {successor.employee?.user?.name?.charAt(0) || '?'}
-                            </div>
-                            <div>
-                              <p className="text-sm font-medium text-slate-800">
-                                {successor.employee?.user?.name || `Employee #${successor.employee_id}`}
-                              </p>
-                              <p className="text-xs text-slate-500">
-                                {successor.employee?.job_position?.title || '-'} | Match: {successor.match_score}%
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => handleCycleReadiness(successor)}
-                              title="Click to cycle readiness level"
-                              className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors ${readinessColors[successor.readiness_level] || 'bg-slate-100 text-slate-600'}`}
-                            >
-                              {readinessLabels[successor.readiness_level] || successor.readiness_level}
-                            </button>
-                            <button
-                              onClick={() => handleDeleteSuccessor(successor)}
-                              title="Remove"
-                              aria-label="Remove candidate"
-                              className="w-7 h-7 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
-                            >
-                              <i className="bi bi-trash"></i>
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          ))
-        )}
-      </div>
-
-      <Pagination
-        currentPage={successionPositions?.current_page || 1}
-        lastPage={successionPositions?.last_page || 1}
-        total={successionPositions?.total || 0}
-        from={successionPositions?.from || 0}
-        to={successionPositions?.to || 0}
-        onPageChange={setPage}
-      />
-
-      {/* Confirm Delete Dialog */}
       <ConfirmDialog
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={handleConfirmDelete}
+        onConfirm={confirmDelete}
         title={deleteTarget?.type === 'position' ? 'Delete Succession Plan' : 'Remove Candidate'}
         message={
           deleteTarget?.type === 'position'

@@ -8,6 +8,7 @@ class SuccessionPosition extends Model
 {
     protected $fillable = [
         'job_position_id',
+        'is_critical',
         'status',
         'urgency',
         'notes',
@@ -15,6 +16,7 @@ class SuccessionPosition extends Model
     ];
 
     protected $casts = [
+        'is_critical' => 'boolean',
         'target_date' => 'date',
     ];
 

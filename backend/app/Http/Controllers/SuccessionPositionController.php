@@ -5,23 +5,54 @@ namespace App\Http\Controllers;
 use App\Models\Employee;
 use App\Models\SuccessionPosition;
 use App\Services\AiEngineService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class SuccessionPositionController extends Controller
 {
     public function index(Request $request)
     {
-        $query = SuccessionPosition::with(['jobPosition', 'successors.employee']);
+        $listQuery = SuccessionPosition::query();
 
-        if ($request->has('job_position_id')) {
-            $query->where('job_position_id', $request->input('job_position_id'));
+        if ($request->filled('job_position_id')) {
+            $listQuery->where('job_position_id', $request->input('job_position_id'));
         }
 
-        if ($request->has('status')) {
-            $query->where('status', $request->input('status'));
+        if ($request->filled('status')) {
+            $listQuery->where('status', $request->input('status'));
         }
 
-        return response()->json($query->paginate(20));
+        if ($request->filled('urgency')) {
+            $listQuery->where('urgency', $request->input('urgency'));
+        }
+
+        if ($request->filled('is_critical')) {
+            $isCritical = filter_var($request->input('is_critical'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($isCritical !== null) {
+                $listQuery->where('is_critical', $isCritical);
+            }
+        }
+
+        if ($request->filled('search')) {
+            $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
+            $listQuery->where(function (Builder $q) use ($search) {
+                $q->whereHas('jobPosition', fn (Builder $jobPosition) => $jobPosition->whereRaw('LOWER(title) LIKE ?', [$search]))
+                    ->orWhereRaw('LOWER(notes) LIKE ?', [$search]);
+            });
+        }
+
+        $summary = $this->summary($listQuery);
+
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+        $positions = $listQuery->with(['jobPosition', 'successors.employee.user'])
+            ->withCount('successors')
+            ->latest()
+            ->paginate($perPage);
+
+        return response()->json([
+            ...$positions->toArray(),
+            'summary' => $summary,
+        ]);
     }
 
     public function store(Request $request)
@@ -30,6 +61,7 @@ class SuccessionPositionController extends Controller
 
         $validated = $request->validate([
             'job_position_id' => 'required|exists:job_positions,id',
+            'is_critical' => 'nullable|boolean',
             'status' => 'nullable|string|in:active,closed,filled',
             'urgency' => 'nullable|string|in:low,medium,high,critical',
             'notes' => 'nullable|string',
@@ -37,6 +69,7 @@ class SuccessionPositionController extends Controller
         ]);
 
         $validated['status'] = $validated['status'] ?? 'active';
+        $validated['is_critical'] = $validated['is_critical'] ?? false;
 
         $succession = SuccessionPosition::create($validated);
 
@@ -45,7 +78,7 @@ class SuccessionPositionController extends Controller
 
     public function show(SuccessionPosition $successionPosition)
     {
-        return response()->json($successionPosition->load(['jobPosition', 'successors.employee']));
+        return response()->json($successionPosition->load(['jobPosition', 'successors.employee.user']));
     }
 
     public function update(Request $request, SuccessionPosition $successionPosition)
@@ -54,6 +87,7 @@ class SuccessionPositionController extends Controller
 
         $validated = $request->validate([
             'job_position_id' => 'sometimes|exists:job_positions,id',
+            'is_critical' => 'sometimes|boolean',
             'status' => 'nullable|string|in:active,closed,filled',
             'urgency' => 'nullable|string|in:low,medium,high,critical',
             'notes' => 'nullable|string',
@@ -94,5 +128,22 @@ class SuccessionPositionController extends Controller
             ->values();
 
         return response()->json($candidates);
+    }
+
+    private function summary(Builder $query): array
+    {
+        $statusCounts = (clone $query)
+            ->selectRaw('status, count(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
+        return [
+            'total' => (int) $statusCounts->sum(),
+            'active' => (int) ($statusCounts['active'] ?? 0),
+            'filled' => (int) ($statusCounts['filled'] ?? 0),
+            'closed' => (int) ($statusCounts['closed'] ?? 0),
+            'critical' => (int) (clone $query)->where('is_critical', true)->count(),
+            'candidates' => (int) (clone $query)->withCount('successors')->get()->sum('successors_count'),
+        ];
     }
 }

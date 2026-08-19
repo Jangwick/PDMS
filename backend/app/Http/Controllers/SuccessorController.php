@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\SuccessorPool;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -10,17 +11,43 @@ class SuccessorController extends Controller
 {
     public function index(Request $request)
     {
-        $query = SuccessorPool::with(['successionPosition.jobPosition', 'employee.user', 'addedBy']);
+        $listQuery = SuccessorPool::query();
 
-        if ($request->has('succession_position_id')) {
-            $query->where('succession_position_id', $request->input('succession_position_id'));
+        if ($request->filled('succession_position_id')) {
+            $listQuery->where('succession_position_id', $request->input('succession_position_id'));
         }
 
-        if ($request->has('employee_id')) {
-            $query->where('employee_id', $request->input('employee_id'));
+        if ($request->filled('employee_id')) {
+            $listQuery->where('employee_id', $request->input('employee_id'));
         }
 
-        return response()->json($query->paginate(20));
+        if ($request->filled('readiness_level')) {
+            $listQuery->where('readiness_level', $request->input('readiness_level'));
+        }
+
+        if ($request->filled('status')) {
+            $listQuery->where('status', $request->input('status'));
+        }
+
+        if ($request->filled('search')) {
+            $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
+            $listQuery->where(function (Builder $q) use ($search) {
+                $q->whereHas('employee.user', fn (Builder $employee) => $employee->whereRaw('LOWER(name) LIKE ?', [$search]))
+                    ->orWhereHas('successionPosition.jobPosition', fn (Builder $jobPosition) => $jobPosition->whereRaw('LOWER(title) LIKE ?', [$search]));
+            });
+        }
+
+        $summary = $this->summary($listQuery);
+
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+        $successors = $listQuery->with(['successionPosition.jobPosition', 'employee.user', 'addedBy'])
+            ->latest()
+            ->paginate($perPage);
+
+        return response()->json([
+            ...$successors->toArray(),
+            'summary' => $summary,
+        ]);
     }
 
     public function store(Request $request)
@@ -41,12 +68,12 @@ class SuccessorController extends Controller
 
         $successor = SuccessorPool::create($validated);
 
-        return response()->json($successor->load(['successionPosition', 'employee', 'addedBy']), 201);
+        return response()->json($successor->load(['successionPosition.jobPosition', 'employee.user', 'addedBy']), 201);
     }
 
     public function show(SuccessorPool $successor)
     {
-        return response()->json($successor->load(['successionPosition.jobPosition', 'employee', 'addedBy']));
+        return response()->json($successor->load(['successionPosition.jobPosition', 'employee.user', 'addedBy']));
     }
 
     public function update(Request $request, SuccessorPool $successor)
@@ -63,7 +90,7 @@ class SuccessorController extends Controller
 
         $successor->update($validated);
 
-        return response()->json($successor->load(['successionPosition', 'employee', 'addedBy']));
+        return response()->json($successor->load(['successionPosition.jobPosition', 'employee.user', 'addedBy']));
     }
 
     public function destroy(Request $request, SuccessorPool $successor)
@@ -97,6 +124,21 @@ class SuccessorController extends Controller
 
         $successor->update($validated);
 
-        return response()->json($successor->load(['successionPosition', 'employee', 'addedBy']));
+        return response()->json($successor->load(['successionPosition.jobPosition', 'employee.user', 'addedBy']));
+    }
+
+    private function summary(Builder $query): array
+    {
+        $readinessCounts = (clone $query)
+            ->selectRaw('readiness_level, count(*) as aggregate')
+            ->groupBy('readiness_level')
+            ->pluck('aggregate', 'readiness_level');
+
+        return [
+            'total' => (int) $readinessCounts->sum(),
+            'not_ready' => (int) ($readinessCounts['not_ready'] ?? 0),
+            'high_potential' => (int) ($readinessCounts['high_potential'] ?? 0),
+            'ready' => (int) ($readinessCounts['ready'] ?? 0),
+        ];
     }
 }

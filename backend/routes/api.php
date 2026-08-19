@@ -148,7 +148,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Succession planning
     Route::get('/succession-positions/{successionPosition}/match', [SuccessionPositionController::class, 'matchCandidates']);
-    Route::get('/succession-positions', [SuccessionPositionController::class, 'index'])->middleware('cache.api:60');
+    Route::get('/succession-positions', [SuccessionPositionController::class, 'index']);
     Route::apiResource('succession-positions', SuccessionPositionController::class)->except(['index']);
 
     // Successor pool

@@ -49,7 +49,8 @@ const routeQueries = {
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/succession': [
-    { key: ['succession-positions', 1], fn: () => api.get('/succession-positions?page=1').then((r) => r.data) },
+    { key: ['succession-positions', 1, '', '', '', { is_critical: '' }], fn: () => api.get('/succession-positions?page=1').then((r) => r.data) },
+    { key: ['job-positions'], fn: () => api.get('/job-positions?per_page=100').then((r) => r.data) },
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/recognitions': [
