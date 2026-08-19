@@ -15,11 +15,17 @@ class AuditLog extends Model
         'new_values',
         'ip_address',
         'user_agent',
+        'status',
+        'method',
+        'description',
+        'metadata',
     ];
 
     protected $casts = [
         'old_values' => 'array',
         'new_values' => 'array',
+        'metadata' => 'array',
+        'entity_id' => 'integer',
     ];
 
     public function user()

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AiEngineController;
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BadgeController;
 use App\Http\Controllers\CareerPlanController;
@@ -39,7 +40,7 @@ Route::get('/health', function () {
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/refresh', [AuthController::class, 'refresh']);
     Route::get('/profile', [AuthController::class, 'profile']);
@@ -177,4 +178,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/combined/competency-data', [CombinedController::class, 'competencyData']);
     Route::get('/combined/learning-data', [CombinedController::class, 'learningData']);
     Route::get('/combined/performance-data', [CombinedController::class, 'performanceData']);
+
+    // Audit logs
+    Route::get('/audit-logs', [AuditLogController::class, 'index']);
 });

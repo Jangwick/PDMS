@@ -12,6 +12,7 @@ import LearningManagement from './pages/LearningManagement'
 import SuccessionPlanning from './pages/SuccessionPlanning'
 import SocialRecognition from './pages/SocialRecognition'
 import Reports from './pages/Reports'
+import AuditLogs from './pages/AuditLogs'
 import Settings from './pages/Settings'
 
 function App() {
@@ -133,6 +134,15 @@ function App() {
           element={
             <ProtectedRoute>
               <Settings />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/audit-logs"
+          element={
+            <ProtectedRoute allowedRoles={['System Admin']}>
+              <AuditLogs />
             </ProtectedRoute>
           }
         />

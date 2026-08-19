@@ -41,7 +41,11 @@ class RolesAndPermissionsSeeder extends Seeder
             }
         }
 
-        foreach ($permissionNames as $name) {
+        // Audit log viewing is restricted to System Admin
+        $auditLogPermission = 'view audit logs';
+        $allPermissionNames = array_merge($permissionNames, [$auditLogPermission]);
+
+        foreach ($allPermissionNames as $name) {
             Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
         }
 
@@ -72,7 +76,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'Employee' => $employeePermissions,
             'Manager' => $managerPermissions,
             'HR Admin' => $permissionNames,
-            'System Admin' => $permissionNames,
+            'System Admin' => $allPermissionNames,
         ];
 
         foreach ($roles as $roleName => $permissions) {

@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Http\Resources\UserResource;
+use App\Models\AuditLog;
 use App\Models\User;
+use App\Support\AuditContext;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
@@ -32,6 +34,8 @@ class AuthController extends Controller
 
         $token = $user->createToken('api')->plainTextToken;
 
+        $this->logAuthEvent($user, 'registered', 'success', 'Registered as '.$validated['role'] ?? 'Employee');
+
         return response()->json([
             'user' => new UserResource($user),
             'token' => $token,
@@ -52,10 +56,16 @@ class AuthController extends Controller
             ->first();
 
         if (! $user || ! Hash::check($validated['password'], $user->password)) {
+            $this->logAuthEvent(null, 'failed_login', 'failure', 'Invalid credentials for '.$validated['email'], [
+                'email' => $validated['email'],
+            ]);
+
             return response()->json(['message' => 'The provided credentials are incorrect.'], 401);
         }
 
         $token = $user->createToken('api')->plainTextToken;
+
+        $this->logAuthEvent($user, 'login', 'success', 'Logged in');
 
         return response()->json([
             'user' => new UserResource($user),
@@ -65,7 +75,10 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()->delete();
+        $user = $request->user();
+        $user->currentAccessToken()->delete();
+
+        $this->logAuthEvent($user, 'logout', 'success', 'Logged out');
 
         return response()->json(['message' => 'Logged out successfully.']);
     }
@@ -121,5 +134,23 @@ class AuthController extends Controller
         ]);
 
         return response()->json(['message' => 'Password changed successfully.']);
+    }
+
+    private function logAuthEvent(?User $user, string $action, string $status, string $description, array $metadata = []): void
+    {
+        AuditLog::create([
+            'user_id' => $user?->id,
+            'action' => $action,
+            'entity_type' => 'auth',
+            'entity_id' => $user?->id,
+            'old_values' => null,
+            'new_values' => null,
+            'ip_address' => request()?->ip() ?? AuditContext::getIp(),
+            'user_agent' => request()?->userAgent() ?? AuditContext::getUserAgent(),
+            'status' => $status,
+            'method' => request()?->method() ?? 'POST',
+            'description' => $description,
+            'metadata' => $metadata,
+        ]);
     }
 }

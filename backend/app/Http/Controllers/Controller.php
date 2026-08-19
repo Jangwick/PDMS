@@ -18,4 +18,13 @@ abstract class Controller
             abort(403, 'This action requires a manager, HR admin or system admin role.');
         }
     }
+
+    protected function requireSystemAdmin(Request $request): void
+    {
+        $user = $request->user() ?? Auth::user();
+
+        if (! $user || ! $user->hasRole('System Admin')) {
+            abort(403, 'This action requires a system admin role.');
+        }
+    }
 }

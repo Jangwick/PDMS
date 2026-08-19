@@ -67,6 +67,9 @@ const routeQueries = {
   '/settings': [
     { key: ['user'], fn: () => api.get('/user').then((r) => r.data) },
   ],
+  '/audit-logs': [
+    { key: ['audit-logs', { search: '', user_id: '', action: '', entity_type: '', status: '', date_from: '', date_to: '' }, 1], fn: () => api.get('/audit-logs?per_page=15&page=1').then((r) => r.data) },
+  ],
 }
 
 export function prefetchRoute(queryClient, path) {

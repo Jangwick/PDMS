@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
+import { useAuthStore } from '../../store/authStore'
 import { prefetchRoute } from '../../lib/prefetch'
 
-const navItems = [
+const baseNavItems = [
   { name: 'Dashboard', path: '/dashboard', icon: 'fa-border-all' },
   { name: 'Employees', path: '/employees', icon: 'fa-users' },
   { name: 'Goals', path: '/goals', icon: 'fa-bullseye' },
@@ -19,7 +20,12 @@ const navItems = [
 export default function Sidebar() {
   const [isOpen, setIsOpen] = useState(false)
   const location = useLocation()
+  const { roles } = useAuthStore()
   const queryClient = useQueryClient()
+
+  const navItems = roles.includes('System Admin')
+    ? [...baseNavItems, { name: 'Audit Logs', path: '/audit-logs', icon: 'fa-shield-halved' }]
+    : baseNavItems
 
   const handleHover = (path) => {
     // Prefetch data on hover so the page loads instantly on click
