@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Pagination from '../components/ui/Pagination'
@@ -249,9 +249,8 @@ export default function AuditLogs() {
                   </tr>
                 ) : (
                   logs.map((log) => (
-                    <>
+                    <Fragment key={log.id}>
                       <tr
-                        key={log.id}
                         onClick={() => setExpanded(expanded === log.id ? null : log.id)}
                         className="cursor-pointer hover:bg-slate-50"
                       >
@@ -322,7 +321,7 @@ export default function AuditLogs() {
                           </td>
                         </tr>
                       )}
-                    </>
+                    </Fragment>
                   ))
                 )}
               </tbody>
