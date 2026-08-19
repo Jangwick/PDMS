@@ -18,6 +18,7 @@ class Kpi extends Model
 
     protected $casts = [
         'target_value' => 'decimal:2',
+        'is_active' => 'boolean',
     ];
 
     public function department()
@@ -28,5 +29,10 @@ class Kpi extends Model
     public function measurements()
     {
         return $this->hasMany(KpiMeasurement::class);
+    }
+
+    public function latestMeasurement()
+    {
+        return $this->hasOne(KpiMeasurement::class)->latestOfMany('measured_at');
     }
 }

@@ -95,7 +95,7 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
 
     // KPIs
     Route::post('/kpis/{kpi}/measurements', [KpiController::class, 'addMeasurement']);
-    Route::get('/kpis', [KpiController::class, 'index'])->middleware('cache.api:60');
+    Route::get('/kpis', [KpiController::class, 'index']);
     Route::apiResource('kpis', KpiController::class)->except(['index']);
 
     // Performance cycles & reviews

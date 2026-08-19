@@ -27,7 +27,7 @@ const routeQueries = {
   '/performance': [
     { key: ['performance-reviews', 1, '', { status: '', performance_cycle_id: '' }], fn: () => api.get('/performance-reviews?page=1').then((r) => r.data) },
     { key: ['performance-cycles', 1, '', { status: '' }], fn: () => api.get('/performance-cycles?page=1').then((r) => r.data) },
-    { key: ['kpis', 1], fn: () => api.get('/kpis?page=1').then((r) => r.data) },
+    { key: ['kpis', 1, '', { department_id: '', is_active: '', frequency: '' }], fn: () => api.get('/kpis?page=1&per_page=12').then((r) => r.data) },
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/competencies': [

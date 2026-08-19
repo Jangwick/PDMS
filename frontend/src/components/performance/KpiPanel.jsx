@@ -1,269 +1,191 @@
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import ConfirmDialog from '../ui/ConfirmDialog'
 import Modal from '../ui/Modal'
 import Pagination from '../ui/Pagination'
+import KpiCard from './KpiCard'
+import KpiDetails from './KpiDetails'
+import KpiForm from './KpiForm'
+import KpiMeasurementForm from './KpiMeasurementForm'
 import { api } from '../../lib/api'
 
-const emptyForm = { name: '', description: '', target_value: '', unit: '', frequency: 'monthly' }
-const emptyMeasForm = { kpiId: null, employee_id: '', measured_value: '', measured_at: '', notes: '' }
+const emptyFilters = { department_id: '', is_active: '', frequency: '' }
+const emptyKpiForm = { name: '', description: '', department_id: '', target_value: '', unit: '', frequency: 'monthly', is_active: true }
+const emptyMeasurementForm = { kpiId: null, kpiName: '', employee_id: '', measured_value: '', measured_at: '', notes: '' }
+
+function asList(value) {
+  if (Array.isArray(value)) return value
+  if (Array.isArray(value?.data)) return value.data
+  return []
+}
+
+function apiError(error, fallback) {
+  const validationErrors = error?.response?.data?.errors
+  if (validationErrors) return Object.values(validationErrors).flat()[0]
+  return error?.response?.data?.message || fallback
+}
+
+function SummaryCard({ label, value, icon, tone, loading }) {
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div><p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>{loading ? <div className="mt-2 h-7 w-12 animate-pulse rounded bg-slate-100" /> : <p className="mt-1 text-2xl font-bold text-slate-900">{value}</p>}</div>
+        <span className={`flex h-10 w-10 items-center justify-center rounded-lg ${tone}`}><i className={`fa-solid ${icon}`} aria-hidden="true" /></span>
+      </div>
+    </article>
+  )
+}
 
 export default function KpiPanel({ employees, canManage }) {
   const queryClient = useQueryClient()
-  const [showForm, setShowForm] = useState(false)
-  const [form, setForm] = useState(emptyForm)
-  const [measurementForm, setMeasurementForm] = useState(emptyMeasForm)
   const [page, setPage] = useState(1)
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [filters, setFilters] = useState(emptyFilters)
+  const [form, setForm] = useState(emptyKpiForm)
+  const [formOpen, setFormOpen] = useState(false)
+  const [editingId, setEditingId] = useState(null)
+  const [formError, setFormError] = useState('')
+  const [measurementForm, setMeasurementForm] = useState(emptyMeasurementForm)
+  const [measurementError, setMeasurementError] = useState('')
+  const [detailId, setDetailId] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [notice, setNotice] = useState(null)
 
-  const { data: kpis, isLoading: kpisLoading } = useQuery({
-    queryKey: ['kpis', page],
-    queryFn: async () => {
-      const { data } = await api.get(`/kpis?page=${page}`)
-      return data
-    },
+  useEffect(() => {
+    const timeout = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 350)
+    return () => clearTimeout(timeout)
+  }, [searchInput])
+
+  useEffect(() => setPage(1), [filters])
+
+  const params = useMemo(() => {
+    const query = new URLSearchParams({ page: String(page), per_page: '12' })
+    if (search) query.set('search', search)
+    Object.entries(filters).forEach(([key, value]) => { if (value !== '') query.set(key, value) })
+    return query.toString()
+  }, [page, search, filters])
+
+  const { data: kpis, isLoading, isFetching, isError, error, refetch } = useQuery({
+    queryKey: ['kpis', page, search, filters],
+    queryFn: async () => (await api.get(`/kpis?${params}`)).data,
     placeholderData: keepPreviousData,
   })
 
+  const { data: departmentPayload } = useQuery({
+    queryKey: ['departments-select'],
+    queryFn: async () => (await api.get('/departments?per_page=100')).data,
+  })
+
+  const { data: detail, isLoading: detailLoading } = useQuery({
+    queryKey: ['kpi-details', detailId],
+    queryFn: async () => (await api.get(`/kpis/${detailId}`)).data,
+    enabled: detailId !== null,
+  })
+
+  const departments = asList(departmentPayload)
+  const summary = kpis?.summary || {}
+  const list = kpis?.data || []
+
+  const showNotice = (message, type = 'success') => {
+    setNotice({ message, type })
+    setTimeout(() => setNotice(null), 4000)
+  }
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['kpis'] })
+  const refreshDetail = () => queryClient.invalidateQueries({ queryKey: ['kpi-details'] })
+
+  const closeForm = () => { setFormOpen(false); setEditingId(null); setForm(emptyKpiForm); setFormError('') }
+  const closeMeasurement = () => { setMeasurementForm(emptyMeasurementForm); setMeasurementError('') }
+
   const createKpi = useMutation({
     mutationFn: (payload) => api.post('/kpis', payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['kpis'] })
-      setShowForm(false)
-      setForm(emptyForm)
-    },
+    onSuccess: () => { refresh(); closeForm(); showNotice('KPI created successfully.') },
+    onError: (err) => setFormError(apiError(err, 'Failed to create KPI.')),
   })
-
+  const updateKpi = useMutation({
+    mutationFn: ({ id, payload }) => api.put(`/kpis/${id}`, payload),
+    onSuccess: () => { refresh(); refreshDetail(); closeForm(); showNotice('KPI updated successfully.') },
+    onError: (err) => setFormError(apiError(err, 'Failed to update KPI.')),
+  })
+  const deleteKpi = useMutation({
+    mutationFn: (id) => api.delete(`/kpis/${id}`),
+    onSuccess: () => { refresh(); setDetailId(null); showNotice('KPI deleted successfully.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to delete KPI.'), 'error'),
+  })
   const addMeasurement = useMutation({
-    mutationFn: ({ kpiId, payload }) => api.post(`/kpis/${kpiId}/measurements`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['kpis'] })
-      setMeasurementForm(emptyMeasForm)
-    },
+    mutationFn: ({ id, payload }) => api.post(`/kpis/${id}/measurements`, payload),
+    onSuccess: () => { refresh(); refreshDetail(); closeMeasurement(); showNotice('Measurement recorded successfully.') },
+    onError: (err) => setMeasurementError(apiError(err, 'Failed to record measurement.')),
   })
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    createKpi.mutate({
-      ...form,
-      target_value: Number(form.target_value),
-    })
+  const startCreate = () => { closeForm(); setFormOpen(true) }
+  const startEdit = (kpi) => {
+    setForm({ name: kpi.name, description: kpi.description || '', department_id: kpi.department_id || '', target_value: kpi.target_value, unit: kpi.unit || '', frequency: kpi.frequency || 'monthly', is_active: kpi.is_active })
+    setEditingId(kpi.id); setFormError(''); setFormOpen(true); setDetailId(null)
   }
+  const startMeasurement = (kpi) => {
+    setMeasurementForm({ ...emptyMeasurementForm, kpiId: kpi.id, kpiName: kpi.name, measured_at: new Date().toISOString().slice(0, 10) })
+    setMeasurementError('')
+  }
+  const submitKpi = (event) => {
+    event.preventDefault()
+    const payload = { ...form, department_id: form.department_id ? Number(form.department_id) : null, target_value: Number(form.target_value) }
+    if (editingId) updateKpi.mutate({ id: editingId, payload })
+    else createKpi.mutate(payload)
+  }
+  const submitMeasurement = (event) => {
+    event.preventDefault()
+    addMeasurement.mutate({ id: measurementForm.kpiId, payload: { employee_id: Number(measurementForm.employee_id), measured_value: Number(measurementForm.measured_value), measured_at: measurementForm.measured_at, notes: measurementForm.notes } })
+  }
+  const clearFilters = () => { setSearchInput(''); setSearch(''); setFilters(emptyFilters) }
 
-  const handleMeasurementSubmit = (e) => {
-    e.preventDefault()
-    addMeasurement.mutate({
-      kpiId: measurementForm.kpiId,
-      payload: {
-        employee_id: Number(measurementForm.employee_id),
-        measured_value: Number(measurementForm.measured_value),
-        measured_at: measurementForm.measured_at,
-        notes: measurementForm.notes,
-      },
-    })
-  }
+  const cards = [
+    { label: 'Total KPIs', value: summary.total ?? 0, icon: 'fa-gauge-high', tone: 'bg-slate-100 text-slate-700' },
+    { label: 'Active', value: summary.active ?? 0, icon: 'fa-circle-check', tone: 'bg-emerald-50 text-emerald-700' },
+    { label: 'Measured', value: summary.measured ?? 0, icon: 'fa-chart-line', tone: 'bg-blue-50 text-brand-blue' },
+    { label: 'Inactive', value: summary.inactive ?? 0, icon: 'fa-circle-pause', tone: 'bg-amber-50 text-amber-700' },
+  ]
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">KPIs</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Track key performance indicators.</p>
-        </div>
-        {canManage && (
-          <button
-            onClick={() => setShowForm(true)}
-            className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
-          >
-            <i className="fa-solid fa-plus text-xs"></i>
-            Add KPI
-          </button>
-        )}
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div><h2 className="text-lg font-semibold text-slate-900">KPI portfolio</h2><p className="mt-0.5 text-sm text-slate-500">Define targets, record results, and monitor progress.</p></div>
+        {canManage && <button type="button" onClick={startCreate} className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"><i className="fa-solid fa-plus" aria-hidden="true" />Create KPI</button>}
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-        <h2 className="text-base font-semibold text-slate-800 mb-4">KPI List</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead className="border-b border-slate-200 text-xs font-medium text-slate-500 uppercase">
-              <tr>
-                <th className="pb-3 pr-4">Name</th>
-                <th className="pb-3 pr-4">Target</th>
-                <th className="pb-3 pr-4">Frequency</th>
-                <th className="pb-3 pr-4">Latest</th>
-                <th className="pb-3">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {kpisLoading ? (
-                <tr>
-                  <td colSpan="5" className="py-6 text-center text-slate-500">Loading...</td>
-                </tr>
-              ) : kpis?.data?.length === 0 ? (
-                <tr>
-                  <td colSpan="5" className="py-6 text-center text-slate-500">No KPIs found.</td>
-                </tr>
-              ) : (
-                (kpis?.data || []).map((kpi) => {
-                  const latest = kpi.measurements?.length
-                    ? kpi.measurements[kpi.measurements.length - 1]
-                    : null
+      {notice && <div role="status" className={`flex items-center gap-2 rounded-lg border p-3 text-sm font-medium ${notice.type === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}><i className={`fa-solid ${notice.type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}`} aria-hidden="true" />{notice.message}</div>}
 
-                  return (
-                    <tr key={kpi.id} className="hover:bg-slate-50">
-                      <td className="py-3 pr-4 font-medium text-slate-800">{kpi.name}</td>
-                      <td className="py-3 pr-4 text-slate-600">{kpi.target_value} {kpi.unit}</td>
-                      <td className="py-3 pr-4 text-slate-500 capitalize">{kpi.frequency}</td>
-                      <td className="py-3 pr-4 text-slate-600">{latest ? `${latest.measured_value} ${kpi.unit}` : '-'}</td>
-                      <td className="py-3">
-                        {canManage && (
-                          <button
-                            onClick={() => setMeasurementForm({ ...measurementForm, kpiId: kpi.id })}
-                            title="Add Measurement"
-                            aria-label="Add Measurement"
-                            className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                          >
-                            <i className="bi bi-plus-circle"></i>
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })
-              )}
-            </tbody>
-          </table>
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="KPI summary">
+        {cards.map((card) => <SummaryCard key={card.label} {...card} loading={isLoading} />)}
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" aria-label="KPI filters">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_1fr_auto]">
+          <label className="relative"><span className="sr-only">Search KPIs</span><i className="fa-solid fa-magnifying-glass absolute left-3 top-3 text-xs text-slate-400" aria-hidden="true" /><input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search name or description" className="w-full rounded-lg border border-slate-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-100" /></label>
+          <select aria-label="Filter by department" value={filters.department_id} onChange={(event) => setFilters({ ...filters, department_id: event.target.value })} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="">All departments</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select>
+          <select aria-label="Filter by status" value={filters.is_active} onChange={(event) => setFilters({ ...filters, is_active: event.target.value })} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="">All statuses</option><option value="1">Active</option><option value="0">Inactive</option></select>
+          <select aria-label="Filter by frequency" value={filters.frequency} onChange={(event) => setFilters({ ...filters, frequency: event.target.value })} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="">All frequencies</option>{['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].map((frequency) => <option key={frequency} value={frequency}>{frequency[0].toUpperCase() + frequency.slice(1)}</option>)}</select>
+          <button type="button" onClick={clearFilters} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Clear</button>
         </div>
-        <Pagination
-          currentPage={kpis?.current_page || 1}
-          lastPage={kpis?.last_page || 1}
-          total={kpis?.total || 0}
-          from={kpis?.from || 0}
-          to={kpis?.to || 0}
-          onPageChange={setPage}
-        />
-      </div>
+      </section>
 
-      <Modal isOpen={showForm} onClose={() => setShowForm(false)} title="Create KPI">
-        <form onSubmit={handleSubmit}>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-            <input
-              required
-              placeholder="KPI name"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            />
-            <input
-              type="number"
-              required
-              placeholder="Target value"
-              value={form.target_value}
-              onChange={(e) => setForm({ ...form, target_value: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            />
-            <input
-              placeholder="Unit (e.g. %, hours)"
-              value={form.unit}
-              onChange={(e) => setForm({ ...form, unit: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            />
-            <select
-              value={form.frequency}
-              onChange={(e) => setForm({ ...form, frequency: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            >
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-              <option value="quarterly">Quarterly</option>
-              <option value="yearly">Yearly</option>
-            </select>
-            <textarea
-              placeholder="Description"
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
-              rows={3}
-            />
-          </div>
-          <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={createKpi.isPending}
-              className="bg-brand-blue hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-70"
-            >
-              {createKpi.isPending ? 'Saving...' : 'Save KPI'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      {isError ? (
+        <div className="rounded-xl border border-red-200 bg-white p-10 text-center"><i className="fa-solid fa-triangle-exclamation text-2xl text-red-500" aria-hidden="true" /><h3 className="mt-3 font-semibold text-slate-900">Could not load KPIs</h3><p className="mt-1 text-sm text-slate-500">{apiError(error, 'Please try again.')}</p><button type="button" onClick={() => refetch()} className="mt-4 rounded-lg bg-brand-dark px-4 py-2 text-sm font-semibold text-white">Try again</button></div>
+      ) : isLoading ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">{Array.from({ length: 6 }, (_, index) => <div key={index} className="h-64 animate-pulse rounded-xl border border-slate-200 bg-white" />)}</div>
+      ) : list.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400"><i className="fa-solid fa-gauge-high" aria-hidden="true" /></span><h3 className="mt-3 font-semibold text-slate-800">No KPIs found</h3><p className="mt-1 text-sm text-slate-500">Adjust the filters or create a KPI to begin tracking performance.</p>{canManage && <button type="button" onClick={startCreate} className="mt-4 rounded-lg bg-brand-blue px-4 py-2 text-sm font-semibold text-white">Create KPI</button>}</div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{list.map((kpi) => <KpiCard key={kpi.id} kpi={kpi} canManage={canManage} onView={(item) => setDetailId(item.id)} onMeasure={startMeasurement} onEdit={startEdit} onDelete={setDeleteTarget} />)}</div>
+      )}
 
-      <Modal
-        isOpen={!!measurementForm.kpiId}
-        onClose={() => setMeasurementForm(emptyMeasForm)}
-        title="Add Measurement"
-      >
-        <form onSubmit={handleMeasurementSubmit}>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-            <select
-              required
-              value={measurementForm.employee_id}
-              onChange={(e) => setMeasurementForm({ ...measurementForm, employee_id: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            >
-              <option value="">Select employee</option>
-              {employees?.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.user?.name} ({emp.employee_code})
-                </option>
-              ))}
-            </select>
-            <input
-              required
-              type="number"
-              step="0.01"
-              placeholder="Measured value"
-              value={measurementForm.measured_value}
-              onChange={(e) => setMeasurementForm({ ...measurementForm, measured_value: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            />
-            <input
-              type="date"
-              value={measurementForm.measured_at}
-              onChange={(e) => setMeasurementForm({ ...measurementForm, measured_at: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-            />
-            <input
-              placeholder="Notes"
-              value={measurementForm.notes}
-              onChange={(e) => setMeasurementForm({ ...measurementForm, notes: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-3"
-            />
-          </div>
-          <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setMeasurementForm(emptyMeasForm)}
-              className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={addMeasurement.isPending}
-              className="bg-brand-blue hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-70"
-            >
-              {addMeasurement.isPending ? 'Saving...' : 'Save Measurement'}
-            </button>
-          </div>
-        </form>
-      </Modal>
+      {isFetching && !isLoading && <p className="text-xs font-medium text-slate-400">Refreshing KPIs...</p>}
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><Pagination currentPage={kpis?.current_page || 1} lastPage={kpis?.last_page || 1} total={kpis?.total || 0} from={kpis?.from || 0} to={kpis?.to || 0} onPageChange={setPage} /></div>
+
+      <Modal isOpen={formOpen} onClose={closeForm} title={editingId ? 'Edit KPI' : 'Create KPI'}><KpiForm form={form} setForm={setForm} departments={departments} error={formError} editing={!!editingId} pending={createKpi.isPending || updateKpi.isPending} onSubmit={submitKpi} onCancel={closeForm} /></Modal>
+      <Modal isOpen={!!measurementForm.kpiId} onClose={closeMeasurement} title="Record measurement"><KpiMeasurementForm form={measurementForm} setForm={setMeasurementForm} employees={employees} error={measurementError} pending={addMeasurement.isPending} onSubmit={submitMeasurement} onCancel={closeMeasurement} /></Modal>
+      <Modal isOpen={detailId !== null} onClose={() => setDetailId(null)} title="KPI details"><KpiDetails kpi={detail} loading={detailLoading} canManage={canManage} onMeasure={(item) => { setDetailId(null); startMeasurement(item) }} onEdit={startEdit} /></Modal>
+      <ConfirmDialog isOpen={!!deleteTarget} onClose={() => setDeleteTarget(null)} onConfirm={() => deleteKpi.mutate(deleteTarget.id)} title="Delete KPI" message={`Delete “${deleteTarget?.name || ''}” and all of its measurement history? This action cannot be undone.`} confirmLabel="Delete KPI" />
     </div>
   )
 }
