@@ -4,19 +4,41 @@ namespace App\Http\Controllers;
 
 use App\Models\Training;
 use App\Models\TrainingSession;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class TrainingController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Training::with('sessions.attendances.employee.user');
+        $listQuery = Training::query();
 
-        if ($request->has('is_mandatory')) {
-            $query->where('is_mandatory', $request->input('is_mandatory'));
+        if ($request->filled('is_mandatory')) {
+            $isMandatory = filter_var($request->input('is_mandatory'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($isMandatory !== null) {
+                $listQuery->where('is_mandatory', $isMandatory);
+            }
         }
 
-        return response()->json($query->paginate(20));
+        if ($request->filled('search')) {
+            $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
+            $listQuery->where(function (Builder $q) use ($search) {
+                $q->whereRaw('LOWER(title) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(description) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(trainer) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(location) LIKE ?', [$search]);
+            });
+        }
+
+        $summary = $this->summary($listQuery);
+
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+        $trainings = $listQuery->with('sessions')->withCount('sessions')->latest()->paginate($perPage);
+
+        return response()->json([
+            ...$trainings->toArray(),
+            'summary' => $summary,
+        ]);
     }
 
     public function store(Request $request)
@@ -115,5 +137,17 @@ class TrainingController extends Controller
         $session->delete();
 
         return response()->json(['message' => 'Session deleted successfully.']);
+    }
+
+    private function summary(Builder $query): array
+    {
+        $trainingIds = (clone $query)->select('id');
+
+        return [
+            'total' => (int) (clone $query)->count(),
+            'mandatory' => (int) (clone $query)->where('is_mandatory', true)->count(),
+            'optional' => (int) (clone $query)->where('is_mandatory', false)->count(),
+            'sessions_total' => (int) TrainingSession::whereIn('training_id', $trainingIds)->count(),
+        ];
     }
 }

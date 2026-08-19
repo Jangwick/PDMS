@@ -123,7 +123,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/trainings/{training}/sessions', [TrainingController::class, 'addSession']);
     Route::put('/trainings/{training}/sessions/{session}', [TrainingController::class, 'updateSession']);
     Route::delete('/trainings/{training}/sessions/{session}', [TrainingController::class, 'destroySession']);
-    Route::get('/trainings', [TrainingController::class, 'index'])->middleware('cache.api:60');
+    Route::get('/trainings', [TrainingController::class, 'index']);
     Route::apiResource('trainings', TrainingController::class)->except(['index']);
 
     // Training sessions

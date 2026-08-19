@@ -43,7 +43,7 @@ const routeQueries = {
     { key: ['learning-data', 1], fn: () => api.get('/combined/learning-data?page=1').then((r) => r.data) },
   ],
   '/training': [
-    { key: ['trainings', 1], fn: () => api.get('/trainings?page=1').then((r) => r.data) },
+    { key: ['trainings', 1, '', { is_mandatory: '' }], fn: () => api.get('/trainings?page=1').then((r) => r.data) },
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/succession': [

@@ -1,73 +1,102 @@
-export default function TrainingForm({
-  form,
-  setForm,
-  formError,
-  editingId,
-  isPending,
-  onSubmit,
-  onCancel,
-}) {
+const fieldClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
+
+function Field({ label, htmlFor, children }) {
   return (
-    <form onSubmit={onSubmit}>
+    <div>
+      <label htmlFor={htmlFor} className="text-xs font-semibold text-slate-700">
+        {label}
+      </label>
+      {children}
+    </div>
+  )
+}
+
+export default function TrainingForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel }) {
+  const update = (field) => (event) =>
+    setForm({ ...form, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-5">
       {formError && (
-        <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm flex items-center gap-2">
-          <i className="fa-solid fa-circle-exclamation"></i>
+        <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <i className="fa-solid fa-circle-exclamation mt-0.5" aria-hidden="true" />
           {formError}
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+      <Field label="Training title" htmlFor="training-title">
         <input
+          id="training-title"
           required
-          placeholder="Training title"
+          maxLength={255}
           value={form.title}
-          onChange={(e) => setForm({ ...form, title: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
+          onChange={update('title')}
+          placeholder="e.g. Workplace Safety 101"
+          className={fieldClass}
         />
-        <input
-          placeholder="Trainer name"
-          value={form.trainer}
-          onChange={(e) => setForm({ ...form, trainer: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        />
-        <input
-          placeholder="Location"
-          value={form.location}
-          onChange={(e) => setForm({ ...form, location: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        />
-        <textarea
-          rows="3"
-          placeholder="Description"
-          value={form.description}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
-        ></textarea>
-        <label className="flex items-center gap-2 text-sm text-slate-700">
+      </Field>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Trainer" htmlFor="training-trainer">
           <input
-            type="checkbox"
-            checked={form.is_mandatory}
-            onChange={(e) => setForm({ ...form, is_mandatory: e.target.checked })}
-            className="w-4 h-4 rounded border-slate-300 text-brand-blue focus:ring-brand-blue"
+            id="training-trainer"
+            value={form.trainer}
+            onChange={update('trainer')}
+            placeholder="Trainer name"
+            className={fieldClass}
           />
-          Mandatory training
-        </label>
+        </Field>
+
+        <Field label="Location" htmlFor="training-location">
+          <input
+            id="training-location"
+            value={form.location}
+            onChange={update('location')}
+            placeholder="Location or online link"
+            className={fieldClass}
+          />
+        </Field>
       </div>
 
-      <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="bg-brand-blue hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-70"
-        >
-          {isPending ? 'Saving...' : editingId ? 'Update Training' : 'Save Training'}
-        </button>
+      <Field label="Description" htmlFor="training-description">
+        <textarea
+          id="training-description"
+          rows="3"
+          value={form.description}
+          onChange={update('description')}
+          placeholder="What the training covers"
+          className={fieldClass}
+        />
+      </Field>
+
+      <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+        <input
+          type="checkbox"
+          checked={form.is_mandatory}
+          onChange={update('is_mandatory')}
+          className="h-4 w-4 rounded border-slate-300 text-brand-blue focus:ring-brand-blue"
+        />
+        <div>
+          <p className="text-sm font-semibold text-slate-700">Mandatory training</p>
+          <p className="text-xs text-slate-500">Require attendance for this training.</p>
+        </div>
+      </label>
+
+      <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
         <button
           type="button"
           onClick={onCancel}
-          className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
           Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={isPending || !form.title}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60"
+        >
+          <i className={`fa-solid ${isPending ? 'fa-circle-notch animate-spin' : 'fa-floppy-disk'}`} aria-hidden="true" />
+          {isPending ? 'Saving...' : editingId ? 'Update training' : 'Create training'}
         </button>
       </div>
     </form>

@@ -5,23 +5,40 @@ namespace App\Http\Controllers;
 use App\Models\Attendance;
 use App\Models\Evaluation;
 use App\Models\TrainingSession;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class TrainingSessionController extends Controller
 {
     public function index(Request $request)
     {
-        $query = TrainingSession::with(['training', 'attendances.employee', 'evaluations']);
+        $listQuery = TrainingSession::query();
 
-        if ($request->has('training_id')) {
-            $query->where('training_id', $request->input('training_id'));
+        if ($request->filled('training_id')) {
+            $listQuery->where('training_id', $request->input('training_id'));
         }
 
-        if ($request->has('status')) {
-            $query->where('status', $request->input('status'));
+        if ($request->filled('status')) {
+            $listQuery->where('status', $request->input('status'));
         }
 
-        return response()->json($query->paginate(20));
+        if ($request->filled('search')) {
+            $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
+            $listQuery->where(function (Builder $q) use ($search) {
+                $q->whereHas('training', fn (Builder $training) => $training->whereRaw('LOWER(title) LIKE ?', [$search]))
+                    ->orWhereHas('attendances.employee.user', fn (Builder $employee) => $employee->whereRaw('LOWER(name) LIKE ?', [$search]));
+            });
+        }
+
+        $summary = $this->summary($listQuery);
+
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+        $sessions = $listQuery->with(['training', 'attendances.employee', 'evaluations'])->orderBy('start_time')->paginate($perPage);
+
+        return response()->json([
+            ...$sessions->toArray(),
+            'summary' => $summary,
+        ]);
     }
 
     public function store(Request $request)
@@ -119,5 +136,24 @@ class TrainingSessionController extends Controller
         $evaluation = Evaluation::create($validated);
 
         return response()->json($evaluation->load(['employee']), 201);
+    }
+
+    private function summary(Builder $query): array
+    {
+        $statusCounts = (clone $query)
+            ->selectRaw('status, count(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
+        $sessionIds = (clone $query)->select('id');
+
+        return [
+            'total' => (int) $statusCounts->sum(),
+            'scheduled' => (int) ($statusCounts['scheduled'] ?? 0),
+            'ongoing' => (int) ($statusCounts['ongoing'] ?? 0),
+            'completed' => (int) ($statusCounts['completed'] ?? 0),
+            'cancelled' => (int) ($statusCounts['cancelled'] ?? 0),
+            'attendees' => (int) Attendance::whereIn('training_session_id', $sessionIds)->count(),
+        ];
     }
 }

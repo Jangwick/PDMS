@@ -1,13 +1,45 @@
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import Pagination from '../components/ui/Pagination'
+import TrainingCard from '../components/training/TrainingCard'
 import TrainingForm from '../components/training/TrainingForm'
 import SessionForm from '../components/training/SessionForm'
 import AttendanceForm from '../components/training/AttendanceForm'
+import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
+import { toDateTimeLocal } from '../lib/trainings'
+
+function asList(value) {
+  if (Array.isArray(value)) return value
+  if (Array.isArray(value?.data)) return value.data
+  if (Array.isArray(value?.data?.data)) return value.data.data
+  return []
+}
+
+function apiError(error, fallback) {
+  const validationErrors = error?.response?.data?.errors
+  if (validationErrors) return Object.values(validationErrors).flat()[0]
+  return error?.response?.data?.message || fallback
+}
+
+function SummaryCard({ label, value, icon, tone, loading }) {
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+          {loading ? <div className="mt-2 h-7 w-12 animate-pulse rounded bg-slate-100" /> : <p className="mt-1 text-2xl font-bold text-slate-900">{value}</p>}
+        </div>
+        <span className={`flex h-10 w-10 items-center justify-center rounded-lg ${tone}`}>
+          <i className={`fa-solid ${icon}`} aria-hidden="true" />
+        </span>
+      </div>
+    </article>
+  )
+}
 
 const initialTrainingForm = {
   title: '',
@@ -30,140 +62,79 @@ const initialAttendanceForm = {
   notes: '',
 }
 
-const sessionStatusColors = {
-  scheduled: 'bg-blue-50 text-brand-blue',
-  ongoing: 'bg-amber-50 text-amber-600',
-  completed: 'bg-emerald-50 text-emerald-600',
-  cancelled: 'bg-red-50 text-brand-red',
-}
-
-const attendanceStatusColors = {
-  present: 'bg-emerald-50 text-emerald-600',
-  absent: 'bg-red-50 text-brand-red',
-  late: 'bg-amber-50 text-amber-600',
-  excused: 'bg-slate-100 text-slate-600',
-}
-
-function formatDateTime(value) {
-  if (!value) return 'TBD'
-  const d = new Date(value)
-  return d.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
-function toDateTimeLocal(value) {
-  if (!value) return ''
-  const d = new Date(value)
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
 export default function Training() {
   const queryClient = useQueryClient()
+  const { roles } = useAuthStore()
+  const canManage = roles.some((role) => ['Manager', 'HR Admin', 'System Admin'].includes(typeof role === 'string' ? role : role?.name))
+
+  const [page, setPage] = useState(1)
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [mandatoryFilter, setMandatoryFilter] = useState('')
+
   const [trainingModal, setTrainingModal] = useState(false)
   const [sessionModal, setSessionModal] = useState(false)
   const [attendanceModal, setAttendanceModal] = useState(false)
+
   const [editingTrainingId, setEditingTrainingId] = useState(null)
   const [editingSessionId, setEditingSessionId] = useState(null)
   const [selectedTrainingId, setSelectedTrainingId] = useState(null)
   const [selectedSessionId, setSelectedSessionId] = useState(null)
+
   const [trainingForm, setTrainingForm] = useState(initialTrainingForm)
   const [sessionForm, setSessionForm] = useState(initialSessionForm)
   const [attendanceForm, setAttendanceForm] = useState(initialAttendanceForm)
+
   const [trainingError, setTrainingError] = useState('')
   const [sessionError, setSessionError] = useState('')
   const [attendanceError, setAttendanceError] = useState('')
-  const [expandedTraining, setExpandedTraining] = useState(null)
-  const [expandedSession, setExpandedSession] = useState(null)
-  const [deleteTarget, setDeleteTarget] = useState(null)
-  const [page, setPage] = useState(1)
 
-  // Queries
-  const { data: trainings, isLoading: trainingsLoading } = useQuery({
-    queryKey: ['trainings', page],
-    queryFn: async () => {
-      const { data } = await api.get(`/trainings?page=${page}`)
-      return data
-    },
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [notice, setNotice] = useState(null)
+
+  useEffect(() => {
+    const timeout = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 350)
+    return () => clearTimeout(timeout)
+  }, [searchInput])
+
+  useEffect(() => { setPage(1) }, [mandatoryFilter])
+
+  const params = useMemo(() => {
+    const query = new URLSearchParams({ page: String(page) })
+    if (search) query.set('search', search)
+    if (mandatoryFilter !== '') query.set('is_mandatory', mandatoryFilter)
+    return query.toString()
+  }, [page, search, mandatoryFilter])
+
+  const {
+    data: trainings,
+    isLoading,
+    isFetching,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: ['trainings', page, search, { is_mandatory: mandatoryFilter }],
+    queryFn: async () => (await api.get(`/trainings?${params}`)).data,
     placeholderData: keepPreviousData,
   })
 
-  const { data: employees } = useQuery({
+  const { data: employeeSelect } = useQuery({
     queryKey: ['employees-select'],
-    queryFn: async () => {
-      const { data } = await api.get('/employees?per_page=100')
-      return data.data
-    },
+    queryFn: async () => (await api.get('/employees?per_page=100')).data,
   })
 
-  // Training mutations
-  const createTraining = useMutation({
-    mutationFn: (payload) => api.post('/trainings', payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['trainings'] })
-      resetTrainingForm()
-    },
-    onError: (err) => setTrainingError(err?.response?.data?.message || 'Failed to create training.'),
-  })
+  const employeeList = asList(employeeSelect)
+  const trainingList = asList(trainings)
+  const summary = trainings?.summary || {}
 
-  const updateTraining = useMutation({
-    mutationFn: ({ id, payload }) => api.put(`/trainings/${id}`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['trainings'] })
-      resetTrainingForm()
-    },
-    onError: (err) => setTrainingError(err?.response?.data?.message || 'Failed to update training.'),
-  })
+  const showNotice = (message, type = 'success') => {
+    setNotice({ message, type })
+    setTimeout(() => setNotice(null), 4000)
+  }
 
-  const deleteTraining = useMutation({
-    mutationFn: (id) => api.delete(`/trainings/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['trainings'] }),
-  })
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['trainings'] })
 
-  // Session mutations
-  const createSession = useMutation({
-    mutationFn: ({ trainingId, payload }) => api.post(`/trainings/${trainingId}/sessions`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['trainings'] })
-      resetSessionForm()
-    },
-    onError: (err) => setSessionError(err?.response?.data?.message || 'Failed to create session.'),
-  })
-
-  const updateSession = useMutation({
-    mutationFn: ({ trainingId, sessionId, payload }) =>
-      api.put(`/trainings/${trainingId}/sessions/${sessionId}`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['trainings'] })
-      resetSessionForm()
-    },
-    onError: (err) => setSessionError(err?.response?.data?.message || 'Failed to update session.'),
-  })
-
-  const deleteSession = useMutation({
-    mutationFn: ({ trainingId, sessionId }) =>
-      api.delete(`/trainings/${trainingId}/sessions/${sessionId}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['trainings'] }),
-  })
-
-  // Attendance mutations
-  const markAttendance = useMutation({
-    mutationFn: ({ sessionId, payload }) =>
-      api.post(`/training-sessions/${sessionId}/attendance`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['trainings'] })
-      resetAttendanceForm()
-    },
-    onError: (err) =>
-      setAttendanceError(err?.response?.data?.message || 'Failed to mark attendance.'),
-  })
-
-  // Reset functions
   const resetTrainingForm = () => {
     setTrainingForm(initialTrainingForm)
     setTrainingError('')
@@ -186,7 +157,48 @@ export default function Training() {
     setAttendanceModal(false)
   }
 
-  // Edit starters
+  const createTraining = useMutation({
+    mutationFn: (payload) => api.post('/trainings', payload),
+    onSuccess: () => { refresh(); resetTrainingForm(); showNotice('Training created successfully.') },
+    onError: (err) => setTrainingError(apiError(err, 'Failed to create training.')),
+  })
+
+  const updateTraining = useMutation({
+    mutationFn: ({ id, payload }) => api.put(`/trainings/${id}`, payload),
+    onSuccess: () => { refresh(); resetTrainingForm(); showNotice('Training updated successfully.') },
+    onError: (err) => setTrainingError(apiError(err, 'Failed to update training.')),
+  })
+
+  const deleteTraining = useMutation({
+    mutationFn: (id) => api.delete(`/trainings/${id}`),
+    onSuccess: () => { refresh(); showNotice('Training deleted successfully.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to delete training.'), 'error'),
+  })
+
+  const createSession = useMutation({
+    mutationFn: ({ trainingId, payload }) => api.post(`/trainings/${trainingId}/sessions`, payload),
+    onSuccess: () => { refresh(); resetSessionForm(); showNotice('Session created successfully.') },
+    onError: (err) => setSessionError(apiError(err, 'Failed to create session.')),
+  })
+
+  const updateSession = useMutation({
+    mutationFn: ({ trainingId, sessionId, payload }) => api.put(`/trainings/${trainingId}/sessions/${sessionId}`, payload),
+    onSuccess: () => { refresh(); resetSessionForm(); showNotice('Session updated successfully.') },
+    onError: (err) => setSessionError(apiError(err, 'Failed to update session.')),
+  })
+
+  const deleteSession = useMutation({
+    mutationFn: ({ trainingId, sessionId }) => api.delete(`/trainings/${trainingId}/sessions/${sessionId}`),
+    onSuccess: () => { refresh(); showNotice('Session deleted successfully.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to delete session.'), 'error'),
+  })
+
+  const markAttendance = useMutation({
+    mutationFn: ({ sessionId, payload }) => api.post(`/training-sessions/${sessionId}/attendance`, payload),
+    onSuccess: () => { refresh(); resetAttendanceForm(); showNotice('Attendance marked successfully.') },
+    onError: (err) => setAttendanceError(apiError(err, 'Failed to mark attendance.')),
+  })
+
   const startTrainingEdit = (training) => {
     setTrainingForm({
       title: training.title,
@@ -200,7 +212,7 @@ export default function Training() {
     setTrainingModal(true)
   }
 
-  const startSessionEdit = (trainingId, session) => {
+  const startSessionEdit = (training, session) => {
     setSessionForm({
       start_time: toDateTimeLocal(session.start_time),
       end_time: toDateTimeLocal(session.end_time),
@@ -208,38 +220,31 @@ export default function Training() {
       status: session.status || 'scheduled',
     })
     setEditingSessionId(session.id)
-    setSelectedTrainingId(trainingId)
+    setSelectedTrainingId(training.id)
     setSessionError('')
     setSessionModal(true)
   }
 
-  // Submit handlers
-  const handleTrainingSubmit = (e) => {
-    e.preventDefault()
+  const submitTraining = (event) => {
+    event.preventDefault()
     setTrainingError('')
-    if (editingTrainingId) {
-      updateTraining.mutate({ id: editingTrainingId, payload: trainingForm })
-    } else {
-      createTraining.mutate(trainingForm)
-    }
+    if (editingTrainingId) updateTraining.mutate({ id: editingTrainingId, payload: trainingForm })
+    else createTraining.mutate(trainingForm)
   }
 
-  const handleSessionSubmit = (e) => {
-    e.preventDefault()
+  const submitSession = (event) => {
+    event.preventDefault()
     setSessionError('')
     const payload = {
       ...sessionForm,
       capacity: sessionForm.capacity ? Number(sessionForm.capacity) : null,
     }
-    if (editingSessionId) {
-      updateSession.mutate({ trainingId: selectedTrainingId, sessionId: editingSessionId, payload })
-    } else {
-      createSession.mutate({ trainingId: selectedTrainingId, payload })
-    }
+    if (editingSessionId) updateSession.mutate({ trainingId: selectedTrainingId, sessionId: editingSessionId, payload })
+    else createSession.mutate({ trainingId: selectedTrainingId, payload })
   }
 
-  const handleAttendanceSubmit = (e) => {
-    e.preventDefault()
+  const submitAttendance = (event) => {
+    event.preventDefault()
     setAttendanceError('')
     markAttendance.mutate({
       sessionId: selectedSessionId,
@@ -251,308 +256,211 @@ export default function Training() {
     })
   }
 
-  // Delete handlers
-  const handleDeleteTraining = (training) => {
-    setDeleteTarget({ type: 'training', id: training.id, name: training.title })
-  }
-
-  const handleDeleteSession = (trainingId, session) => {
-    setDeleteTarget({
-      type: 'session',
-      trainingId,
-      id: session.id,
-      name: formatDateTime(session.start_time),
-    })
-  }
-
-  const handleConfirmDelete = () => {
-    if (!deleteTarget) return
-    if (deleteTarget.type === 'training') {
-      deleteTraining.mutate(deleteTarget.id)
-    } else if (deleteTarget.type === 'session') {
-      deleteSession.mutate({ trainingId: deleteTarget.trainingId, sessionId: deleteTarget.id })
-    }
-    setDeleteTarget(null)
-  }
-
-  // Add button handlers
-  const handleAddTraining = () => {
-    resetTrainingForm()
-    setTrainingModal(true)
-  }
-
-  const handleAddSession = (trainingId) => {
+  const handleAddSession = (training) => {
     resetSessionForm()
-    setSelectedTrainingId(trainingId)
+    setSelectedTrainingId(training.id)
     setSessionModal(true)
   }
 
-  const handleAddAttendance = (sessionId) => {
+  const handleAddAttendance = (session) => {
     resetAttendanceForm()
-    setSelectedSessionId(sessionId)
+    setSelectedSessionId(session.id)
     setAttendanceModal(true)
   }
 
-  const trainingsData = trainings?.data || []
+  const handleDeleteTraining = (training) => setDeleteTarget({ type: 'training', id: training.id, name: training.title })
+  const handleDeleteSession = (training, session) =>
+    setDeleteTarget({ type: 'session', trainingId: training.id, id: session.id, name: session.start_time })
+
+  const confirmDelete = () => {
+    if (!deleteTarget) return
+    if (deleteTarget.type === 'training') deleteTraining.mutate(deleteTarget.id)
+    else if (deleteTarget.type === 'session') deleteSession.mutate({ trainingId: deleteTarget.trainingId, sessionId: deleteTarget.id })
+    setDeleteTarget(null)
+  }
+
+  const clearFilters = () => {
+    setSearchInput('')
+    setSearch('')
+    setMandatoryFilter('')
+    setPage(1)
+  }
+
+  const summaryCards = [
+    { label: 'Total trainings', value: summary.total ?? 0, icon: 'fa-clipboard-list', tone: 'bg-slate-100 text-slate-700' },
+    { label: 'Mandatory', value: summary.mandatory ?? 0, icon: 'fa-circle-exclamation', tone: 'bg-red-50 text-red-700' },
+    { label: 'Optional', value: summary.optional ?? 0, icon: 'fa-circle', tone: 'bg-slate-50 text-slate-600' },
+    { label: 'Total sessions', value: summary.sessions_total ?? 0, icon: 'fa-calendar-check', tone: 'bg-blue-50 text-blue-700' },
+  ]
 
   return (
     <MainLayout>
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end mb-6 gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Training Management</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Manage training programs, scheduled sessions, and attendance.
-          </p>
-        </div>
-        <button
-          onClick={handleAddTraining}
-          className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
-        >
-          <i className="fa-solid fa-plus text-xs"></i>
-          Add Training
-        </button>
+      <div className="space-y-6">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-blue">Learning</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Training Management</h1>
+            <p className="mt-1 text-sm text-slate-500">Manage training programs, scheduled sessions, and attendance.</p>
+          </div>
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => { resetTrainingForm(); setTrainingModal(true) }}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400"
+            >
+              <i className="fa-solid fa-plus" aria-hidden="true" />
+              Create training
+            </button>
+          )}
+        </header>
+
+        {notice && (
+          <div role="status" aria-live="polite" className={`flex items-center gap-2 rounded-lg border p-3 text-sm font-medium ${notice.type === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+            <i className={`fa-solid ${notice.type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}`} aria-hidden="true" />
+            {notice.message}
+          </div>
+        )}
+
+        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Training summary">
+          {summaryCards.map((card) => (
+            <SummaryCard key={card.label} label={card.label} value={card.value} icon={card.icon} tone={card.tone} loading={isLoading} />
+          ))}
+        </section>
+
+        <section aria-labelledby="training-list-heading">
+          <div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between">
+            <div>
+              <h2 id="training-list-heading" className="text-base font-semibold text-slate-900">Training portfolio</h2>
+              <p className="mt-0.5 text-xs text-slate-500">{trainings?.total ?? 0} matching trainings</p>
+            </div>
+            <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[1.5fr_1fr_auto]">
+              <label className="relative">
+                <span className="sr-only">Search trainings</span>
+                <i className="fa-solid fa-magnifying-glass absolute left-3 top-3 text-xs text-slate-400" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                  placeholder="Search trainings"
+                  className="w-full rounded-lg border border-slate-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-100"
+                />
+              </label>
+              <select
+                aria-label="Filter by mandatory"
+                value={mandatoryFilter}
+                onChange={(event) => setMandatoryFilter(event.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+              >
+                <option value="">All trainings</option>
+                <option value="1">Mandatory</option>
+                <option value="0">Optional</option>
+              </select>
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          {isError ? (
+            <div className="rounded-xl border border-red-200 bg-white p-10 text-center">
+              <i className="fa-solid fa-triangle-exclamation text-2xl text-red-500" aria-hidden="true" />
+              <h3 className="mt-3 font-semibold text-slate-900">Could not load trainings</h3>
+              <p className="mt-1 text-sm text-slate-500">{apiError(error, 'Please try again.')}</p>
+              <button type="button" onClick={refetch} className="mt-4 rounded-lg bg-brand-dark px-4 py-2 text-sm font-semibold text-white">Try again</button>
+            </div>
+          ) : isLoading ? (
+            <div className="grid grid-cols-1 gap-4" aria-label="Loading trainings">
+              {Array.from({ length: 6 }, (_, index) => <div key={index} className="h-40 animate-pulse rounded-xl border border-slate-200 bg-white" />)}
+            </div>
+          ) : trainingList.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center">
+              <i className="fa-solid fa-clipboard-list text-3xl text-slate-300" aria-hidden="true" />
+              <h3 className="mt-3 font-semibold text-slate-800">No trainings found</h3>
+              <p className="mt-1 text-sm text-slate-500">Create one or adjust the current filters.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {trainingList.map((training) => (
+                <TrainingCard
+                  key={training.id}
+                  training={training}
+                  canManage={canManage}
+                  onEdit={startTrainingEdit}
+                  onDelete={handleDeleteTraining}
+                  onAddSession={handleAddSession}
+                  onEditSession={startSessionEdit}
+                  onDeleteSession={handleDeleteSession}
+                  onAddAttendance={handleAddAttendance}
+                />
+              ))}
+            </div>
+          )}
+          {isFetching && !isLoading && <p className="mt-3 text-xs font-medium text-slate-400">Refreshing trainings...</p>}
+          <div className="mt-4">
+            <Pagination
+              currentPage={trainings?.current_page || 1}
+              lastPage={trainings?.last_page || 1}
+              total={trainings?.total || 0}
+              from={trainings?.from || 0}
+              to={trainings?.to || 0}
+              onPageChange={setPage}
+            />
+          </div>
+        </section>
       </div>
 
-      {/* Training Modal */}
-      <Modal
-        isOpen={trainingModal}
-        onClose={resetTrainingForm}
-        title={editingTrainingId ? 'Edit Training' : 'Add Training'}
-      >
+      <Modal isOpen={trainingModal} onClose={resetTrainingForm} title={editingTrainingId ? 'Edit training' : 'Create training'}>
         <TrainingForm
           form={trainingForm}
           setForm={setTrainingForm}
           formError={trainingError}
           editingId={editingTrainingId}
           isPending={createTraining.isPending || updateTraining.isPending}
-          onSubmit={handleTrainingSubmit}
+          onSubmit={submitTraining}
           onCancel={resetTrainingForm}
         />
       </Modal>
 
-      {/* Session Modal */}
-      <Modal
-        isOpen={sessionModal}
-        onClose={resetSessionForm}
-        title={editingSessionId ? 'Edit Session' : 'Add Session'}
-      >
+      <Modal isOpen={sessionModal} onClose={resetSessionForm} title={editingSessionId ? 'Edit session' : 'Create session'}>
         <SessionForm
           form={sessionForm}
           setForm={setSessionForm}
           formError={sessionError}
           editingId={editingSessionId}
           isPending={createSession.isPending || updateSession.isPending}
-          onSubmit={handleSessionSubmit}
+          onSubmit={submitSession}
           onCancel={resetSessionForm}
         />
       </Modal>
 
-      {/* Attendance Modal */}
-      <Modal
-        isOpen={attendanceModal}
-        onClose={resetAttendanceForm}
-        title="Mark Attendance"
-      >
+      <Modal isOpen={attendanceModal} onClose={resetAttendanceForm} title="Mark attendance">
         <AttendanceForm
           form={attendanceForm}
           setForm={setAttendanceForm}
           formError={attendanceError}
           isPending={markAttendance.isPending}
-          employees={employees}
-          onSubmit={handleAttendanceSubmit}
+          employees={employeeList}
+          onSubmit={submitAttendance}
           onCancel={resetAttendanceForm}
         />
       </Modal>
 
-      {/* Training List */}
-      <div className="space-y-4">
-        {trainingsLoading ? (
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 text-center text-slate-500">
-            Loading...
-          </div>
-        ) : trainingsData.length === 0 ? (
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 text-center text-slate-500">
-            No trainings found.
-          </div>
-        ) : (
-          trainingsData.map((training) => (
-            <div key={training.id} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="p-5">
-                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3">
-                      <h3 className="text-base font-semibold text-slate-800">{training.title}</h3>
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${training.is_mandatory ? 'bg-red-50 text-brand-red' : 'bg-slate-100 text-slate-600'}`}>
-                        {training.is_mandatory ? 'Mandatory' : 'Optional'}
-                      </span>
-                    </div>
-                    <p className="text-sm text-slate-500 mt-1">{training.description || '-'}</p>
-                    <div className="flex items-center gap-4 mt-2 text-xs text-slate-500">
-                      <span><i className="bi bi-person mr-1"></i>{training.trainer || 'TBD'}</span>
-                      <span><i className="bi bi-geo-alt mr-1"></i>{training.location || 'TBD'}</span>
-                      <span><i className="bi bi-calendar mr-1"></i>{training.sessions?.length || 0} sessions</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => setExpandedTraining(expandedTraining === training.id ? null : training.id)}
-                      title={expandedTraining === training.id ? 'Hide sessions' : 'View sessions'}
-                      aria-label={expandedTraining === training.id ? 'Hide sessions' : 'View sessions'}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 transition-colors"
-                    >
-                      <i className={`bi ${expandedTraining === training.id ? 'bi-chevron-up' : 'bi-chevron-down'}`}></i>
-                    </button>
-                    <button
-                      onClick={() => handleAddSession(training.id)}
-                      title="Add Session"
-                      aria-label="Add Session"
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                    >
-                      <i className="bi bi-plus-circle"></i>
-                    </button>
-                    <button
-                      onClick={() => startTrainingEdit(training)}
-                      title="Edit"
-                      aria-label="Edit"
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                    >
-                      <i className="bi bi-pencil-square"></i>
-                    </button>
-                    <button
-                      onClick={() => handleDeleteTraining(training)}
-                      title="Delete"
-                      aria-label="Delete"
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
-                    >
-                      <i className="bi bi-trash"></i>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {expandedTraining === training.id && (
-                <div className="border-t border-slate-100 bg-slate-50 p-4">
-                  {!(training.sessions || []).length ? (
-                    <p className="text-sm text-slate-500 text-center py-4">No sessions scheduled. Click + to add one.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {training.sessions.map((session) => (
-                        <div key={session.id} className="bg-white rounded-lg border border-slate-200">
-                          <div className="flex items-center justify-between p-3">
-                            <div className="flex items-center gap-3">
-                              <i className="bi bi-calendar-event text-slate-400"></i>
-                              <div>
-                                <span className="text-sm font-medium text-slate-800">
-                                  {formatDateTime(session.start_time)}
-                                </span>
-                                <span className="text-xs text-slate-400 ml-2">
-                                  to {formatDateTime(session.end_time)}
-                                </span>
-                                {session.capacity > 0 && (
-                                  <span className="ml-2 text-xs text-slate-500">
-                                    Capacity: {session.capacity}
-                                  </span>
-                                )}
-                                {session.attendances?.length > 0 && (
-                                  <span className="ml-2 text-xs text-slate-500">
-                                    {session.attendances.length} attendees
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${sessionStatusColors[session.status] || 'bg-slate-100 text-slate-600'}`}>
-                                {session.status}
-                              </span>
-                              <button
-                                onClick={() => setExpandedSession(expandedSession === session.id ? null : session.id)}
-                                title={expandedSession === session.id ? 'Hide attendees' : 'View attendees'}
-                                aria-label={expandedSession === session.id ? 'Hide attendees' : 'View attendees'}
-                                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 transition-colors"
-                              >
-                                <i className={`bi ${expandedSession === session.id ? 'bi-chevron-up' : 'bi-chevron-down'}`}></i>
-                              </button>
-                              <button
-                                onClick={() => handleAddAttendance(session.id)}
-                                title="Mark Attendance"
-                                aria-label="Mark Attendance"
-                                className="w-7 h-7 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                              >
-                                <i className="bi bi-person-check"></i>
-                              </button>
-                              <button
-                                onClick={() => startSessionEdit(training.id, session)}
-                                title="Edit"
-                                aria-label="Edit"
-                                className="w-7 h-7 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                              >
-                                <i className="bi bi-pencil-square"></i>
-                              </button>
-                              <button
-                                onClick={() => handleDeleteSession(training.id, session)}
-                                title="Delete"
-                                aria-label="Delete"
-                                className="w-7 h-7 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
-                              >
-                                <i className="bi bi-trash"></i>
-                              </button>
-                            </div>
-                          </div>
-
-                          {expandedSession === session.id && (
-                            <div className="border-t border-slate-100 p-3">
-                              {!(session.attendances || []).length ? (
-                                <p className="text-xs text-slate-500 text-center py-2">No attendance records yet.</p>
-                              ) : (
-                                <ul className="space-y-1">
-                                  {session.attendances.map((att) => (
-                                    <li key={att.id} className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-slate-50">
-                                      <div className="flex items-center gap-2 text-sm text-slate-700">
-                                        <i className="bi bi-person text-slate-400 text-xs"></i>
-                                        {att.employee?.user?.name || `Employee #${att.employee_id}`}
-                                      </div>
-                                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${attendanceStatusColors[att.status] || 'bg-slate-100 text-slate-600'}`}>
-                                        {att.status}
-                                      </span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          ))
-        )}
-      </div>
-
-      <Pagination
-        currentPage={trainings?.current_page || 1}
-        lastPage={trainings?.last_page || 1}
-        total={trainings?.total || 0}
-        from={trainings?.from || 0}
-        to={trainings?.to || 0}
-        onPageChange={setPage}
-      />
-
       <ConfirmDialog
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={handleConfirmDelete}
+        onConfirm={confirmDelete}
         title="Confirm Delete"
         message={
           deleteTarget?.type === 'training'
-            ? `Delete training "${deleteTarget?.name}"?`
-            : deleteTarget?.type === 'session'
-              ? `Delete this session (${deleteTarget?.name})?`
-              : ''
+            ? `Delete training "${deleteTarget?.name || ''}"?`
+            : `Delete this session?`
         }
         confirmLabel="Delete"
+        cancelLabel="Cancel"
         variant="danger"
       />
     </MainLayout>
