@@ -57,11 +57,11 @@ export default function Topbar() {
           </span>
         </button>
 
-        <div ref={dropdownRef} className="relative pl-4">
+        <div ref={dropdownRef} className="relative">
           <button
             type="button"
             onClick={() => setIsOpen((prev) => !prev)}
-            className="flex items-center gap-2 cursor-pointer border-l border-slate-200 pl-4 text-left"
+            className="flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1.5 pl-1.5 pr-3 text-left shadow-sm transition-all hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-brand-blue/20"
             aria-haspopup="true"
             aria-expanded={isOpen}
             aria-label="Open profile menu"
@@ -80,7 +80,9 @@ export default function Topbar() {
               <p className="text-sm font-semibold leading-tight text-slate-700">
                 {user?.name || 'User'}
               </p>
-              <p className="text-xs leading-tight text-slate-500">{primaryRole}</p>
+              {primaryRole && primaryRole !== (user?.name || '') && (
+                <p className="text-xs leading-tight text-slate-500">{primaryRole}</p>
+              )}
             </div>
             <i className={`fa-solid fa-chevron-down text-xs text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
