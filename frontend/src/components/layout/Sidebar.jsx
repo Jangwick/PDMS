@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../../store/authStore'
@@ -21,6 +21,7 @@ export default function Sidebar({ isOpen, onClose }) {
   const location = useLocation()
   const { user, roles } = useAuthStore()
   const queryClient = useQueryClient()
+  const hoverTimer = useRef(null)
 
   useEffect(() => {
     if (!isOpen) return undefined
@@ -38,6 +39,11 @@ export default function Sidebar({ isOpen, onClose }) {
     }
   }, [isOpen, onClose])
 
+  // Clear any pending hover prefetch timer on unmount
+  useEffect(() => () => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current)
+  }, [])
+
   const allRoles = Array.isArray(roles) ? [...roles] : []
   if (Array.isArray(user?.roles)) {
     user.roles.forEach((role) => {
@@ -51,7 +57,19 @@ export default function Sidebar({ isOpen, onClose }) {
     : baseNavItems
 
   const handleHover = (path) => {
-    // Prefetch data on hover so the page loads instantly on click
+    // Debounce prefetch so quick mouse movement across the sidebar
+    // doesn't fire an API request for every link. 150ms is short
+    // enough to feel instant on a deliberate hover but filters out
+    // pass-through events.
+    if (hoverTimer.current) clearTimeout(hoverTimer.current)
+    hoverTimer.current = setTimeout(() => {
+      prefetchRoute(queryClient, path)
+      hoverTimer.current = null
+    }, 150)
+  }
+
+  // Also prefetch on focus (keyboard navigation) for accessibility
+  const handleFocus = (path) => {
     prefetchRoute(queryClient, path)
   }
 
@@ -96,6 +114,7 @@ export default function Sidebar({ isOpen, onClose }) {
                     to={item.path}
                     onClick={onClose}
                     onMouseEnter={() => handleHover(item.path)}
+                    onFocus={() => handleFocus(item.path)}
                     onTouchStart={() => handleHover(item.path)}
                     className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
                       isActive

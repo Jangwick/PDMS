@@ -1,21 +1,26 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from './store/authStore'
 import { api } from './lib/api'
 import ProtectedRoute from './components/auth/ProtectedRoute'
 import Login from './pages/Login'
-import Dashboard from './pages/Dashboard'
-import Employees from './pages/Employees'
-import Performance from './pages/Performance'
-import Goals from './pages/Goals'
-import Training from './pages/Training'
-import CompetencyManagement from './pages/CompetencyManagement'
-import LearningManagement from './pages/LearningManagement'
-import SuccessionPlanning from './pages/SuccessionPlanning'
-import SocialRecognition from './pages/SocialRecognition'
-import Reports from './pages/Reports'
-import AuditLogs from './pages/AuditLogs'
-import Settings from './pages/Settings'
+import PageLoader from './components/ui/PageLoader'
+
+// Lazy-load all authenticated pages so each route gets its own JS chunk.
+// The sidebar hover-prefetch warms the React Query cache, and Vite
+// loads the chunk in parallel — making navigation feel instant.
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Employees = lazy(() => import('./pages/Employees'))
+const Performance = lazy(() => import('./pages/Performance'))
+const Goals = lazy(() => import('./pages/Goals'))
+const Training = lazy(() => import('./pages/Training'))
+const CompetencyManagement = lazy(() => import('./pages/CompetencyManagement'))
+const LearningManagement = lazy(() => import('./pages/LearningManagement'))
+const SuccessionPlanning = lazy(() => import('./pages/SuccessionPlanning'))
+const SocialRecognition = lazy(() => import('./pages/SocialRecognition'))
+const Reports = lazy(() => import('./pages/Reports'))
+const AuditLogs = lazy(() => import('./pages/AuditLogs'))
+const Settings = lazy(() => import('./pages/Settings'))
 
 function App() {
   const { token, isAuthenticated } = useAuthStore()
@@ -43,130 +48,132 @@ function App() {
 
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/login" element={<Login />} />
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="/login" element={<Login />} />
 
-        <Route
-          path="/"
-          element={
-            <ProtectedRoute>
-              <Dashboard />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <Dashboard />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/employees"
-          element={
-            <ProtectedRoute>
-              <Employees />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/employees"
+            element={
+              <ProtectedRoute>
+                <Employees />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/performance"
-          element={
-            <ProtectedRoute>
-              <Performance />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/performance"
+            element={
+              <ProtectedRoute>
+                <Performance />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/goals"
-          element={
-            <ProtectedRoute>
-              <Goals />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/goals"
+            element={
+              <ProtectedRoute>
+                <Goals />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route path="/kpi" element={<Navigate to="/performance" replace />} />
+          <Route path="/kpi" element={<Navigate to="/performance" replace />} />
 
-        <Route
-          path="/training"
-          element={
-            <ProtectedRoute>
-              <Training />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/training"
+            element={
+              <ProtectedRoute>
+                <Training />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/competencies"
-          element={
-            <ProtectedRoute>
-              <CompetencyManagement />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/competencies"
+            element={
+              <ProtectedRoute>
+                <CompetencyManagement />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/learning"
-          element={
-            <ProtectedRoute>
-              <LearningManagement />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/learning"
+            element={
+              <ProtectedRoute>
+                <LearningManagement />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/succession"
-          element={
-            <ProtectedRoute>
-              <SuccessionPlanning />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/succession"
+            element={
+              <ProtectedRoute>
+                <SuccessionPlanning />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/recognitions"
-          element={
-            <ProtectedRoute>
-              <SocialRecognition />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/recognitions"
+            element={
+              <ProtectedRoute>
+                <SocialRecognition />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/reports"
-          element={
-            <ProtectedRoute>
-              <Reports />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/reports"
+            element={
+              <ProtectedRoute>
+                <Reports />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/settings"
-          element={
-            <ProtectedRoute>
-              <Settings />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/settings"
+            element={
+              <ProtectedRoute>
+                <Settings />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/audit-logs"
-          element={
-            <ProtectedRoute allowedRoles={['System Admin']}>
-              <AuditLogs />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/audit-logs"
+            element={
+              <ProtectedRoute allowedRoles={['System Admin']}>
+                <AuditLogs />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }
