@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { useAuthStore } from '../../store/authStore'
 import { prefetchRoute } from '../../lib/prefetch'
 
 const navItems = [
@@ -20,7 +19,6 @@ const navItems = [
 export default function Sidebar() {
   const [isOpen, setIsOpen] = useState(false)
   const location = useLocation()
-  const { logout } = useAuthStore()
   const queryClient = useQueryClient()
 
   const handleHover = (path) => {
@@ -77,15 +75,7 @@ export default function Sidebar() {
           </ul>
         </div>
 
-        <div className="p-4 border-t border-slate-700">
-          <button
-            onClick={logout}
-            className="flex items-center gap-3 px-3 py-2 w-full text-sm font-medium text-slate-400 hover:text-white transition-colors"
-          >
-            <i className="fa-solid fa-arrow-right-from-bracket w-5"></i>
-            Logout
-          </button>
-        </div>
+        <div className="p-4 border-t border-slate-700" />
       </aside>
 
       {isOpen && (
