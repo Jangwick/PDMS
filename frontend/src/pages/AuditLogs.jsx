@@ -59,10 +59,10 @@ export default function AuditLogs() {
   })
 
   const summary = data?.summary || {}
-  const logs = data?.data?.data || []
+  const logs = data?.data || []
 
-  const uniqueActions = useMemo(() => [...new Set((data?.data?.data || []).map((l) => l.action).filter(Boolean))].sort(), [data])
-  const uniqueTypes = useMemo(() => [...new Set((data?.data?.data || []).map((l) => l.entity_type).filter(Boolean))].sort(), [data])
+  const uniqueActions = useMemo(() => [...new Set((data?.data || []).map((l) => l.action).filter(Boolean))].sort(), [data])
+  const uniqueTypes = useMemo(() => [...new Set((data?.data || []).map((l) => l.entity_type).filter(Boolean))].sort(), [data])
 
   const handleFilterChange = (key, value) => {
     setFilters((prev) => ({ ...prev, [key]: value }))
