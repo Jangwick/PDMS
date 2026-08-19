@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Course;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\Enrollment;
 use App\Models\Goal;
 use App\Models\JobPosition;
 use App\Models\PerformanceCycle;
@@ -39,9 +41,12 @@ class ReportsTest extends TestCase
 
         Goal::create(['employee_id' => $this->employee->id, 'manager_id' => $this->manager->id, 'created_by' => $this->manager->id, 'title' => 'Goal 1', 'status' => 'active', 'description' => 'Desc', 'due_date' => '2026-12-31']);
         $cycle = PerformanceCycle::create(['name' => 'Q1 2026', 'title' => 'Q1 2026', 'created_by' => $this->manager->id, 'start_date' => '2026-01-01', 'end_date' => '2026-03-31', 'status' => 'active']);
-        PerformanceReview::create(['performance_cycle_id' => $cycle->id, 'employee_id' => $this->employee->id, 'reviewer_id' => $this->manager->id, 'manager_id' => $this->manager->id, 'status' => 'completed', 'overall_score' => 4.5, 'period_start' => '2026-01-01', 'period_end' => '2026-03-31']);
+        PerformanceReview::create(['performance_cycle_id' => $cycle->id, 'employee_id' => $this->employee->id, 'manager_id' => $this->manager->id, 'status' => 'completed', 'overall_score' => 88.5, 'summary' => 'Great performance.']);
         $category = RecognitionCategory::create(['name' => 'Teamwork', 'points' => 5]);
         Recognition::create(['from_employee_id' => $this->employee->id, 'to_employee_id' => $this->employee->id, 'recognition_category_id' => $category->id, 'title' => 'Nice', 'status' => 'approved', 'points' => 5, 'recognized_at' => now()]);
+
+        $course = Course::create(['title' => 'Leadership 101', 'description' => 'Leadership basics', 'category' => 'Leadership', 'duration_minutes' => 120, 'is_published' => true, 'created_by' => $this->manager->id]);
+        Enrollment::create(['employee_id' => $this->employee->id, 'course_id' => $course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
     }
 
     public function test_dashboard_returns_counts_and_recent_activities(): void
@@ -62,11 +67,18 @@ class ReportsTest extends TestCase
     {
         $token = $this->manager->createToken('api')->plainTextToken;
 
-        $this->withToken($token)
+        $response = $this->withToken($token)
             ->getJson('/api/reports/charts')
             ->assertOk()
             ->assertJsonPath('employees_by_department.0.value', 1)
-            ->assertJsonPath('performance_distribution', fn ($items) => collect($items)->sum('value') === 1);
+            ->assertJsonPath('enrollment_stats', fn ($items) => collect($items)->contains('status', 'enrolled') && collect($items)->sum('value') >= 1)
+            ->assertJsonPath('performance_distribution', fn ($items) => collect($items)->sum('value') === 1)
+            ->assertJson(
+                fn ($json) => $json
+                    ->where('performance_distribution.3.name', '75-100 (Excellent)')
+                    ->where('performance_distribution.3.value', 1)
+                    ->etc()
+            );
     }
 
     public function test_dashboard_filters_by_department(): void

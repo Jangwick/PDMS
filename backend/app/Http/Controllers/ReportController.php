@@ -173,10 +173,10 @@ class ReportController extends Controller
         $perfQuery = DB::table('performance_reviews')
             ->whereNotNull('overall_score')
             ->selectRaw("
-                count(*) filter (where overall_score >= 1 and overall_score < 2) as bucket_1,
-                count(*) filter (where overall_score >= 2 and overall_score < 3) as bucket_2,
-                count(*) filter (where overall_score >= 3 and overall_score < 4) as bucket_3,
-                count(*) filter (where overall_score >= 4 and overall_score < 5) as bucket_4
+                count(*) filter (where overall_score >= 0 and overall_score < 25) as bucket_1,
+                count(*) filter (where overall_score >= 25 and overall_score < 50) as bucket_2,
+                count(*) filter (where overall_score >= 50 and overall_score < 75) as bucket_3,
+                count(*) filter (where overall_score >= 75 and overall_score <= 100) as bucket_4
             ")
             ->when($departmentId, fn (Builder $q) => $q->join('employees', 'performance_reviews.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId))
             ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('performance_reviews.created_at', [$dateFrom, $dateTo]))
@@ -221,7 +221,19 @@ class ReportController extends Controller
             ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('created_at', '<=', $dateTo))
             ->groupBy('status');
 
-        return $query->get()->map(fn ($row) => ['name' => ucfirst(str_replace('_', ' ', $row->status)), 'value' => (int) $row->count])->toArray();
+        $counts = $query->get()->mapWithKeys(fn ($row) => [$row->status => (int) $row->count])->toArray();
+
+        $statuses = [
+            'enrolled' => 'Enrolled',
+            'in_progress' => 'In progress',
+            'completed' => 'Completed',
+            'dropped' => 'Dropped',
+        ];
+
+        return collect($statuses)
+            ->map(fn ($label, $status) => ['status' => $status, 'name' => $label, 'value' => $counts[$status] ?? 0])
+            ->values()
+            ->toArray();
     }
 
     private function performanceDistribution(?int $departmentId, ?string $dateFrom, ?string $dateTo): array
@@ -229,10 +241,10 @@ class ReportController extends Controller
         $stats = DB::table('performance_reviews')
             ->whereNotNull('overall_score')
             ->selectRaw("
-                count(*) filter (where overall_score >= 1 and overall_score < 2) as bucket_1,
-                count(*) filter (where overall_score >= 2 and overall_score < 3) as bucket_2,
-                count(*) filter (where overall_score >= 3 and overall_score < 4) as bucket_3,
-                count(*) filter (where overall_score >= 4 and overall_score < 5) as bucket_4
+                count(*) filter (where overall_score >= 0 and overall_score < 25) as bucket_1,
+                count(*) filter (where overall_score >= 25 and overall_score < 50) as bucket_2,
+                count(*) filter (where overall_score >= 50 and overall_score < 75) as bucket_3,
+                count(*) filter (where overall_score >= 75 and overall_score <= 100) as bucket_4
             ")
             ->when($departmentId, fn (Builder $q) => $q->join('employees', 'performance_reviews.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId))
             ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('performance_reviews.created_at', [$dateFrom, $dateTo]))
@@ -241,10 +253,10 @@ class ReportController extends Controller
             ->first();
 
         return [
-            ['name' => '1-2 (Poor)', 'value' => (int) $stats->bucket_1],
-            ['name' => '2-3 (Fair)', 'value' => (int) $stats->bucket_2],
-            ['name' => '3-4 (Good)', 'value' => (int) $stats->bucket_3],
-            ['name' => '4-5 (Excellent)', 'value' => (int) $stats->bucket_4],
+            ['name' => '0-25 (Needs improvement)', 'value' => (int) $stats->bucket_1],
+            ['name' => '25-50 (Below average)', 'value' => (int) $stats->bucket_2],
+            ['name' => '50-75 (Good)', 'value' => (int) $stats->bucket_3],
+            ['name' => '75-100 (Excellent)', 'value' => (int) $stats->bucket_4],
         ];
     }
 

@@ -26,6 +26,7 @@ class DatabaseSeeder extends Seeder
             KpisSeeder::class,
             PerformanceSeeder::class,
             CoursesSeeder::class,
+            EnrollmentsSeeder::class,
             TrainingsSeeder::class,
             SuccessionSeeder::class,
             RecognitionsSeeder::class,
