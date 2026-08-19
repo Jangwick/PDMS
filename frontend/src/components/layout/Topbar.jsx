@@ -1,13 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
+
+const routeTitles = [
+  ['/employees', 'Employees'],
+  ['/goals', 'Goals'],
+  ['/performance', 'Performance Management'],
+  ['/competencies', 'Competency Management'],
+  ['/learning', 'Learning Management'],
+  ['/training', 'Training Management'],
+  ['/succession', 'Succession Planning'],
+  ['/recognitions', 'Social Recognition'],
+  ['/reports', 'Reports'],
+  ['/audit-logs', 'Audit Logs'],
+  ['/settings', 'Settings'],
+]
 
 export default function Topbar({ sidebarOpen, onMenuClick }) {
   const [search, setSearch] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   const dropdownRef = useRef(null)
   const { user, roles, logout } = useAuthStore()
+  const location = useLocation()
   const navigate = useNavigate()
+  const pageTitle = routeTitles.find(([path]) => location.pathname.startsWith(path))?.[1] || 'Dashboard'
 
   const primaryRole = Array.isArray(roles) && roles.length > 0
     ? (typeof roles[0] === 'string' ? roles[0] : roles[0]?.name)
@@ -47,6 +63,9 @@ export default function Topbar({ sidebarOpen, onMenuClick }) {
         >
           <i className="fa-solid fa-bars text-lg" aria-hidden="true" />
         </button>
+        <p className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-700 sm:hidden" title={pageTitle}>
+          {pageTitle}
+        </p>
         <div className="relative hidden w-full max-w-md sm:block">
           <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400" aria-hidden="true" />
           <input
