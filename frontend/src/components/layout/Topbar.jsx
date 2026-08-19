@@ -1,59 +1,121 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 
 export default function Topbar() {
   const [search, setSearch] = useState('')
-  const { user } = useAuthStore()
+  const [isOpen, setIsOpen] = useState(false)
+  const dropdownRef = useRef(null)
+  const { user, roles, logout } = useAuthStore()
+  const navigate = useNavigate()
+
+  const primaryRole = Array.isArray(roles) && roles.length > 0
+    ? (typeof roles[0] === 'string' ? roles[0] : roles[0]?.name)
+    : (user?.role || 'Employee')
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
+  const handleLogout = () => {
+    setIsOpen(false)
+    logout()
+    navigate('/login', { replace: true })
+  }
+
+  const handleProfile = () => {
+    setIsOpen(false)
+    navigate('/settings')
+  }
 
   return (
-    <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 flex-shrink-0 z-10">
-      <div className="flex items-center gap-4 flex-1">
+    <header className="z-10 flex h-16 flex-shrink-0 items-center justify-between border-b border-slate-200 bg-white px-6">
+      <div className="flex flex-1 items-center gap-4">
         <div className="relative w-full max-w-md">
-          <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+          <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400" aria-hidden="true" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search employees, documents, etc..."
-            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue/50 transition-all"
+            className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-4 text-sm transition-all focus:border-brand-blue/50 focus:outline-none focus:ring-2 focus:ring-brand-blue/20"
           />
         </div>
       </div>
 
       <div className="flex items-center gap-5">
-        <button className="relative text-slate-400 hover:text-slate-600 transition-colors">
-          <i className="fa-regular fa-bell text-lg"></i>
-          <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full text-[10px] text-white flex items-center justify-center font-bold border-2 border-white">
+        <button type="button" className="relative text-slate-400 transition-colors hover:text-slate-600" aria-label="Notifications">
+          <i className="fa-regular fa-bell text-lg" aria-hidden="true" />
+          <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-red-500 text-[10px] font-bold text-white">
             2
           </span>
         </button>
 
-        <button className="relative text-slate-400 hover:text-slate-600 transition-colors">
-          <i className="fa-regular fa-envelope text-lg"></i>
-          <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full text-[10px] text-white flex items-center justify-center font-bold border-2 border-white">
+        <button type="button" className="relative text-slate-400 transition-colors hover:text-slate-600" aria-label="Messages">
+          <i className="fa-regular fa-envelope text-lg" aria-hidden="true" />
+          <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-red-500 text-[10px] font-bold text-white">
             5
           </span>
         </button>
 
-        <div className="flex items-center gap-2 pl-4 border-l border-slate-200 cursor-pointer">
-          <img
-            alt={user?.name || 'User'}
-            className="w-8 h-8 rounded-full"
-            src={
-              user?.avatar ||
-              'https://ui-avatars.com/api/?name=' +
-                encodeURIComponent(user?.name || 'User') +
-                '&background=1e3a8a&color=fff'
-            }
-          />
-          <div className="hidden md:block">
-            <p className="text-sm font-semibold text-slate-700 leading-tight">
-              {user?.name || 'User'}
-            </p>
-            <p className="text-xs text-slate-500 leading-tight">
-              {user?.role || 'Employee'}
-            </p>
-          </div>
+        <div ref={dropdownRef} className="relative pl-4">
+          <button
+            type="button"
+            onClick={() => setIsOpen((prev) => !prev)}
+            className="flex items-center gap-2 cursor-pointer border-l border-slate-200 pl-4 text-left"
+            aria-haspopup="true"
+            aria-expanded={isOpen}
+            aria-label="Open profile menu"
+          >
+            <img
+              alt={user?.name || 'User'}
+              className="h-8 w-8 rounded-full"
+              src={
+                user?.avatar ||
+                'https://ui-avatars.com/api/?name=' +
+                  encodeURIComponent(user?.name || 'User') +
+                  '&background=1e3a8a&color=fff'
+              }
+            />
+            <div className="hidden md:block">
+              <p className="text-sm font-semibold leading-tight text-slate-700">
+                {user?.name || 'User'}
+              </p>
+              <p className="text-xs leading-tight text-slate-500">{primaryRole}</p>
+            </div>
+            <i className={`fa-solid fa-chevron-down text-xs text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+
+          {isOpen && (
+            <div className="absolute right-0 z-50 mt-2 w-48 rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+              <div className="border-b border-slate-100 px-4 py-3">
+                <p className="text-sm font-semibold text-slate-900">{user?.name || 'User'}</p>
+                <p className="text-xs text-slate-500">{user?.email || ''}</p>
+              </div>
+              <button
+                type="button"
+                onClick={handleProfile}
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+              >
+                <i className="fa-regular fa-user w-4" aria-hidden="true" />
+                Profile
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50"
+              >
+                <i className="fa-solid fa-arrow-right-from-bracket w-4" aria-hidden="true" />
+                Logout
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>
