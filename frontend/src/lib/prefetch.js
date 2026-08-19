@@ -60,8 +60,9 @@ const routeQueries = {
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/reports': [
-    { key: ['reports', 'dashboard'], fn: () => api.get('/reports/dashboard').then((r) => r.data) },
-    { key: ['reports', 'charts'], fn: () => api.get('/reports/charts').then((r) => r.data) },
+    { key: ['reports', 'dashboard', { department_id: '', date_from: '', date_to: '' }], fn: () => api.get('/reports/dashboard').then((r) => r.data) },
+    { key: ['reports', 'charts', { department_id: '', date_from: '', date_to: '' }], fn: () => api.get('/reports/charts').then((r) => r.data) },
+    { key: ['departments-select'], fn: () => api.get('/departments?per_page=100').then((r) => r.data) },
   ],
 }
 

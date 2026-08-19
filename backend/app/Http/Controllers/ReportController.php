@@ -13,191 +13,219 @@ use App\Models\RecognitionCategory;
 use App\Models\SuccessionPosition;
 use App\Models\Training;
 use App\Models\TrainingSession;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class ReportController extends Controller
 {
     public function dashboard(Request $request)
     {
-        $data = Cache::remember('reports.dashboard', 300, function () {
-            $counts = $this->getCounts();
-            $breakdowns = $this->getBreakdowns();
-            $avgScore = $this->getAveragePerformanceScore();
-            $recentActivities = $this->getRecentActivities();
+        $departmentId = $request->filled('department_id') ? (int) $request->input('department_id') : null;
+        $dateFrom = $request->filled('date_from') ? $request->input('date_from') : null;
+        $dateTo = $request->filled('date_to') ? $request->input('date_to') : null;
 
-            return [
-                'counts' => $counts,
-                'breakdowns' => $breakdowns,
-                'avg_performance_score' => round((float) $avgScore, 2),
-                'recent_activities' => $recentActivities,
-            ];
-        });
+        $counts = $this->getCounts($departmentId, $dateFrom, $dateTo);
+        $breakdowns = $this->getBreakdowns($departmentId, $dateFrom, $dateTo);
+        $avgScore = $this->getAveragePerformanceScore($departmentId, $dateFrom, $dateTo);
+        $recentActivities = $this->getRecentActivities($departmentId, $dateFrom, $dateTo, 10);
 
-        return response()->json($data);
+        return response()->json([
+            'counts' => $counts,
+            'breakdowns' => $breakdowns,
+            'avg_performance_score' => round((float) $avgScore, 2),
+            'recent_activities' => $recentActivities,
+            'filters' => [
+                'department_id' => $departmentId,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+            ],
+        ]);
     }
 
     public function charts(Request $request)
     {
-        $data = Cache::remember('reports.charts', 300, function () {
-            // Combine multiple chart queries into fewer DB round trips
-            // Each round trip to Supabase Singapore is ~200ms, so batching is critical
+        $departmentId = $request->filled('department_id') ? (int) $request->input('department_id') : null;
+        $dateFrom = $request->filled('date_from') ? $request->input('date_from') : null;
+        $dateTo = $request->filled('date_to') ? $request->input('date_to') : null;
 
-            // 1. All status-based charts in one query
-            $statusRows = DB::select("
-                SELECT 'goal' AS tbl, status, count(*) AS cnt FROM goals GROUP BY status
-                UNION ALL
-                SELECT 'review', status, count(*) FROM performance_reviews GROUP BY status
-                UNION ALL
-                SELECT 'recognition', status, count(*) FROM recognitions GROUP BY status
-                UNION ALL
-                SELECT 'training_session', status, count(*) FROM training_sessions GROUP BY status
-            ");
-            $goalsByStatus = []; $reviewsByStatus = []; $recsByStatus = []; $trainingByStatus = [];
-            foreach ($statusRows as $row) {
-                match ($row->tbl) {
-                    'goal' => $goalsByStatus[$row->status] = (int) $row->cnt,
-                    'review' => $reviewsByStatus[$row->status] = (int) $row->cnt,
-                    'recognition' => $recsByStatus[$row->status] = (int) $row->cnt,
-                    'training_session' => $trainingByStatus[$row->status] = (int) $row->cnt,
-                };
-            }
+        $statusRows = $this->statusBreakdown($departmentId, $dateFrom, $dateTo);
+        $goalsByStatus = $reviewsByStatus = $recsByStatus = $trainingByStatus = [];
+        foreach ($statusRows as $row) {
+            match ($row->tbl) {
+                'goal' => $goalsByStatus[$row->status] = (int) $row->cnt,
+                'review' => $reviewsByStatus[$row->status] = (int) $row->cnt,
+                'recognition' => $recsByStatus[$row->status] = (int) $row->cnt,
+                'training_session' => $trainingByStatus[$row->status] = (int) $row->cnt,
+            };
+        }
 
-            // 2. Employees by department
-            $deptRows = DB::select("
-                SELECT d.name AS label, count(*) AS cnt FROM employees e
-                JOIN departments d ON e.department_id = d.id
-                WHERE e.status = 'active'
-                GROUP BY d.id, d.name
-                ORDER BY cnt DESC
-            ");
+        $empByDept = $this->employeesByDepartment($departmentId, $dateFrom, $dateTo);
+        $recsByCat = $this->recognitionsByCategory($departmentId, $dateFrom, $dateTo);
+        $agg = $this->aggregateStats($departmentId, $dateFrom, $dateTo);
 
-            // 3. Recognitions by category
-            $recCatRows = DB::select("
-                SELECT rc.name AS label, count(*) AS cnt FROM recognitions r
-                JOIN recognition_categories rc ON r.recognition_category_id = rc.id
-                GROUP BY rc.id, rc.name
-                ORDER BY cnt DESC
-            ");
-
-            // 4. All single-row aggregations in one query
-            $aggRows = DB::select("
-                SELECT
-                    (SELECT count(*) FROM courses WHERE is_published = true) AS published,
-                    (SELECT count(*) FROM courses WHERE is_published = false) AS draft,
-                    (SELECT count(*) FROM successor_pools WHERE readiness_level = 'ready_now') AS ready_now,
-                    (SELECT count(*) FROM successor_pools WHERE readiness_level = 'ready_1_2_years') AS ready_1_2,
-                    (SELECT count(*) FROM successor_pools WHERE readiness_level = 'ready_3_5_years') AS ready_3_5,
-                    (SELECT count(*) FROM enrollments WHERE status = 'in_progress') AS enr_in_progress,
-                    (SELECT count(*) FROM enrollments WHERE status = 'completed') AS enr_completed,
-                    (SELECT count(*) FROM enrollments WHERE status = 'not_started') AS enr_not_started,
-                    (SELECT count(*) FROM performance_reviews WHERE overall_score >= 1 AND overall_score < 2) AS bucket_1,
-                    (SELECT count(*) FROM performance_reviews WHERE overall_score >= 2 AND overall_score < 3) AS bucket_2,
-                    (SELECT count(*) FROM performance_reviews WHERE overall_score >= 3 AND overall_score < 4) AS bucket_3,
-                    (SELECT count(*) FROM performance_reviews WHERE overall_score >= 4 AND overall_score < 5) AS bucket_4
-            ");
-            $agg = $aggRows[0];
-
-            $empByDept = collect($deptRows)->map(fn ($row) => ['name' => $row->label, 'value' => (int) $row->cnt])->toArray();
-            $recsByCat = collect($recCatRows)->map(fn ($row) => ['name' => $row->label, 'value' => (int) $row->cnt])->toArray();
-
-            return [
-                'employees_by_department' => $empByDept,
-                'goals_by_status' => $goalsByStatus,
-                'reviews_by_status' => $reviewsByStatus,
-                'recognitions_by_status' => $recsByStatus,
-                'recognitions_by_category' => $recsByCat,
-                'training_sessions_by_status' => $trainingByStatus,
-                'courses_by_publication' => [
-                    ['name' => 'Published', 'value' => (int) $agg->published],
-                    ['name' => 'Draft', 'value' => (int) $agg->draft],
-                ],
-                'succession_readiness' => [
-                    ['name' => 'Ready now', 'value' => (int) $agg->ready_now],
-                    ['name' => 'Ready 1 2 years', 'value' => (int) $agg->ready_1_2],
-                    ['name' => 'Ready 3 5 years', 'value' => (int) $agg->ready_3_5],
-                ],
-                'enrollment_stats' => [
-                    ['name' => 'In progress', 'value' => (int) $agg->enr_in_progress],
-                    ['name' => 'Completed', 'value' => (int) $agg->enr_completed],
-                    ['name' => 'Not started', 'value' => (int) $agg->enr_not_started],
-                ],
-                'performance_distribution' => [
-                    ['name' => '1-2 (Poor)', 'value' => (int) $agg->bucket_1],
-                    ['name' => '2-3 (Fair)', 'value' => (int) $agg->bucket_2],
-                    ['name' => '3-4 (Good)', 'value' => (int) $agg->bucket_3],
-                    ['name' => '4-5 (Excellent)', 'value' => (int) $agg->bucket_4],
-                ],
-            ];
-        });
-
-        return response()->json($data);
+        return response()->json([
+            'employees_by_department' => $empByDept,
+            'goals_by_status' => $goalsByStatus,
+            'reviews_by_status' => $reviewsByStatus,
+            'recognitions_by_status' => $recsByStatus,
+            'recognitions_by_category' => $recsByCat,
+            'training_sessions_by_status' => $trainingByStatus,
+            'courses_by_publication' => [
+                ['name' => 'Published', 'value' => (int) $agg->published],
+                ['name' => 'Draft', 'value' => (int) $agg->draft],
+            ],
+            'succession_readiness' => $this->successionReadiness($departmentId),
+            'enrollment_stats' => $this->enrollmentStats($dateFrom, $dateTo),
+            'performance_distribution' => $this->performanceDistribution($departmentId, $dateFrom, $dateTo),
+            'filters' => [
+                'department_id' => $departmentId,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+            ],
+        ]);
     }
 
-    private function employeesByDepartment(): array
+    private function statusBreakdown(?int $departmentId, ?string $dateFrom, ?string $dateTo): array
     {
-        return DB::table('employees')
+        $statusQuery = function (string $table, string $alias, string $employeeColumn = null) use ($departmentId, $dateFrom, $dateTo) {
+            $query = DB::table("{$table} as {$alias}")
+                ->selectRaw("? AS tbl, {$alias}.status, count(*) AS cnt", [$alias])
+                ->groupBy("{$alias}.status");
+
+            if ($departmentId && $employeeColumn) {
+                $query->join('employees as e', "{$alias}.{$employeeColumn}", '=', 'e.id')
+                    ->where('e.department_id', $departmentId);
+            }
+
+            if ($dateFrom && $dateTo) {
+                $query->whereBetween("{$alias}.created_at", [$dateFrom, $dateTo]);
+            } elseif ($dateFrom) {
+                $query->where("{$alias}.created_at", '>=', $dateFrom);
+            } elseif ($dateTo) {
+                $query->where("{$alias}.created_at", '<=', $dateTo);
+            }
+
+            return $query->get()->map(fn ($row) => (object) ['tbl' => $row->tbl, 'status' => $row->status, 'cnt' => (int) $row->cnt]);
+        };
+
+        return array_merge(
+            $statusQuery('goals', 'goal', 'employee_id')->toArray(),
+            $statusQuery('performance_reviews', 'review', 'employee_id')->toArray(),
+            $statusQuery('recognitions', 'recognition', 'to_employee_id')->toArray(),
+            $statusQuery('training_sessions', 'training_session')->toArray(),
+        );
+    }
+
+    private function employeesByDepartment(?int $departmentId, ?string $dateFrom, ?string $dateTo): array
+    {
+        $query = DB::table('employees')
             ->join('departments', 'employees.department_id', '=', 'departments.id')
             ->select('departments.name as department', DB::raw('count(*) as count'))
             ->where('employees.status', 'active')
+            ->when($departmentId, fn (Builder $q) => $q->where('employees.department_id', $departmentId))
+            ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('employees.created_at', [$dateFrom, $dateTo]))
+            ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('employees.created_at', '>=', $dateFrom))
+            ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('employees.created_at', '<=', $dateTo))
             ->groupBy('departments.id', 'departments.name')
-            ->orderByDesc('count')
-            ->get()
-            ->map(fn ($row) => ['name' => $row->department, 'value' => $row->count])
-            ->toArray();
+            ->orderByDesc('count');
+
+        return $query->get()->map(fn ($row) => ['name' => $row->department, 'value' => (int) $row->count])->toArray();
     }
 
-    private function recognitionsByCategory(): array
+    private function recognitionsByCategory(?int $departmentId, ?string $dateFrom, ?string $dateTo): array
     {
-        return DB::table('recognitions')
+        $query = DB::table('recognitions')
             ->join('recognition_categories', 'recognitions.recognition_category_id', '=', 'recognition_categories.id')
+            ->join('employees', 'recognitions.to_employee_id', '=', 'employees.id')
             ->select('recognition_categories.name as category', DB::raw('count(*) as count'))
+            ->when($departmentId, fn (Builder $q) => $q->where('employees.department_id', $departmentId))
+            ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('recognitions.created_at', [$dateFrom, $dateTo]))
+            ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('recognitions.created_at', '>=', $dateFrom))
+            ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('recognitions.created_at', '<=', $dateTo))
             ->groupBy('recognition_categories.id', 'recognition_categories.name')
-            ->orderByDesc('count')
-            ->get()
-            ->map(fn ($row) => ['name' => $row->category, 'value' => $row->count])
-            ->toArray();
+            ->orderByDesc('count');
+
+        return $query->get()->map(fn ($row) => ['name' => $row->category, 'value' => (int) $row->count])->toArray();
     }
 
-    private function coursesByPublication(): array
+    private function aggregateStats(?int $departmentId, ?string $dateFrom, ?string $dateTo): object
     {
-        $stats = DB::table('courses')
+        $courseQuery = DB::table('courses')
             ->selectRaw('count(*) filter (where is_published = ?) as published, count(*) filter (where is_published = ?) as draft', [true, false])
-            ->first();
+            ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('created_at', [$dateFrom, $dateTo]))
+            ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('created_at', '>=', $dateFrom))
+            ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('created_at', '<=', $dateTo));
 
-        return [
-            ['name' => 'Published', 'value' => (int) $stats->published],
-            ['name' => 'Draft', 'value' => (int) $stats->draft],
+        $successionQuery = DB::table('successor_pools')
+            ->selectRaw("count(*) filter (where readiness_level = 'ready') as ready_now, count(*) filter (where readiness_level = 'high_potential') as ready_1_2, count(*) filter (where readiness_level = 'not_ready') as ready_3_5")
+            ->when($departmentId, fn (Builder $q) => $q->join('employees', 'successor_pools.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId))
+            ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('successor_pools.created_at', [$dateFrom, $dateTo]))
+            ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('successor_pools.created_at', '>=', $dateFrom))
+            ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('successor_pools.created_at', '<=', $dateTo));
+
+        $enrollmentQuery = DB::table('enrollments')
+            ->selectRaw("count(*) filter (where status = 'in_progress') as enr_in_progress, count(*) filter (where status = 'completed') as enr_completed, count(*) filter (where status = 'enrolled') as enr_not_started")
+            ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('created_at', [$dateFrom, $dateTo]))
+            ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('created_at', '>=', $dateFrom))
+            ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('created_at', '<=', $dateTo));
+
+        $perfQuery = DB::table('performance_reviews')
+            ->whereNotNull('overall_score')
+            ->selectRaw("
+                count(*) filter (where overall_score >= 1 and overall_score < 2) as bucket_1,
+                count(*) filter (where overall_score >= 2 and overall_score < 3) as bucket_2,
+                count(*) filter (where overall_score >= 3 and overall_score < 4) as bucket_3,
+                count(*) filter (where overall_score >= 4 and overall_score < 5) as bucket_4
+            ")
+            ->when($departmentId, fn (Builder $q) => $q->join('employees', 'performance_reviews.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId))
+            ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('performance_reviews.created_at', [$dateFrom, $dateTo]))
+            ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('performance_reviews.created_at', '>=', $dateFrom))
+            ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('performance_reviews.created_at', '<=', $dateTo));
+
+        return (object) [
+            'published' => $courseQuery->first()->published,
+            'draft' => $courseQuery->first()->draft,
+            'ready_now' => $successionQuery->first()->ready_now,
+            'ready_1_2' => $successionQuery->first()->ready_1_2,
+            'ready_3_5' => $successionQuery->first()->ready_3_5,
+            'enr_in_progress' => $enrollmentQuery->first()->enr_in_progress,
+            'enr_completed' => $enrollmentQuery->first()->enr_completed,
+            'enr_not_started' => $enrollmentQuery->first()->enr_not_started,
+            'bucket_1' => $perfQuery->first()->bucket_1,
+            'bucket_2' => $perfQuery->first()->bucket_2,
+            'bucket_3' => $perfQuery->first()->bucket_3,
+            'bucket_4' => $perfQuery->first()->bucket_4,
         ];
     }
 
-    private function successionReadiness(): array
+    private function successionReadiness(?int $departmentId): array
     {
-        return DB::table('successor_pools')
+        $query = DB::table('successor_pools')
             ->select('readiness_level', DB::raw('count(*) as count'))
-            ->groupBy('readiness_level')
-            ->get()
-            ->map(fn ($row) => [
-                'name' => ucfirst(str_replace('_', ' ', $row->readiness_level)),
-                'value' => $row->count,
-            ])
-            ->toArray();
+            ->when($departmentId, fn (Builder $q) => $q->join('employees', 'successor_pools.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId))
+            ->groupBy('readiness_level');
+
+        return $query->get()->map(fn ($row) => [
+            'name' => ucfirst(str_replace('_', ' ', $row->readiness_level)),
+            'value' => (int) $row->count,
+        ])->toArray();
     }
 
-    private function enrollmentStats(): array
+    private function enrollmentStats(?string $dateFrom, ?string $dateTo): array
     {
-        return DB::table('enrollments')
+        $query = DB::table('enrollments')
             ->select('status', DB::raw('count(*) as count'))
-            ->groupBy('status')
-            ->get()
-            ->map(fn ($row) => ['name' => ucfirst(str_replace('_', ' ', $row->status)), 'value' => $row->count])
-            ->toArray();
+            ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('created_at', [$dateFrom, $dateTo]))
+            ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('created_at', '>=', $dateFrom))
+            ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('created_at', '<=', $dateTo))
+            ->groupBy('status');
+
+        return $query->get()->map(fn ($row) => ['name' => ucfirst(str_replace('_', ' ', $row->status)), 'value' => (int) $row->count])->toArray();
     }
 
-    private function performanceDistribution(): array
+    private function performanceDistribution(?int $departmentId, ?string $dateFrom, ?string $dateTo): array
     {
-        // Single query with conditional aggregation instead of 4 separate queries
         $stats = DB::table('performance_reviews')
             ->whereNotNull('overall_score')
             ->selectRaw("
@@ -206,6 +234,10 @@ class ReportController extends Controller
                 count(*) filter (where overall_score >= 3 and overall_score < 4) as bucket_3,
                 count(*) filter (where overall_score >= 4 and overall_score < 5) as bucket_4
             ")
+            ->when($departmentId, fn (Builder $q) => $q->join('employees', 'performance_reviews.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId))
+            ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('performance_reviews.created_at', [$dateFrom, $dateTo]))
+            ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('performance_reviews.created_at', '>=', $dateFrom))
+            ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('performance_reviews.created_at', '<=', $dateTo))
             ->first();
 
         return [
@@ -216,98 +248,57 @@ class ReportController extends Controller
         ];
     }
 
-    private function getCounts(): array
+    private function getCounts(?int $departmentId, ?string $dateFrom, ?string $dateTo): array
     {
-        // Batch all count queries into a single DB round trip using a UNION ALL
-        // This reduces 7+ queries (each ~200ms to Singapore) to 1 query
-        $counts = DB::select("
-            SELECT 'employees' AS tbl, count(*) AS total,
-                   count(*) FILTER (WHERE status = 'active') AS active
-            FROM employees
-            UNION ALL
-            SELECT 'goals', count(*),
-                   count(*) FILTER (WHERE status = 'active')
-            FROM goals
-            UNION ALL
-            SELECT 'kpis', count(*),
-                   count(*) FILTER (WHERE is_active = true)
-            FROM kpis
-            UNION ALL
-            SELECT 'reviews', count(*),
-                   count(*) FILTER (WHERE status = 'completed')
-            FROM performance_reviews
-            UNION ALL
-            SELECT 'courses', count(*),
-                   count(*) FILTER (WHERE is_published = true)
-            FROM courses
-            UNION ALL
-            SELECT 'recognitions', count(*),
-                   count(*) FILTER (WHERE status = 'pending')
-            FROM recognitions
-            UNION ALL
-            SELECT 'trainings', count(*), 0 FROM trainings
-            UNION ALL
-            SELECT 'competencies', count(*), 0 FROM competencies
-            UNION ALL
-            SELECT 'succession', count(*), 0 FROM succession_positions
-        ");
+        $dateWhere = function (Builder $q, $col = 'created_at') use ($dateFrom, $dateTo) {
+            $q->when($dateFrom && $dateTo, fn (Builder $inner) => $inner->whereBetween($col, [$dateFrom, $dateTo]))
+                ->when($dateFrom && !$dateTo, fn (Builder $inner) => $inner->where($col, '>=', $dateFrom))
+                ->when(!$dateFrom && $dateTo, fn (Builder $inner) => $inner->where($col, '<=', $dateTo));
+        };
 
-        $map = collect($counts)->keyBy('tbl');
-        $reviewRow = $map->get('reviews');
-        $recRow = $map->get('recognitions');
+        $employees = DB::table('employees')->when($departmentId, fn (Builder $q) => $q->where('department_id', $departmentId));
+        $goals = DB::table('goals')->when($departmentId, fn (Builder $q) => $q->join('employees', 'goals.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId));
+        $reviews = DB::table('performance_reviews')->when($departmentId, fn (Builder $q) => $q->join('employees', 'performance_reviews.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId));
+        $recognitions = DB::table('recognitions')->when($departmentId, fn (Builder $q) => $q->join('employees', 'recognitions.to_employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId));
 
-        // Get pending reviews and approved recognitions in one more query
-        $extra = DB::select("
-            SELECT
-                (SELECT count(*) FROM performance_reviews WHERE status = 'pending') AS pending_reviews,
-                (SELECT count(*) FROM goals WHERE status = 'completed') AS completed_goals,
-                (SELECT count(*) FROM recognitions WHERE status = 'approved') AS approved_recognitions
-        ");
-        $extraRow = $extra[0];
+        $dateWhere($employees);
+        $dateWhere($goals);
+        $dateWhere($reviews);
+        $dateWhere($recognitions);
+
+        $courses = DB::table('courses')->tap(fn (Builder $q) => $dateWhere($q));
+        $trainings = DB::table('trainings')->tap(fn (Builder $q) => $dateWhere($q));
+        $kpis = DB::table('kpis')->tap(fn (Builder $q) => $dateWhere($q));
+        $competencies = DB::table('competencies')->tap(fn (Builder $q) => $dateWhere($q));
+        $succession = DB::table('succession_positions')->tap(fn (Builder $q) => $dateWhere($q));
 
         return [
-            'employees' => $map->get('employees')->total,
-            'active_employees' => $map->get('employees')->active,
-            'goals' => $map->get('goals')->total,
-            'active_goals' => $map->get('goals')->active,
-            'completed_goals' => $extraRow->completed_goals,
-            'kpis' => $map->get('kpis')->total,
-            'active_kpis' => $map->get('kpis')->active,
-            'performance_reviews' => $map->get('reviews')->total,
-            'completed_reviews' => $map->get('reviews')->active,
-            'pending_reviews' => $extraRow->pending_reviews,
-            'courses' => $map->get('courses')->total,
-            'published_courses' => $map->get('courses')->active,
-            'trainings' => $map->get('trainings')->total,
-            'recognitions' => $map->get('recognitions')->total,
-            'pending_recognitions' => $map->get('recognitions')->active,
-            'approved_recognitions' => $extraRow->approved_recognitions,
-            'competencies' => $map->get('competencies')->total,
-            'succession_positions' => $map->get('succession')->total,
+            'employees' => (clone $employees)->count(),
+            'active_employees' => (clone $employees)->where('employees.status', 'active')->count(),
+            'goals' => (clone $goals)->count(),
+            'active_goals' => (clone $goals)->where('goals.status', 'active')->count(),
+            'completed_goals' => (clone $goals)->where('goals.status', 'completed')->count(),
+            'kpis' => (clone $kpis)->count(),
+            'active_kpis' => (clone $kpis)->where('is_active', true)->count(),
+            'performance_reviews' => (clone $reviews)->count(),
+            'completed_reviews' => (clone $reviews)->where('performance_reviews.status', 'completed')->count(),
+            'pending_reviews' => (clone $reviews)->where('performance_reviews.status', 'pending')->count(),
+            'courses' => (clone $courses)->count(),
+            'published_courses' => (clone $courses)->where('is_published', true)->count(),
+            'trainings' => (clone $trainings)->count(),
+            'recognitions' => (clone $recognitions)->count(),
+            'pending_recognitions' => (clone $recognitions)->where('recognitions.status', 'pending')->count(),
+            'approved_recognitions' => (clone $recognitions)->where('recognitions.status', 'approved')->count(),
+            'competencies' => (clone $competencies)->count(),
+            'succession_positions' => (clone $succession)->count(),
         ];
     }
 
-    private function getBreakdowns(): array
+    private function getBreakdowns(?int $departmentId, ?string $dateFrom, ?string $dateTo): array
     {
-        // Combine 3 status count queries into 1 round trip
-        $breakdownRows = DB::select("
-            SELECT 'goal' AS tbl, status, count(*) AS cnt FROM goals GROUP BY status
-            UNION ALL
-            SELECT 'review', status, count(*) FROM performance_reviews GROUP BY status
-            UNION ALL
-            SELECT 'recognition', status, count(*) FROM recognitions GROUP BY status
-        ");
-
-        $goals = [];
-        $reviews = [];
-        $recognitions = [];
-        foreach ($breakdownRows as $row) {
-            match ($row->tbl) {
-                'goal' => $goals[$row->status] = (int) $row->cnt,
-                'review' => $reviews[$row->status] = (int) $row->cnt,
-                'recognition' => $recognitions[$row->status] = (int) $row->cnt,
-            };
-        }
+        $goals = $this->statusCountsFiltered(Goal::class, 'status', $departmentId, $dateFrom, $dateTo, 'employee_id');
+        $reviews = $this->statusCountsFiltered(PerformanceReview::class, 'status', $departmentId, $dateFrom, $dateTo, 'employee_id');
+        $recognitions = $this->statusCountsFiltered(Recognition::class, 'status', $departmentId, $dateFrom, $dateTo, 'to_employee_id');
 
         return [
             'goals' => $goals,
@@ -316,52 +307,88 @@ class ReportController extends Controller
         ];
     }
 
-    private function getAveragePerformanceScore(): float
+    private function statusCountsFiltered(string $model, string $column, ?int $departmentId, ?string $dateFrom, ?string $dateTo, string $employeeColumn): array
     {
-        return PerformanceReview::whereNotNull('overall_score')->avg('overall_score') ?? 0;
+        $table = (new $model)->getTable();
+        $query = DB::table($table)
+            ->selectRaw("{$table}.{$column} as status, count(*) as count")
+            ->when($departmentId, function (Builder $q) use ($table, $employeeColumn, $departmentId) {
+                $q->join('employees', "{$table}.{$employeeColumn}", '=', 'employees.id')
+                    ->where('employees.department_id', $departmentId);
+            })
+            ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween("{$table}.created_at", [$dateFrom, $dateTo]))
+            ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where("{$table}.created_at", '>=', $dateFrom))
+            ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where("{$table}.created_at", '<=', $dateTo))
+            ->groupBy("{$table}.{$column}");
+
+        return $query->get()->mapWithKeys(fn ($row) => [$row->status => (int) $row->count])->toArray();
     }
 
-    private function getRecentActivities(): array
+    private function getAveragePerformanceScore(?int $departmentId, ?string $dateFrom, ?string $dateTo): float
     {
-        // Combine 5 recent-activity queries into 1 round trip using UNION ALL
-        $rows = DB::select("
-            (SELECT 'goal' AS type, g.id, g.title AS description, g.status, g.created_at,
-                    u.name AS employee_name
-             FROM goals g
-             LEFT JOIN employees e ON g.employee_id = e.id
-             LEFT JOIN users u ON e.user_id = u.id
-             ORDER BY g.created_at DESC
-             LIMIT 5)
-            UNION ALL
-            (SELECT 'review', pr.id, 'Performance review submitted', pr.status, pr.created_at,
-                    u.name
-             FROM performance_reviews pr
-             LEFT JOIN employees e ON pr.employee_id = e.id
-             LEFT JOIN users u ON e.user_id = u.id
-             ORDER BY pr.created_at DESC
-             LIMIT 5)
-            UNION ALL
-            (SELECT 'recognition', r.id, r.title, r.status, r.created_at,
-                    u_to.name
-             FROM recognitions r
-             LEFT JOIN employees e_to ON r.to_employee_id = e_to.id
-             LEFT JOIN users u_to ON e_to.user_id = u_to.id
-             ORDER BY r.created_at DESC
-             LIMIT 5)
-            UNION ALL
-            (SELECT 'course', c.id, c.title,
-                    CASE WHEN c.is_published THEN 'published' ELSE 'draft' END,
-                    c.created_at, COALESCE(u.name, 'System') AS employee_name
-             FROM courses c
-             LEFT JOIN users u ON c.created_by = u.id
-             ORDER BY c.created_at DESC
-             LIMIT 3)
-            UNION ALL
-            (SELECT 'training', t.id, t.title, 'scheduled', t.created_at, t.trainer
-             FROM trainings t
-             ORDER BY t.created_at DESC
-             LIMIT 3)
-        ");
+        return PerformanceReview::query()
+            ->whereNotNull('overall_score')
+            ->when($departmentId, fn ($q) => $q->whereHas('employee', fn ($emp) => $emp->where('department_id', $departmentId)))
+            ->when($dateFrom && $dateTo, fn ($q) => $q->whereBetween('created_at', [$dateFrom, $dateTo]))
+            ->when($dateFrom && !$dateTo, fn ($q) => $q->where('created_at', '>=', $dateFrom))
+            ->when(!$dateFrom && $dateTo, fn ($q) => $q->where('created_at', '<=', $dateTo))
+            ->avg('overall_score') ?? 0;
+    }
+
+    private function getRecentActivities(?int $departmentId, ?string $dateFrom, ?string $dateTo, int $limit = 10): array
+    {
+        $dateRange = function (Builder $q, string $column) use ($dateFrom, $dateTo) {
+            $q->when($dateFrom && $dateTo, fn (Builder $inner) => $inner->whereBetween($column, [$dateFrom, $dateTo]))
+                ->when($dateFrom && !$dateTo, fn (Builder $inner) => $inner->where($column, '>=', $dateFrom))
+                ->when(!$dateFrom && $dateTo, fn (Builder $inner) => $inner->where($column, '<=', $dateTo));
+        };
+
+        $goals = DB::table('goals as g')
+            ->selectRaw("'goal' as type, g.id, g.title as description, g.status, g.created_at, u.name as employee_name")
+            ->leftJoin('employees as e', 'g.employee_id', '=', 'e.id')
+            ->leftJoin('users as u', 'e.user_id', '=', 'u.id')
+            ->when($departmentId, fn (Builder $q) => $q->where('e.department_id', $departmentId))
+            ->tap(fn (Builder $q) => $dateRange($q, 'g.created_at'))
+            ->orderByDesc('g.created_at')
+            ->limit(5);
+
+        $reviews = DB::table('performance_reviews as pr')
+            ->selectRaw("'review' as type, pr.id, 'Performance review submitted' as description, pr.status, pr.created_at, u.name as employee_name")
+            ->leftJoin('employees as e', 'pr.employee_id', '=', 'e.id')
+            ->leftJoin('users as u', 'e.user_id', '=', 'u.id')
+            ->when($departmentId, fn (Builder $q) => $q->where('e.department_id', $departmentId))
+            ->tap(fn (Builder $q) => $dateRange($q, 'pr.created_at'))
+            ->orderByDesc('pr.created_at')
+            ->limit(5);
+
+        $recognitions = DB::table('recognitions as r')
+            ->selectRaw("'recognition' as type, r.id, r.title as description, r.status, r.created_at, u_to.name as employee_name")
+            ->leftJoin('employees as e_to', 'r.to_employee_id', '=', 'e_to.id')
+            ->leftJoin('users as u_to', 'e_to.user_id', '=', 'u_to.id')
+            ->when($departmentId, fn (Builder $q) => $q->where('e_to.department_id', $departmentId))
+            ->tap(fn (Builder $q) => $dateRange($q, 'r.created_at'))
+            ->orderByDesc('r.created_at')
+            ->limit(5);
+
+        $courses = DB::table('courses as c')
+            ->selectRaw("'course' as type, c.id, c.title as description, CASE WHEN c.is_published THEN 'published' ELSE 'draft' END as status, c.created_at, COALESCE(u.name, 'System') as employee_name")
+            ->leftJoin('users as u', 'c.created_by', '=', 'u.id')
+            ->tap(fn (Builder $q) => $dateRange($q, 'c.created_at'))
+            ->orderByDesc('c.created_at')
+            ->limit(3);
+
+        $trainings = DB::table('trainings as t')
+            ->selectRaw("'training' as type, t.id, t.title as description, 'scheduled' as status, t.created_at, t.trainer as employee_name")
+            ->tap(fn (Builder $q) => $dateRange($q, 't.created_at'))
+            ->orderByDesc('t.created_at')
+            ->limit(3);
+
+        $rows = $goals
+            ->unionAll($reviews)
+            ->unionAll($recognitions)
+            ->unionAll($courses)
+            ->unionAll($trainings)
+            ->get();
 
         $activities = [];
         foreach ($rows as $row) {
@@ -383,20 +410,9 @@ class ReportController extends Controller
             ];
         }
 
-        // Sort by created_at desc and take 10
         usort($activities, fn ($a, $b) => strcmp($b['created_at'] ?? '', $a['created_at'] ?? ''));
 
-        return array_slice($activities, 0, 10);
-    }
-
-    private function statusCounts(string $model, string $column): array
-    {
-        return DB::table((new $model)->getTable())
-            ->selectRaw("{$column} as status, count(*) as count")
-            ->groupBy($column)
-            ->get()
-            ->mapWithKeys(fn ($row) => [$row->status => (int) $row->count])
-            ->toArray();
+        return array_slice($activities, 0, $limit);
     }
 
     private function statusColor(string $status): string

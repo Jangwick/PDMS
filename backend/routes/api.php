@@ -57,7 +57,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('employees', EmployeeController::class)->except(['index']);
 
     // Departments
-    Route::get('/departments', [DepartmentController::class, 'index'])->middleware('cache.api:120');
+    Route::get('/departments', [DepartmentController::class, 'index']);
     Route::apiResource('departments', DepartmentController::class)->except(['index']);
 
     // Job positions
@@ -165,8 +165,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/ai/successor/{employee}/{successionPosition}', [AiEngineController::class, 'successor']);
 
     // Reports
-    Route::get('/reports/dashboard', [ReportController::class, 'dashboard'])->middleware('cache.api:60');
-    Route::get('/reports/charts', [ReportController::class, 'charts'])->middleware('cache.api:60');
+    Route::get('/reports/dashboard', [ReportController::class, 'dashboard']);
+    Route::get('/reports/charts', [ReportController::class, 'charts']);
 
     // Notifications
     Route::get('/notifications', [NotificationController::class, 'index']);

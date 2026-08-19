@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Chart as ChartJS,
   ArcElement,
@@ -14,19 +15,60 @@ import { api } from '../lib/api'
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend)
 
-const reportStats = [
-  { title: 'Employees', key: 'employees', subKey: 'active_employees', icon: 'bi-people-fill', iconBg: 'bg-brand-dark', iconColor: 'text-white' },
-  { title: 'Goals', key: 'goals', subKey: 'active_goals', icon: 'bi-bullseye', iconBg: 'bg-brand-blue', iconColor: 'text-white' },
-  { title: 'Courses', key: 'courses', subKey: 'published_courses', icon: 'bi-book-fill', iconBg: 'bg-brand-light-orange', iconColor: 'text-brand-orange' },
-  { title: 'Trainings', key: 'trainings', subKey: null, icon: 'bi-easel-fill', iconBg: 'bg-emerald-100', iconColor: 'text-emerald-600' },
-  { title: 'Recognitions', key: 'recognitions', subKey: 'approved_recognitions', icon: 'bi-award-fill', iconBg: 'bg-orange-100', iconColor: 'text-orange-600' },
-  { title: 'Reviews', key: 'performance_reviews', subKey: 'completed_reviews', icon: 'bi-clipboard-check-fill', iconBg: 'bg-purple-100', iconColor: 'text-purple-600' },
-  { title: 'KPIs', key: 'kpis', subKey: 'active_kpis', icon: 'bi-speedometer2', iconBg: 'bg-blue-100', iconColor: 'text-brand-blue' },
-  { title: 'Competencies', key: 'competencies', subKey: null, icon: 'bi-puzzle-fill', iconBg: 'bg-teal-100', iconColor: 'text-teal-600' },
-]
+const PALETTE = ['#1e3a8a', '#2563eb', '#f59e0b', '#10b981', '#8b5cf6', '#ef4444', '#06b6d4', '#ec4899']
+
+function asList(value) {
+  if (Array.isArray(value)) return value
+  if (Array.isArray(value?.data)) return value.data
+  if (Array.isArray(value?.data?.data)) return value.data.data
+  return []
+}
+
+function toPieData(items) {
+  if (!items?.length) return { labels: [], datasets: [] }
+  return {
+    labels: items.map((i) => i.name),
+    datasets: [{
+      data: items.map((i) => i.value),
+      backgroundColor: items.map((_, idx) => PALETTE[idx % PALETTE.length]),
+      borderColor: '#fff',
+      borderWidth: 2,
+    }],
+  }
+}
+
+function toBarData(items, color) {
+  if (!items?.length) return { labels: [], datasets: [] }
+  return {
+    labels: items.map((i) => i.name),
+    datasets: [{
+      label: 'Count',
+      data: items.map((i) => i.value),
+      backgroundColor: color,
+      borderRadius: 6,
+      maxBarThickness: 50,
+    }],
+  }
+}
+
+const pieOptions = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+}
+
+const barOptions = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { display: false } },
+  scales: {
+    x: { ticks: { font: { size: 11 } }, grid: { display: false } },
+    y: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } }, grid: { color: '#f1f5f9' } },
+  },
+}
 
 const typeColors = {
-  goal: 'bg-blue-50 text-brand-blue',
+  goal: 'bg-blue-50 text-blue-600',
   performance_review: 'bg-purple-50 text-purple-600',
   recognition: 'bg-orange-50 text-orange-600',
   course: 'bg-amber-50 text-amber-600',
@@ -41,100 +83,96 @@ const typeLabels = {
   training: 'Training',
 }
 
-const PALETTE = ['#1e3a8a', '#2563eb', '#f59e0b', '#10b981', '#8b5cf6', '#ef4444', '#06b6d4', '#ec4899']
+const reportStats = [
+  { title: 'Employees', key: 'employees', subKey: 'active_employees', icon: 'fa-users', tone: 'bg-slate-800 text-white' },
+  { title: 'Goals', key: 'goals', subKey: 'active_goals', icon: 'fa-bullseye', tone: 'bg-blue-600 text-white' },
+  { title: 'Courses', key: 'courses', subKey: 'published_courses', icon: 'fa-book-open', tone: 'bg-amber-100 text-amber-700' },
+  { title: 'Trainings', key: 'trainings', subKey: null, icon: 'fa-chalkboard-user', tone: 'bg-emerald-100 text-emerald-700' },
+  { title: 'Recognitions', key: 'recognitions', subKey: 'approved_recognitions', icon: 'fa-award', tone: 'bg-orange-100 text-orange-700' },
+  { title: 'Reviews', key: 'performance_reviews', subKey: 'completed_reviews', icon: 'fa-clipboard-check', tone: 'bg-purple-100 text-purple-700' },
+  { title: 'KPIs', key: 'kpis', subKey: 'active_kpis', icon: 'fa-gauge-high', tone: 'bg-blue-100 text-blue-700' },
+  { title: 'Competencies', key: 'competencies', subKey: null, icon: 'fa-puzzle-piece', tone: 'bg-teal-100 text-teal-700' },
+]
 
-function toPieData(items) {
-  return {
-    labels: items.map((i) => i.name),
-    datasets: [
-      {
-        data: items.map((i) => i.value),
-        backgroundColor: items.map((_, idx) => PALETTE[idx % PALETTE.length]),
-        borderColor: '#fff',
-        borderWidth: 2,
-      },
-    ],
-  }
-}
-
-function toBarData(items, color) {
-  return {
-    labels: items.map((i) => i.name),
-    datasets: [
-      {
-        label: 'Count',
-        data: items.map((i) => i.value),
-        backgroundColor: color,
-        borderRadius: 6,
-        maxBarThickness: 50,
-      },
-    ],
-  }
-}
-
-const pieOptions = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: {
-    legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
-  },
-}
-
-const barOptions = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: { legend: { display: false } },
-  scales: {
-    x: { ticks: { font: { size: 11 } }, grid: { display: false } },
-    y: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } }, grid: { color: '#f1f5f9' } },
-  },
+function SummaryCard({ label, value, subValue, icon, tone, loading }) {
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-center gap-3">
+        <span className={`flex h-11 w-11 items-center justify-center rounded-full ${tone}`}>
+          <i className={`fa-solid ${icon}`} aria-hidden="true" />
+        </span>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+          {loading ? <div className="mt-2 h-6 w-12 animate-pulse rounded bg-slate-100" /> : <p className="text-xl font-bold text-slate-900">{value}</p>}
+          {subValue !== null && <p className="text-xs text-slate-400">{subValue} active</p>}
+        </div>
+      </div>
+    </article>
+  )
 }
 
 function ChartCard({ title, children, height = 280 }) {
   return (
-    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-      <h3 className="text-sm font-semibold text-slate-800 mb-4">{title}</h3>
-      <div style={{ height }}>
-        {children}
-      </div>
+    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h3 className="mb-4 text-sm font-semibold text-slate-800">{title}</h3>
+      <div style={{ height }}>{children}</div>
     </div>
   )
 }
 
 function EmptyChart() {
-  return (
-    <div className="flex items-center justify-center h-full text-sm text-slate-400">
-      No data available
-    </div>
-  )
+  return <div className="flex h-full items-center justify-center text-sm text-slate-400">No data available</div>
 }
 
 export default function Reports() {
-  const { data: dashboard, isLoading: dashLoading } = useQuery({
-    queryKey: ['reports', 'dashboard'],
-    queryFn: async () => {
-      const { data } = await api.get('/reports/dashboard')
-      return data
-    },
+  const queryClient = useQueryClient()
+  const [departmentId, setDepartmentId] = useState('')
+  const [dateFrom, setDateFrom] = useState('')
+  const [dateTo, setDateTo] = useState('')
+
+  const params = useMemo(() => {
+    const query = new URLSearchParams()
+    if (departmentId) query.set('department_id', departmentId)
+    if (dateFrom) query.set('date_from', dateFrom)
+    if (dateTo) query.set('date_to', dateTo)
+    return query.toString()
+  }, [departmentId, dateFrom, dateTo])
+
+  const {
+    data: dashboard,
+    isLoading: dashLoading,
+    isError: dashError,
+    error: dashErrorObj,
+    refetch: refetchDashboard,
+    dataUpdatedAt,
+  } = useQuery({
+    queryKey: ['reports', 'dashboard', { department_id: departmentId, date_from: dateFrom, date_to: dateTo }],
+    queryFn: async () => (await api.get(`/reports/dashboard${params ? `?${params}` : ''}`)).data,
   })
 
-  const { data: charts, isLoading: chartsLoading } = useQuery({
-    queryKey: ['reports', 'charts'],
-    queryFn: async () => {
-      const { data } = await api.get('/reports/charts')
-      return data
-    },
+  const {
+    data: charts,
+    isLoading: chartsLoading,
+    isError: chartsError,
+    error: chartsErrorObj,
+    refetch: refetchCharts,
+  } = useQuery({
+    queryKey: ['reports', 'charts', { department_id: departmentId, date_from: dateFrom, date_to: dateTo }],
+    queryFn: async () => (await api.get(`/reports/charts${params ? `?${params}` : ''}`)).data,
   })
+
+  const { data: departments } = useQuery({
+    queryKey: ['departments-select'],
+    queryFn: async () => (await api.get('/departments?per_page=100')).data,
+  })
+
+  const departmentList = asList(departments)
 
   const counts = dashboard?.counts || {}
   const activities = dashboard?.recent_activities || []
   const avgScore = dashboard?.avg_performance_score || 0
 
-  const stats = reportStats.map((s) => ({
-    ...s,
-    value: counts[s.key] ?? 0,
-    subValue: s.subKey ? counts[s.subKey] ?? 0 : null,
-  }))
+  const stats = reportStats.map((s) => ({ ...s, value: counts[s.key] ?? 0, subValue: s.subKey ? counts[s.subKey] ?? 0 : null }))
 
   const empByDept = charts?.employees_by_department || []
   const recByCategory = charts?.recognitions_by_category || []
@@ -148,193 +186,221 @@ export default function Reports() {
   const recByStatusArr = Object.entries(recByStatus).map(([name, value]) => ({ name, value }))
   const trainingByStatusArr = Object.entries(trainingByStatus).map(([name, value]) => ({ name, value }))
 
-  // Chart data objects — Chart.js handles re-renders efficiently
-  const empDeptData = toPieData(empByDept)
-  const recCategoryData = toBarData(recByCategory, '#f59e0b')
-  const recStatusData = toPieData(recByStatusArr)
-  const trainingStatusData = toPieData(trainingByStatusArr)
-  const coursesPubData = toPieData(coursesByPub)
-  const successionData = toBarData(successionReadiness, '#8b5cf6')
-  const perfDistData = toBarData(perfDist, '#2563eb')
-  const enrollmentData = toPieData(enrollmentStats)
+  const refreshAll = () => {
+    queryClient.invalidateQueries({ queryKey: ['reports'] })
+  }
+
+  const clearFilters = () => {
+    setDepartmentId('')
+    setDateFrom('')
+    setDateTo('')
+  }
+
+  const lastUpdated = dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString() : '-'
+
+  const errorMessage = (errorObj) => errorObj?.response?.data?.message || 'Please try again.'
 
   return (
     <MainLayout>
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-800">Reports & Analytics</h1>
-        <p className="text-sm text-slate-500 mt-1">
-          Organization-wide overview, trends, and insights.
-        </p>
-      </div>
+      <div className="space-y-6">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-blue">Analytics</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Reports & Analytics</h1>
+            <p className="mt-1 text-sm text-slate-500">Organization-wide overview, trends, and insights.</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <p className="text-xs text-slate-500">Last updated: {lastUpdated}</p>
+            <button
+              type="button"
+              onClick={() => { refreshAll(); refetchDashboard(); refetchCharts() }}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <i className="fa-solid fa-rotate" aria-hidden="true" />
+              Refresh
+            </button>
+          </div>
+        </header>
 
-      {/* Stat Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        {stats.map((stat, index) => (
-          <div key={index} className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex items-center gap-3">
-            <div className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 ${stat.iconBg} ${stat.iconColor}`}>
-              <i className={`bi ${stat.icon} text-lg`}></i>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className="text-xs font-semibold text-slate-700">Department</label>
+              <select
+                value={departmentId}
+                onChange={(event) => setDepartmentId(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+              >
+                <option value="">All departments</option>
+                {departmentList.map((dept) => (
+                  <option key={dept.id} value={dept.id}>
+                    {dept.name}
+                  </option>
+                ))}
+              </select>
             </div>
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-500 truncate">{stat.title}</p>
-              <h3 className="text-xl font-bold text-slate-800">
-                {dashLoading ? '-' : stat.value}
-              </h3>
-              {stat.subValue !== null && (
-                <p className="text-xs text-slate-400">
-                  {stat.subValue} active
-                </p>
-              )}
+            <div>
+              <label className="text-xs font-semibold text-slate-700">From</label>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(event) => setDateFrom(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700">To</label>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(event) => setDateTo(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+              />
+            </div>
+            <div className="flex items-end">
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Clear filters
+              </button>
             </div>
           </div>
-        ))}
-      </div>
-
-      {/* Avg Performance Score Banner */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-blue-50 text-brand-blue flex items-center justify-center flex-shrink-0">
-            <i className="bi bi-graph-up-arrow text-lg"></i>
-          </div>
-          <div>
-            <p className="text-xs font-medium text-slate-500 mb-1">Avg. Performance Score</p>
-            <h3 className="text-2xl font-bold text-slate-800">{dashLoading ? '-' : avgScore}</h3>
-          </div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
-            <i className="bi bi-trophy-fill text-lg"></i>
+
+        {dashError || chartsError ? (
+          <div className="rounded-xl border border-red-200 bg-white p-10 text-center">
+            <i className="fa-solid fa-triangle-exclamation text-2xl text-red-500" aria-hidden="true" />
+            <h3 className="mt-3 font-semibold text-slate-900">Could not load reports</h3>
+            <p className="mt-1 text-sm text-slate-500">{errorMessage(dashErrorObj || chartsErrorObj)}</p>
+            <button type="button" onClick={() => { refetchDashboard(); refetchCharts() }} className="mt-4 rounded-lg bg-brand-dark px-4 py-2 text-sm font-semibold text-white">Try again</button>
           </div>
-          <div>
-            <p className="text-xs font-medium text-slate-500 mb-1">Approved Recognitions</p>
-            <h3 className="text-2xl font-bold text-slate-800">{dashLoading ? '-' : counts.approved_recognitions ?? 0}</h3>
-          </div>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center flex-shrink-0">
-            <i className="bi bi-lightning-charge-fill text-lg"></i>
-          </div>
-          <div>
-            <p className="text-xs font-medium text-slate-500 mb-1">Critical Succession Positions</p>
-            <h3 className="text-2xl font-bold text-slate-800">{dashLoading ? '-' : counts.succession_positions ?? 0}</h3>
-          </div>
-        </div>
-      </div>
+        ) : (
+          <>
+            <section aria-label="Summary" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {stats.map((stat, index) => (
+                <SummaryCard
+                  key={index}
+                  label={stat.title}
+                  value={dashLoading ? '-' : stat.value}
+                  subValue={dashLoading ? null : stat.subValue}
+                  icon={stat.icon}
+                  tone={stat.tone}
+                  loading={dashLoading}
+                />
+              ))}
+            </section>
 
-      {/* Charts Row 1 */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        <ChartCard title="Employees by Department">
-          {chartsLoading || empByDept.length === 0 ? (
-            <EmptyChart />
-          ) : (
-            <Pie data={empDeptData} options={pieOptions} />
-          )}
-        </ChartCard>
+            <section aria-label="Highlights" className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex items-center gap-4">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+                    <i className="fa-solid fa-arrow-trend-up" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Avg. Performance Score</p>
+                    <p className="text-2xl font-bold text-slate-900">{dashLoading ? '-' : avgScore}</p>
+                  </div>
+                </div>
+              </article>
+              <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex items-center gap-4">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                    <i className="fa-solid fa-trophy" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Approved Recognitions</p>
+                    <p className="text-2xl font-bold text-slate-900">{dashLoading ? '-' : counts.approved_recognitions ?? 0}</p>
+                  </div>
+                </div>
+              </article>
+              <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <div className="flex items-center gap-4">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+                    <i className="fa-solid fa-bolt" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Critical Succession Positions</p>
+                    <p className="text-2xl font-bold text-slate-900">{dashLoading ? '-' : counts.succession_positions ?? 0}</p>
+                  </div>
+                </div>
+              </article>
+            </section>
 
-        <ChartCard title="Recognitions by Category">
-          {chartsLoading || recByCategory.length === 0 ? (
-            <EmptyChart />
-          ) : (
-            <Bar data={recCategoryData} options={barOptions} />
-          )}
-        </ChartCard>
-      </div>
+            <section aria-label="Charts" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <ChartCard title="Employees by Department">
+                {chartsLoading || empByDept.length === 0 ? <EmptyChart /> : <Pie data={toPieData(empByDept)} options={pieOptions} />}
+              </ChartCard>
 
-      {/* Charts Row 2 */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-        <ChartCard title="Recognitions by Status" height={240}>
-          {chartsLoading || recByStatusArr.length === 0 ? (
-            <EmptyChart />
-          ) : (
-            <Pie data={recStatusData} options={pieOptions} />
-          )}
-        </ChartCard>
+              <ChartCard title="Recognitions by Category">
+                {chartsLoading || recByCategory.length === 0 ? <EmptyChart /> : <Bar data={toBarData(recByCategory, '#f59e0b')} options={barOptions} />}
+              </ChartCard>
 
-        <ChartCard title="Training Sessions by Status" height={240}>
-          {chartsLoading || trainingByStatusArr.length === 0 ? (
-            <EmptyChart />
-          ) : (
-            <Pie data={trainingStatusData} options={pieOptions} />
-          )}
-        </ChartCard>
+              <ChartCard title="Recognitions by Status" height={240}>
+                {chartsLoading || recByStatusArr.length === 0 ? <EmptyChart /> : <Pie data={toPieData(recByStatusArr)} options={pieOptions} />}
+              </ChartCard>
 
-        <ChartCard title="Courses by Publication" height={240}>
-          {chartsLoading || coursesByPub.length === 0 ? (
-            <EmptyChart />
-          ) : (
-            <Pie data={coursesPubData} options={pieOptions} />
-          )}
-        </ChartCard>
-      </div>
+              <ChartCard title="Training Sessions by Status" height={240}>
+                {chartsLoading || trainingByStatusArr.length === 0 ? <EmptyChart /> : <Pie data={toPieData(trainingByStatusArr)} options={pieOptions} />}
+              </ChartCard>
 
-      {/* Charts Row 3 */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-        <ChartCard title="Succession Readiness Distribution">
-          {chartsLoading || successionReadiness.length === 0 ? (
-            <EmptyChart />
-          ) : (
-            <Bar data={successionData} options={barOptions} />
-          )}
-        </ChartCard>
+              <ChartCard title="Courses by Publication" height={240}>
+                {chartsLoading || coursesByPub.length === 0 ? <EmptyChart /> : <Pie data={toPieData(coursesByPub)} options={pieOptions} />}
+              </ChartCard>
 
-        <ChartCard title="Performance Score Distribution">
-          {chartsLoading || perfDist.every((d) => d.value === 0) ? (
-            <EmptyChart />
-          ) : (
-            <Bar data={perfDistData} options={barOptions} />
-          )}
-        </ChartCard>
-      </div>
+              <ChartCard title="Course Enrollment Status" height={240}>
+                {chartsLoading || enrollmentStats.length === 0 ? <EmptyChart /> : <Pie data={toPieData(enrollmentStats)} options={pieOptions} />}
+              </ChartCard>
+            </section>
 
-      {/* Enrollment Stats */}
-      {enrollmentStats.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          <ChartCard title="Course Enrollment Status">
-            <Pie data={enrollmentData} options={pieOptions} />
-          </ChartCard>
-        </div>
-      )}
+            <section aria-label="Distribution" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <ChartCard title="Succession Readiness Distribution">
+                {chartsLoading || successionReadiness.length === 0 ? <EmptyChart /> : <Bar data={toBarData(successionReadiness, '#8b5cf6')} options={barOptions} />}
+              </ChartCard>
 
-      {/* Recent Activity */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-        <h2 className="text-base font-semibold text-slate-800 mb-4">Recent Activity</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
-                <th className="pb-3 pr-4">Type</th>
-                <th className="pb-3 pr-4">Description</th>
-                <th className="pb-3 pr-4">Employee</th>
-                <th className="pb-3">Date</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {dashLoading ? (
-                <tr>
-                  <td colSpan="4" className="py-6 text-center text-slate-500">Loading...</td>
-                </tr>
-              ) : activities.length === 0 ? (
-                <tr>
-                  <td colSpan="4" className="py-6 text-center text-slate-500">No recent activity.</td>
-                </tr>
-              ) : (
-                activities.map((item, index) => (
-                  <tr key={index} className="hover:bg-slate-50">
-                    <td className="py-3 pr-4">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${typeColors[item.type] || 'bg-slate-100 text-slate-600'}`}>
-                        {typeLabels[item.type] || item.type}
-                      </span>
-                    </td>
-                    <td className="py-3 pr-4 text-slate-600">{item.description}</td>
-                    <td className="py-3 pr-4 text-slate-500">{item.employee || '-'}</td>
-                    <td className="py-3 text-slate-500">
-                      {item.created_at ? new Date(item.created_at).toLocaleString() : '-'}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+              <ChartCard title="Performance Score Distribution">
+                {chartsLoading || perfDist.every((d) => d.value === 0) ? <EmptyChart /> : <Bar data={toBarData(perfDist, '#2563eb')} options={barOptions} />}
+              </ChartCard>
+            </section>
+
+            <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="mb-4 text-base font-semibold text-slate-900">Recent Activity</h2>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="pb-3 pr-4">Type</th>
+                      <th className="pb-3 pr-4">Description</th>
+                      <th className="pb-3 pr-4">Employee</th>
+                      <th className="pb-3">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {dashLoading ? (
+                      <tr><td colSpan="4" className="py-6 text-center text-slate-500">Loading...</td></tr>
+                    ) : activities.length === 0 ? (
+                      <tr><td colSpan="4" className="py-6 text-center text-slate-500">No recent activity.</td></tr>
+                    ) : (
+                      activities.map((item, index) => (
+                        <tr key={item.id || index} className="hover:bg-slate-50">
+                          <td className="py-3 pr-4">
+                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${typeColors[item.type] || 'bg-slate-100 text-slate-600'}`}>
+                              {typeLabels[item.type] || item.type}
+                            </span>
+                          </td>
+                          <td className="py-3 pr-4 text-slate-600">{item.description}</td>
+                          <td className="py-3 pr-4 text-slate-500">{item.employee || '-'}</td>
+                          <td className="py-3 text-slate-500">{item.created_at ? new Date(item.created_at).toLocaleString() : '-'}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        )}
       </div>
     </MainLayout>
   )
