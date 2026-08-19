@@ -10,6 +10,7 @@ use App\Models\EmployeeCompetency;
 use App\Models\JobPosition;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -38,6 +39,14 @@ class CompetencyManagementTest extends TestCase
         $this->owner = $this->employee('Competency Owner', 'owner@example.com', 'EMP-001');
         $this->otherEmployee = $this->employee('Other Employee', 'other@example.com', 'EMP-002');
         $this->category = CompetencyCategory::create(['name' => 'Technical', 'description' => 'Technical skills']);
+    }
+
+    public function test_competency_proficiency_level_uses_a_numeric_database_column(): void
+    {
+        $this->assertContains(
+            Schema::getColumnType('employee_competencies', 'proficiency_level'),
+            ['integer', 'smallint'],
+        );
     }
 
     public function test_manager_can_list_and_filter_competencies_with_summary(): void

@@ -16,6 +16,7 @@ class EmployeeCompetency extends Model
     ];
 
     protected $casts = [
+        'proficiency_level' => 'integer',
         'assessed_at' => 'datetime',
     ];
 
