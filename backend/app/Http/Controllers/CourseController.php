@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Course;
 use App\Models\CourseModule;
 use App\Models\Lesson;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -12,17 +13,40 @@ class CourseController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Course::with(['modules.lessons', 'creator', 'enrollments']);
+        $listQuery = Course::query();
 
-        if ($request->has('category')) {
-            $query->where('category', $request->input('category'));
+        if ($request->filled('category')) {
+            $listQuery->where('category', $request->input('category'));
         }
 
-        if ($request->has('is_published')) {
-            $query->where('is_published', $request->input('is_published'));
+        if ($request->filled('is_published')) {
+            $isPublished = filter_var($request->input('is_published'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($isPublished !== null) {
+                $listQuery->where('is_published', $isPublished);
+            }
         }
 
-        return response()->json($query->paginate(20));
+        if ($request->filled('search')) {
+            $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
+            $listQuery->where(function (Builder $q) use ($search) {
+                $q->whereRaw('LOWER(title) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(description) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(category) LIKE ?', [$search]);
+            });
+        }
+
+        $summary = $this->summary($listQuery);
+
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+        $courses = $listQuery->with(['modules.lessons', 'creator'])
+            ->withCount('enrollments')
+            ->latest()
+            ->paginate($perPage);
+
+        return response()->json([
+            ...$courses->toArray(),
+            'summary' => $summary,
+        ]);
     }
 
     public function store(Request $request)
@@ -172,5 +196,15 @@ class CourseController extends Controller
         $lesson->delete();
 
         return response()->json(['message' => 'Lesson deleted successfully.']);
+    }
+
+    private function summary(Builder $query): array
+    {
+        return [
+            'total' => (int) (clone $query)->count(),
+            'published' => (int) (clone $query)->where('is_published', true)->count(),
+            'drafts' => (int) (clone $query)->where('is_published', false)->count(),
+            'modules' => (int) CourseModule::whereIn('course_id', (clone $query)->select('id'))->count(),
+        ];
     }
 }

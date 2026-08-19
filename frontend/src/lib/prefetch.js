@@ -40,7 +40,9 @@ const routeQueries = {
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/learning': [
-    { key: ['learning-data', 1], fn: () => api.get('/combined/learning-data?page=1').then((r) => r.data) },
+    { key: ['learning-courses', 1, '', '', { is_published: '' }], fn: () => api.get('/courses?page=1').then((r) => r.data) },
+    { key: ['learning-enrollments', 1, '', { employee_id: '', course_id: '', status: '' }], fn: () => api.get('/learning/enrollments?page=1').then((r) => r.data) },
+    { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/training': [
     { key: ['trainings', 1, '', { is_mandatory: '' }], fn: () => api.get('/trainings?page=1').then((r) => r.data) },

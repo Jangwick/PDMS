@@ -107,13 +107,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/courses/{course}/modules/{module}/lessons', [CourseController::class, 'addLesson']);
     Route::put('/courses/{course}/modules/{module}/lessons/{lesson}', [CourseController::class, 'updateLesson']);
     Route::delete('/courses/{course}/modules/{module}/lessons/{lesson}', [CourseController::class, 'destroyLesson']);
-    Route::get('/courses', [CourseController::class, 'index'])->middleware('cache.api:60');
+    Route::get('/courses', [CourseController::class, 'index']);
     Route::apiResource('courses', CourseController::class)->except(['index']);
 
     // Learning
-    Route::get('/learning/enrollments', [LearningController::class, 'enrollments'])->middleware('cache.api:60');
+    Route::get('/learning/enrollments', [LearningController::class, 'enrollments']);
     Route::delete('/learning/enrollments/{enrollment}', [LearningController::class, 'destroyEnrollment']);
-    Route::get('/learning/courses', [LearningController::class, 'courses'])->middleware('cache.api:60');
+    Route::get('/learning/courses', [LearningController::class, 'courses']);
     Route::post('/learning/enroll', [LearningController::class, 'enroll']);
     Route::post('/learning/complete-lesson', [LearningController::class, 'completeLesson']);
     Route::get('/learning/progress', [LearningController::class, 'progress']);
@@ -175,6 +175,6 @@ Route::middleware('auth:sanctum')->group(function () {
     // Combined endpoints (reduce concurrent API calls for pages with multiple queries)
     Route::get('/combined/recognition-data', [CombinedController::class, 'recognitionData'])->middleware('cache.api:60');
     Route::get('/combined/competency-data', [CombinedController::class, 'competencyData']);
-    Route::get('/combined/learning-data', [CombinedController::class, 'learningData'])->middleware('cache.api:60');
+    Route::get('/combined/learning-data', [CombinedController::class, 'learningData']);
     Route::get('/combined/performance-data', [CombinedController::class, 'performanceData']);
 });

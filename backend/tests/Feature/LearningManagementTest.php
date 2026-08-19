@@ -1,0 +1,168 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Course;
+use App\Models\CourseModule;
+use App\Models\Department;
+use App\Models\Employee;
+use App\Models\Enrollment;
+use App\Models\JobPosition;
+use App\Models\Lesson;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class LearningManagementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Department $department;
+    private JobPosition $position;
+    private User $manager;
+    private User $employeeUser;
+    private Employee $owner;
+    private Employee $otherEmployee;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        foreach (['Employee', 'Manager', 'HR Admin'] as $role) {
+            Role::create(['name' => $role, 'guard_name' => 'web']);
+        }
+
+        $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
+        $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
+        $this->manager = $this->userWithRole('Manager', 'manager@example.com');
+        $this->owner = $this->employee('Learning Owner', 'owner@example.com', 'EMP-001');
+        $this->otherEmployee = $this->employee('Other Employee', 'other@example.com', 'EMP-002');
+    }
+
+    public function test_manager_can_list_and_filter_courses_with_summary(): void
+    {
+        $this->course('Leadership', true);
+        $this->course('Compliance', true);
+        $this->course('Draft Course', false);
+
+        $this->withToken($this->manager->createToken('api')->plainTextToken)
+            ->getJson('/api/courses?is_published=1')
+            ->assertOk()
+            ->assertJsonPath('total', 2)
+            ->assertJsonPath('summary.total', 2)
+            ->assertJsonPath('summary.published', 2)
+            ->assertJsonPath('summary.drafts', 0);
+    }
+
+    public function test_employee_can_view_courses_but_cannot_create(): void
+    {
+        $this->course('Leadership', true);
+        $token = $this->owner->user->createToken('api')->plainTextToken;
+
+        $this->withToken($token)
+            ->getJson('/api/courses')
+            ->assertOk()
+            ->assertJsonPath('total', 1);
+
+        $this->withToken($token)
+            ->postJson('/api/courses', ['title' => 'Unauthorized'])
+            ->assertForbidden();
+    }
+
+    public function test_manager_can_manage_modules_and_lessons(): void
+    {
+        $course = $this->course('Leadership', true);
+        $token = $this->manager->createToken('api')->plainTextToken;
+
+        $moduleResponse = $this->withToken($token)
+            ->postJson("/api/courses/{$course->id}/modules", ['title' => 'Module 1'])
+            ->assertCreated()
+            ->assertJsonPath('title', 'Module 1');
+
+        $module = CourseModule::where('course_id', $course->id)->first();
+        $this->withToken($token)
+            ->postJson("/api/courses/{$course->id}/modules/{$module->id}/lessons", ['title' => 'Lesson 1'])
+            ->assertCreated()
+            ->assertJsonPath('title', 'Lesson 1');
+    }
+
+    public function test_manager_can_enroll_and_view_enrollments(): void
+    {
+        $course = $this->course('Leadership', true);
+        $token = $this->manager->createToken('api')->plainTextToken;
+
+        $this->withToken($token)
+            ->postJson('/api/learning/enroll', [
+                'employee_id' => $this->owner->id,
+                'course_id' => $course->id,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('status', 'enrolled');
+
+        $this->withToken($token)
+            ->getJson('/api/learning/enrollments')
+            ->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('summary.total', 1)
+            ->assertJsonPath('summary.enrolled', 1);
+    }
+
+    public function test_employee_cannot_enroll_without_permission(): void
+    {
+        $course = $this->course('Leadership', true);
+
+        $this->withToken($this->owner->user->createToken('api')->plainTextToken)
+            ->postJson('/api/learning/enroll', [
+                'employee_id' => $this->owner->id,
+                'course_id' => $course->id,
+            ])
+            ->assertForbidden();
+    }
+
+    public function test_employee_can_view_learning_courses(): void
+    {
+        $this->course('Leadership', true);
+        $this->course('Draft', false);
+
+        $this->withToken($this->owner->user->createToken('api')->plainTextToken)
+            ->getJson('/api/learning/courses')
+            ->assertOk()
+            ->assertJsonPath('total', 1);
+    }
+
+    private function userWithRole(string $role, string $email): User
+    {
+        $user = User::factory()->create(['email' => $email]);
+        $user->assignRole($role);
+
+        return $user;
+    }
+
+    private function employee(string $name, string $email, string $code): Employee
+    {
+        $user = $this->userWithRole('Employee', $email);
+        $user->update(['name' => $name]);
+
+        return Employee::create([
+            'user_id' => $user->id,
+            'department_id' => $this->department->id,
+            'job_position_id' => $this->position->id,
+            'employee_code' => $code,
+            'hire_date' => '2024-01-15',
+            'status' => 'active',
+        ]);
+    }
+
+    private function course(string $title, bool $isPublished): Course
+    {
+        return Course::create([
+            'title' => $title,
+            'description' => 'Description for '.$title,
+            'category' => 'Soft Skills',
+            'duration_minutes' => 60,
+            'is_published' => $isPublished,
+            'created_by' => $this->manager->id,
+        ]);
+    }
+}

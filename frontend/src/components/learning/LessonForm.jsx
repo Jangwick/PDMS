@@ -1,75 +1,100 @@
-export default function LessonForm({
-  form,
-  setForm,
-  formError,
-  editingId,
-  isPending,
-  onSubmit,
-  onCancel,
-}) {
+const fieldClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
+
+function Field({ label, htmlFor, children }) {
   return (
-    <form onSubmit={onSubmit}>
+    <div>
+      <label htmlFor={htmlFor} className="text-xs font-semibold text-slate-700">
+        {label}
+      </label>
+      {children}
+    </div>
+  )
+}
+
+export default function LessonForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel }) {
+  const update = (field) => (event) => setForm({ ...form, [field]: event.target.value })
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-5">
       {formError && (
-        <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm flex items-center gap-2">
-          <i className="fa-solid fa-circle-exclamation"></i>
+        <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <i className="fa-solid fa-circle-exclamation mt-0.5" aria-hidden="true" />
           {formError}
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+      <Field label="Lesson title" htmlFor="lesson-title">
         <input
+          id="lesson-title"
           required
-          placeholder="Lesson title"
           value={form.title}
-          onChange={(e) => setForm({ ...form, title: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
+          onChange={update('title')}
+          placeholder="e.g. Variables and Data Types"
+          className={fieldClass}
         />
-        <input
-          type="number"
-          min="0"
-          placeholder="Duration (minutes)"
-          value={form.duration_minutes}
-          onChange={(e) => setForm({ ...form, duration_minutes: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        />
-        <input
-          type="number"
-          min="0"
-          placeholder="Order index"
-          value={form.order_index}
-          onChange={(e) => setForm({ ...form, order_index: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        />
-        <input
-          type="url"
-          placeholder="Video URL (optional)"
-          value={form.video_url}
-          onChange={(e) => setForm({ ...form, video_url: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
-        />
-        <textarea
-          rows="3"
-          placeholder="Content (optional)"
-          value={form.content}
-          onChange={(e) => setForm({ ...form, content: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
-        ></textarea>
+      </Field>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Duration (minutes)" htmlFor="lesson-duration">
+          <input
+            id="lesson-duration"
+            type="number"
+            min="0"
+            value={form.duration_minutes}
+            onChange={update('duration_minutes')}
+            className={fieldClass}
+          />
+        </Field>
+
+        <Field label="Order index" htmlFor="lesson-order">
+          <input
+            id="lesson-order"
+            type="number"
+            min="0"
+            value={form.order_index}
+            onChange={update('order_index')}
+            className={fieldClass}
+          />
+        </Field>
       </div>
 
-      <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="bg-brand-blue hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-70"
-        >
-          {isPending ? 'Saving...' : editingId ? 'Update Lesson' : 'Save Lesson'}
-        </button>
+      <Field label="Video URL" htmlFor="lesson-video">
+        <input
+          id="lesson-video"
+          type="url"
+          value={form.video_url}
+          onChange={update('video_url')}
+          placeholder="https://..."
+          className={fieldClass}
+        />
+      </Field>
+
+      <Field label="Content" htmlFor="lesson-content">
+        <textarea
+          id="lesson-content"
+          rows="3"
+          value={form.content}
+          onChange={update('content')}
+          placeholder="Lesson content, notes, or transcript"
+          className={fieldClass}
+        />
+      </Field>
+
+      <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
         <button
           type="button"
           onClick={onCancel}
-          className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
           Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={isPending || !form.title}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60"
+        >
+          <i className={`fa-solid ${isPending ? 'fa-circle-notch animate-spin' : 'fa-floppy-disk'}`} aria-hidden="true" />
+          {isPending ? 'Saving...' : editingId ? 'Update lesson' : 'Create lesson'}
         </button>
       </div>
     </form>

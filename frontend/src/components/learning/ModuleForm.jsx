@@ -1,53 +1,65 @@
-export default function ModuleForm({
-  form,
-  setForm,
-  formError,
-  editingId,
-  isPending,
-  onSubmit,
-  onCancel,
-}) {
+const fieldClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
+
+function Field({ label, htmlFor, children }) {
   return (
-    <form onSubmit={onSubmit}>
+    <div>
+      <label htmlFor={htmlFor} className="text-xs font-semibold text-slate-700">
+        {label}
+      </label>
+      {children}
+    </div>
+  )
+}
+
+export default function ModuleForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel }) {
+  const update = (field) => (event) => setForm({ ...form, [field]: event.target.value })
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-5">
       {formError && (
-        <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm flex items-center gap-2">
-          <i className="fa-solid fa-circle-exclamation"></i>
+        <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <i className="fa-solid fa-circle-exclamation mt-0.5" aria-hidden="true" />
           {formError}
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+      <Field label="Module title" htmlFor="module-title">
         <input
+          id="module-title"
           required
-          placeholder="Module title"
           value={form.title}
-          onChange={(e) => setForm({ ...form, title: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
+          onChange={update('title')}
+          placeholder="e.g. Getting Started"
+          className={fieldClass}
         />
+      </Field>
+
+      <Field label="Order index" htmlFor="module-order">
         <input
+          id="module-order"
           type="number"
           min="0"
-          placeholder="Order index"
           value={form.order_index}
-          onChange={(e) => setForm({ ...form, order_index: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
+          onChange={update('order_index')}
+          className={fieldClass}
         />
-      </div>
+      </Field>
 
-      <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="bg-brand-blue hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-70"
-        >
-          {isPending ? 'Saving...' : editingId ? 'Update Module' : 'Save Module'}
-        </button>
+      <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
         <button
           type="button"
           onClick={onCancel}
-          className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
           Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={isPending || !form.title}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60"
+        >
+          <i className={`fa-solid ${isPending ? 'fa-circle-notch animate-spin' : 'fa-floppy-disk'}`} aria-hidden="true" />
+          {isPending ? 'Saving...' : editingId ? 'Update module' : 'Create module'}
         </button>
       </div>
     </form>

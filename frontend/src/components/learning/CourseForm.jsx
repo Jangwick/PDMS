@@ -1,81 +1,107 @@
-export default function CourseForm({
-  form,
-  setForm,
-  formError,
-  editingId,
-  isPending,
-  onSubmit,
-  onCancel,
-}) {
+import { courseCategories } from '../../lib/learning'
+
+const fieldClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
+
+function Field({ label, htmlFor, children }) {
   return (
-    <form onSubmit={onSubmit}>
+    <div>
+      <label htmlFor={htmlFor} className="text-xs font-semibold text-slate-700">
+        {label}
+      </label>
+      {children}
+    </div>
+  )
+}
+
+export default function CourseForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel }) {
+  const update = (field) => (event) =>
+    setForm({ ...form, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-5">
       {formError && (
-        <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm flex items-center gap-2">
-          <i className="fa-solid fa-circle-exclamation"></i>
+        <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <i className="fa-solid fa-circle-exclamation mt-0.5" aria-hidden="true" />
           {formError}
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+      <Field label="Course title" htmlFor="course-title">
         <input
+          id="course-title"
           required
-          placeholder="Course title"
+          maxLength={255}
           value={form.title}
-          onChange={(e) => setForm({ ...form, title: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
+          onChange={update('title')}
+          placeholder="e.g. Advanced React Patterns"
+          className={fieldClass}
         />
-        <select
-          value={form.category}
-          onChange={(e) => setForm({ ...form, category: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        >
-          <option value="">Select category</option>
-          <option value="Technical">Technical</option>
-          <option value="Soft Skills">Soft Skills</option>
-          <option value="Leadership">Leadership</option>
-          <option value="Compliance">Compliance</option>
-          <option value="Onboarding">Onboarding</option>
-        </select>
-        <input
-          type="number"
-          min="0"
-          placeholder="Duration (minutes)"
-          value={form.duration_minutes}
-          onChange={(e) => setForm({ ...form, duration_minutes: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        />
-        <textarea
-          rows="3"
-          placeholder="Description"
-          value={form.description}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
-        ></textarea>
-        <label className="flex items-center gap-2 text-sm text-slate-700">
+      </Field>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Category" htmlFor="course-category">
+          <select id="course-category" value={form.category} onChange={update('category')} className={fieldClass}>
+            <option value="">Select category</option>
+            {courseCategories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <Field label="Duration (minutes)" htmlFor="course-duration">
           <input
-            type="checkbox"
-            checked={form.is_published}
-            onChange={(e) => setForm({ ...form, is_published: e.target.checked })}
-            className="w-4 h-4 rounded border-slate-300 text-brand-blue focus:ring-brand-blue"
+            id="course-duration"
+            type="number"
+            min="0"
+            value={form.duration_minutes}
+            onChange={update('duration_minutes')}
+            placeholder="Total course duration"
+            className={fieldClass}
           />
-          Published
-        </label>
+        </Field>
       </div>
 
-      <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="bg-brand-blue hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-70"
-        >
-          {isPending ? 'Saving...' : editingId ? 'Update Course' : 'Save Course'}
-        </button>
+      <Field label="Description" htmlFor="course-description">
+        <textarea
+          id="course-description"
+          rows="3"
+          value={form.description}
+          onChange={update('description')}
+          placeholder="What learners will gain"
+          className={fieldClass}
+        />
+      </Field>
+
+      <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+        <input
+          type="checkbox"
+          checked={form.is_published}
+          onChange={update('is_published')}
+          className="h-4 w-4 rounded border-slate-300 text-brand-blue focus:ring-brand-blue"
+        />
+        <div>
+          <p className="text-sm font-semibold text-slate-700">Published</p>
+          <p className="text-xs text-slate-500">Make this course visible to employees.</p>
+        </div>
+      </label>
+
+      <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
         <button
           type="button"
           onClick={onCancel}
-          className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
           Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={isPending || !form.title}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60"
+        >
+          <i className={`fa-solid ${isPending ? 'fa-circle-notch animate-spin' : 'fa-floppy-disk'}`} aria-hidden="true" />
+          {isPending ? 'Saving...' : editingId ? 'Update course' : 'Create course'}
         </button>
       </div>
     </form>

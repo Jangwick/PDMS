@@ -6,31 +6,48 @@ use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\Progress;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class LearningController extends Controller
 {
     /**
-     * List all enrollments (managers+) or filtered by employee.
+     * List all enrollments (managers+) or filtered by employee/course/status.
      */
     public function enrollments(Request $request)
     {
-        $query = Enrollment::with(['employee.user', 'course']);
+        $listQuery = Enrollment::with(['employee.user', 'course']);
 
-        if ($request->has('employee_id')) {
-            $query->where('employee_id', $request->input('employee_id'));
+        if ($request->filled('employee_id')) {
+            $listQuery->where('employee_id', $request->input('employee_id'));
         }
 
-        if ($request->has('course_id')) {
-            $query->where('course_id', $request->input('course_id'));
+        if ($request->filled('course_id')) {
+            $listQuery->where('course_id', $request->input('course_id'));
         }
 
-        if ($request->has('status')) {
-            $query->where('status', $request->input('status'));
+        if ($request->filled('status')) {
+            $listQuery->where('status', $request->input('status'));
         }
 
-        return response()->json($query->paginate(20));
+        if ($request->filled('search')) {
+            $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
+            $listQuery->where(function (Builder $q) use ($search) {
+                $q->whereHas('employee.user', fn (Builder $employee) => $employee->whereRaw('LOWER(name) LIKE ?', [$search]))
+                    ->orWhereHas('course', fn (Builder $course) => $course->whereRaw('LOWER(title) LIKE ?', [$search]));
+            });
+        }
+
+        $summary = $this->summary($listQuery);
+
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+        $enrollments = $listQuery->latest('enrolled_at')->paginate($perPage);
+
+        return response()->json([
+            ...$enrollments->toArray(),
+            'summary' => $summary,
+        ]);
     }
 
     /**
@@ -50,10 +67,9 @@ class LearningController extends Controller
      */
     public function courses(Request $request)
     {
-        $query = Course::where('is_published', true)
-            ->with(['modules.lessons', 'creator']);
+        $query = Course::where('is_published', true)->with(['modules.lessons', 'creator']);
 
-        if ($request->has('category')) {
+        if ($request->filled('category')) {
             $query->where('category', $request->input('category'));
         }
 
@@ -61,10 +77,12 @@ class LearningController extends Controller
     }
 
     /**
-     * Enroll the authenticated employee in a course.
+     * Enroll an employee in a course.
      */
     public function enroll(Request $request)
     {
+        $this->requireManagerOrHigher($request);
+
         $validated = $request->validate([
             'employee_id' => 'required|exists:employees,id',
             'course_id' => 'required|exists:courses,id',
@@ -76,7 +94,7 @@ class LearningController extends Controller
                 'course_id' => $validated['course_id'],
             ],
             [
-                'status' => 'active',
+                'status' => 'enrolled',
                 'enrolled_at' => now(),
             ]
         );
@@ -152,5 +170,21 @@ class LearningController extends Controller
                 'completed_at' => now(),
             ]);
         }
+    }
+
+    private function summary(Builder $query): array
+    {
+        $statusCounts = (clone $query)
+            ->selectRaw('status, count(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
+        return [
+            'total' => (int) $statusCounts->sum(),
+            'enrolled' => (int) ($statusCounts['enrolled'] ?? 0),
+            'in_progress' => (int) ($statusCounts['in_progress'] ?? 0),
+            'completed' => (int) ($statusCounts['completed'] ?? 0),
+            'dropped' => (int) ($statusCounts['dropped'] ?? 0),
+        ];
     }
 }

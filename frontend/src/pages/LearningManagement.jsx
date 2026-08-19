@@ -1,14 +1,47 @@
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
+import ConfirmDialog from '../components/ui/ConfirmDialog'
+import Pagination from '../components/ui/Pagination'
+import CourseCard from '../components/learning/CourseCard'
+import EnrollmentCard from '../components/learning/EnrollmentCard'
 import CourseForm from '../components/learning/CourseForm'
 import ModuleForm from '../components/learning/ModuleForm'
 import LessonForm from '../components/learning/LessonForm'
 import EnrollmentForm from '../components/learning/EnrollmentForm'
-import ConfirmDialog from '../components/ui/ConfirmDialog'
-import Pagination from '../components/ui/Pagination'
+import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
+import { courseCategories } from '../lib/learning'
+
+function asList(value) {
+  if (Array.isArray(value)) return value
+  if (Array.isArray(value?.data)) return value.data
+  if (Array.isArray(value?.data?.data)) return value.data.data
+  return []
+}
+
+function apiError(error, fallback) {
+  const validationErrors = error?.response?.data?.errors
+  if (validationErrors) return Object.values(validationErrors).flat()[0]
+  return error?.response?.data?.message || fallback
+}
+
+function SummaryCard({ label, value, icon, tone, loading }) {
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+          {loading ? <div className="mt-2 h-7 w-12 animate-pulse rounded bg-slate-100" /> : <p className="mt-1 text-2xl font-bold text-slate-900">{value}</p>}
+        </div>
+        <span className={`flex h-10 w-10 items-center justify-center rounded-lg ${tone}`}>
+          <i className={`fa-solid ${icon}`} aria-hidden="true" />
+        </span>
+      </div>
+    </article>
+  )
+}
 
 const initialCourseForm = {
   title: '',
@@ -36,146 +69,129 @@ const initialEnrollmentForm = {
   course_id: '',
 }
 
-const enrollmentStatusColors = {
-  enrolled: 'bg-blue-50 text-brand-blue',
-  in_progress: 'bg-amber-50 text-amber-600',
-  completed: 'bg-emerald-50 text-emerald-600',
-  dropped: 'bg-red-50 text-brand-red',
-}
-
 export default function LearningManagement() {
   const queryClient = useQueryClient()
+  const { roles } = useAuthStore()
+  const canManage = roles.some((role) => ['Manager', 'HR Admin', 'System Admin'].includes(typeof role === 'string' ? role : role?.name))
+
   const [activeTab, setActiveTab] = useState('courses')
+
+  const [coursePage, setCoursePage] = useState(1)
+  const [courseSearchInput, setCourseSearchInput] = useState('')
+  const [courseSearch, setCourseSearch] = useState('')
+  const [courseCategory, setCourseCategory] = useState('')
+  const [coursePublished, setCoursePublished] = useState('')
+
+  const [enrollmentPage, setEnrollmentPage] = useState(1)
+  const [enrollmentSearchInput, setEnrollmentSearchInput] = useState('')
+  const [enrollmentSearch, setEnrollmentSearch] = useState('')
+  const [enrollmentEmployeeId, setEnrollmentEmployeeId] = useState('')
+  const [enrollmentCourseId, setEnrollmentCourseId] = useState('')
+  const [enrollmentStatus, setEnrollmentStatus] = useState('')
+
   const [courseModal, setCourseModal] = useState(false)
   const [moduleModal, setModuleModal] = useState(false)
   const [lessonModal, setLessonModal] = useState(false)
   const [enrollmentModal, setEnrollmentModal] = useState(false)
+
   const [editingCourseId, setEditingCourseId] = useState(null)
   const [editingModuleId, setEditingModuleId] = useState(null)
   const [editingLessonId, setEditingLessonId] = useState(null)
   const [selectedCourseId, setSelectedCourseId] = useState(null)
   const [selectedModuleId, setSelectedModuleId] = useState(null)
+
   const [courseForm, setCourseForm] = useState(initialCourseForm)
   const [moduleForm, setModuleForm] = useState(initialModuleForm)
   const [lessonForm, setLessonForm] = useState(initialLessonForm)
   const [enrollmentForm, setEnrollmentForm] = useState(initialEnrollmentForm)
+
   const [courseError, setCourseError] = useState('')
   const [moduleError, setModuleError] = useState('')
   const [lessonError, setLessonError] = useState('')
   const [enrollmentError, setEnrollmentError] = useState('')
-  const [expandedCourse, setExpandedCourse] = useState(null)
-  const [expandedModule, setExpandedModule] = useState(null)
-  const [deleteTarget, setDeleteTarget] = useState(null)
-  const [page, setPage] = useState(1)
 
-  // Queries
-  const { data: combined, isLoading: coursesLoading } = useQuery({
-    queryKey: ['learning-data', page],
-    queryFn: async () => {
-      const { data } = await api.get(`/combined/learning-data?page=${page}`)
-      return data
-    },
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [notice, setNotice] = useState(null)
+
+  useEffect(() => {
+    const timeout = setTimeout(() => { setCourseSearch(courseSearchInput.trim()); setCoursePage(1) }, 350)
+    return () => clearTimeout(timeout)
+  }, [courseSearchInput])
+
+  useEffect(() => { setCoursePage(1) }, [courseCategory, coursePublished])
+
+  useEffect(() => {
+    const timeout = setTimeout(() => { setEnrollmentSearch(enrollmentSearchInput.trim()); setEnrollmentPage(1) }, 350)
+    return () => clearTimeout(timeout)
+  }, [enrollmentSearchInput])
+
+  useEffect(() => { setEnrollmentPage(1) }, [enrollmentEmployeeId, enrollmentCourseId, enrollmentStatus])
+
+  const courseParams = useMemo(() => {
+    const query = new URLSearchParams({ page: String(coursePage) })
+    if (courseSearch) query.set('search', courseSearch)
+    if (courseCategory) query.set('category', courseCategory)
+    if (coursePublished !== '') query.set('is_published', coursePublished)
+    return query.toString()
+  }, [coursePage, courseSearch, courseCategory, coursePublished])
+
+  const enrollmentParams = useMemo(() => {
+    const query = new URLSearchParams({ page: String(enrollmentPage) })
+    if (enrollmentSearch) query.set('search', enrollmentSearch)
+    if (enrollmentEmployeeId) query.set('employee_id', enrollmentEmployeeId)
+    if (enrollmentCourseId) query.set('course_id', enrollmentCourseId)
+    if (enrollmentStatus) query.set('status', enrollmentStatus)
+    return query.toString()
+  }, [enrollmentPage, enrollmentSearch, enrollmentEmployeeId, enrollmentCourseId, enrollmentStatus])
+
+  const {
+    data: courses,
+    isLoading: coursesLoading,
+    isFetching: coursesFetching,
+    isError: coursesError,
+    error: coursesErrorObj,
+    refetch: refetchCourses,
+  } = useQuery({
+    queryKey: ['learning-courses', coursePage, courseSearch, courseCategory, { is_published: coursePublished }],
+    queryFn: async () => (await api.get(`/courses?${courseParams}`)).data,
     placeholderData: keepPreviousData,
   })
 
-  const courses = combined?.courses
-  const enrollments = combined?.enrollments
-  const employees = combined?.employees
-
-  // Course mutations
-  const createCourse = useMutation({
-    mutationFn: (payload) => api.post('/courses', payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
-      resetCourseForm()
-    },
-    onError: (err) => setCourseError(err?.response?.data?.message || 'Failed to create course.'),
+  const {
+    data: enrollments,
+    isLoading: enrollmentsLoading,
+    isFetching: enrollmentsFetching,
+    isError: enrollmentsError,
+    error: enrollmentsErrorObj,
+    refetch: refetchEnrollments,
+  } = useQuery({
+    queryKey: ['learning-enrollments', enrollmentPage, enrollmentSearch, { employee_id: enrollmentEmployeeId, course_id: enrollmentCourseId, status: enrollmentStatus }],
+    queryFn: async () => (await api.get(`/learning/enrollments?${enrollmentParams}`)).data,
+    placeholderData: keepPreviousData,
+    enabled: activeTab === 'enrollments',
   })
 
-  const updateCourse = useMutation({
-    mutationFn: ({ id, payload }) => api.put(`/courses/${id}`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
-      resetCourseForm()
-    },
-    onError: (err) => setCourseError(err?.response?.data?.message || 'Failed to update course.'),
+  const { data: employeeSelect } = useQuery({
+    queryKey: ['employees-select'],
+    queryFn: async () => (await api.get('/employees?per_page=100')).data,
   })
 
-  const deleteCourse = useMutation({
-    mutationFn: (id) => api.delete(`/courses/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['learning-data'] }),
-  })
+  const employeeList = asList(employeeSelect)
+  const courseList = asList(courses)
+  const enrollmentList = asList(enrollments)
 
-  // Module mutations
-  const createModule = useMutation({
-    mutationFn: ({ courseId, payload }) => api.post(`/courses/${courseId}/modules`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
-      resetModuleForm()
-    },
-    onError: (err) => setModuleError(err?.response?.data?.message || 'Failed to create module.'),
-  })
+  const courseSummary = courses?.summary || {}
+  const enrollmentSummary = enrollments?.summary || {}
 
-  const updateModule = useMutation({
-    mutationFn: ({ courseId, moduleId, payload }) =>
-      api.put(`/courses/${courseId}/modules/${moduleId}`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
-      resetModuleForm()
-    },
-    onError: (err) => setModuleError(err?.response?.data?.message || 'Failed to update module.'),
-  })
+  const showNotice = (message, type = 'success') => {
+    setNotice({ message, type })
+    setTimeout(() => setNotice(null), 4000)
+  }
 
-  const deleteModule = useMutation({
-    mutationFn: ({ courseId, moduleId }) =>
-      api.delete(`/courses/${courseId}/modules/${moduleId}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['learning-data'] }),
-  })
+  const refreshCourses = () => queryClient.invalidateQueries({ queryKey: ['learning-courses'] })
+  const refreshEnrollments = () => queryClient.invalidateQueries({ queryKey: ['learning-enrollments'] })
+  const refreshAll = () => { refreshCourses(); refreshEnrollments() }
 
-  // Lesson mutations
-  const createLesson = useMutation({
-    mutationFn: ({ courseId, moduleId, payload }) =>
-      api.post(`/courses/${courseId}/modules/${moduleId}/lessons`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
-      resetLessonForm()
-    },
-    onError: (err) => setLessonError(err?.response?.data?.message || 'Failed to create lesson.'),
-  })
-
-  const updateLesson = useMutation({
-    mutationFn: ({ courseId, moduleId, lessonId, payload }) =>
-      api.put(`/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
-      resetLessonForm()
-    },
-    onError: (err) => setLessonError(err?.response?.data?.message || 'Failed to update lesson.'),
-  })
-
-  const deleteLesson = useMutation({
-    mutationFn: ({ courseId, moduleId, lessonId }) =>
-      api.delete(`/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['learning-data'] }),
-  })
-
-  // Enrollment mutations
-  const createEnrollment = useMutation({
-    mutationFn: (payload) => api.post('/learning/enroll', payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['learning-data'] })
-      resetEnrollmentForm()
-    },
-    onError: (err) =>
-      setEnrollmentError(err?.response?.data?.message || 'Failed to enroll employee.'),
-  })
-
-  const deleteEnrollment = useMutation({
-    mutationFn: (id) => api.delete(`/learning/enrollments/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['learning-data'] }),
-  })
-
-  // Reset functions
   const resetCourseForm = () => {
     setCourseForm(initialCourseForm)
     setCourseError('')
@@ -206,7 +222,72 @@ export default function LearningManagement() {
     setEnrollmentModal(false)
   }
 
-  // Edit starters
+  const createCourse = useMutation({
+    mutationFn: (payload) => api.post('/courses', payload),
+    onSuccess: () => { refreshAll(); resetCourseForm(); showNotice('Course created successfully.') },
+    onError: (err) => setCourseError(apiError(err, 'Failed to create course.')),
+  })
+
+  const updateCourse = useMutation({
+    mutationFn: ({ id, payload }) => api.put(`/courses/${id}`, payload),
+    onSuccess: () => { refreshAll(); resetCourseForm(); showNotice('Course updated successfully.') },
+    onError: (err) => setCourseError(apiError(err, 'Failed to update course.')),
+  })
+
+  const deleteCourse = useMutation({
+    mutationFn: (id) => api.delete(`/courses/${id}`),
+    onSuccess: () => { refreshAll(); showNotice('Course deleted successfully.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to delete course.'), 'error'),
+  })
+
+  const createModule = useMutation({
+    mutationFn: ({ courseId, payload }) => api.post(`/courses/${courseId}/modules`, payload),
+    onSuccess: () => { refreshAll(); resetModuleForm(); showNotice('Module created successfully.') },
+    onError: (err) => setModuleError(apiError(err, 'Failed to create module.')),
+  })
+
+  const updateModule = useMutation({
+    mutationFn: ({ courseId, moduleId, payload }) => api.put(`/courses/${courseId}/modules/${moduleId}`, payload),
+    onSuccess: () => { refreshAll(); resetModuleForm(); showNotice('Module updated successfully.') },
+    onError: (err) => setModuleError(apiError(err, 'Failed to update module.')),
+  })
+
+  const deleteModule = useMutation({
+    mutationFn: ({ courseId, moduleId }) => api.delete(`/courses/${courseId}/modules/${moduleId}`),
+    onSuccess: () => { refreshAll(); showNotice('Module deleted successfully.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to delete module.'), 'error'),
+  })
+
+  const createLesson = useMutation({
+    mutationFn: ({ courseId, moduleId, payload }) => api.post(`/courses/${courseId}/modules/${moduleId}/lessons`, payload),
+    onSuccess: () => { refreshAll(); resetLessonForm(); showNotice('Lesson created successfully.') },
+    onError: (err) => setLessonError(apiError(err, 'Failed to create lesson.')),
+  })
+
+  const updateLesson = useMutation({
+    mutationFn: ({ courseId, moduleId, lessonId, payload }) => api.put(`/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}`, payload),
+    onSuccess: () => { refreshAll(); resetLessonForm(); showNotice('Lesson updated successfully.') },
+    onError: (err) => setLessonError(apiError(err, 'Failed to update lesson.')),
+  })
+
+  const deleteLesson = useMutation({
+    mutationFn: ({ courseId, moduleId, lessonId }) => api.delete(`/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}`),
+    onSuccess: () => { refreshAll(); showNotice('Lesson deleted successfully.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to delete lesson.'), 'error'),
+  })
+
+  const createEnrollment = useMutation({
+    mutationFn: (payload) => api.post('/learning/enroll', payload),
+    onSuccess: () => { refreshAll(); resetEnrollmentForm(); showNotice('Enrollment created successfully.') },
+    onError: (err) => setEnrollmentError(apiError(err, 'Failed to enroll employee.')),
+  })
+
+  const deleteEnrollment = useMutation({
+    mutationFn: (id) => api.delete(`/learning/enrollments/${id}`),
+    onSuccess: () => { refreshAll(); showNotice('Enrollment removed successfully.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to remove enrollment.'), 'error'),
+  })
+
   const startCourseEdit = (course) => {
     setCourseForm({
       title: course.title,
@@ -220,18 +301,15 @@ export default function LearningManagement() {
     setCourseModal(true)
   }
 
-  const startModuleEdit = (courseId, module) => {
-    setModuleForm({
-      title: module.title,
-      order_index: module.order_index,
-    })
+  const startModuleEdit = (course, module) => {
+    setModuleForm({ title: module.title, order_index: module.order_index })
     setEditingModuleId(module.id)
-    setSelectedCourseId(courseId)
+    setSelectedCourseId(course.id)
     setModuleError('')
     setModuleModal(true)
   }
 
-  const startLessonEdit = (courseId, moduleId, lesson) => {
+  const startLessonEdit = (course, module, lesson) => {
     setLessonForm({
       title: lesson.title,
       content: lesson.content || '',
@@ -240,60 +318,45 @@ export default function LearningManagement() {
       duration_minutes: lesson.duration_minutes || '',
     })
     setEditingLessonId(lesson.id)
-    setSelectedCourseId(courseId)
-    setSelectedModuleId(moduleId)
+    setSelectedCourseId(course.id)
+    setSelectedModuleId(module.id)
     setLessonError('')
     setLessonModal(true)
   }
 
-  // Submit handlers
-  const handleCourseSubmit = (e) => {
-    e.preventDefault()
+  const submitCourse = (event) => {
+    event.preventDefault()
     setCourseError('')
     const payload = {
       ...courseForm,
       duration_minutes: courseForm.duration_minutes ? Number(courseForm.duration_minutes) : 0,
     }
-    if (editingCourseId) {
-      updateCourse.mutate({ id: editingCourseId, payload })
-    } else {
-      createCourse.mutate(payload)
-    }
+    if (editingCourseId) updateCourse.mutate({ id: editingCourseId, payload })
+    else createCourse.mutate(payload)
   }
 
-  const handleModuleSubmit = (e) => {
-    e.preventDefault()
+  const submitModule = (event) => {
+    event.preventDefault()
     setModuleError('')
     const payload = { ...moduleForm, order_index: Number(moduleForm.order_index) || 0 }
-    if (editingModuleId) {
-      updateModule.mutate({ courseId: selectedCourseId, moduleId: editingModuleId, payload })
-    } else {
-      createModule.mutate({ courseId: selectedCourseId, payload })
-    }
+    if (editingModuleId) updateModule.mutate({ courseId: selectedCourseId, moduleId: editingModuleId, payload })
+    else createModule.mutate({ courseId: selectedCourseId, payload })
   }
 
-  const handleLessonSubmit = (e) => {
-    e.preventDefault()
+  const submitLesson = (event) => {
+    event.preventDefault()
     setLessonError('')
     const payload = {
       ...lessonForm,
       order_index: Number(lessonForm.order_index) || 0,
       duration_minutes: lessonForm.duration_minutes ? Number(lessonForm.duration_minutes) : 0,
     }
-    if (editingLessonId) {
-      updateLesson.mutate({
-        courseId: selectedCourseId,
-        moduleId: selectedModuleId,
-        lessonId: editingLessonId,
-        payload,
-      })
-    } else {
-      createLesson.mutate({ courseId: selectedCourseId, moduleId: selectedModuleId, payload })
-    }
+    if (editingLessonId) updateLesson.mutate({ courseId: selectedCourseId, moduleId: selectedModuleId, lessonId: editingLessonId, payload })
+    else createLesson.mutate({ courseId: selectedCourseId, moduleId: selectedModuleId, payload })
   }
 
-  const handleEnrollmentSubmit = (e) => {
-    e.preventDefault()
+  const submitEnrollment = (event) => {
+    event.preventDefault()
     setEnrollmentError('')
     createEnrollment.mutate({
       employee_id: Number(enrollmentForm.employee_id),
@@ -301,449 +364,404 @@ export default function LearningManagement() {
     })
   }
 
-  // Delete handlers
-  const handleDeleteCourse = (course) => {
-    setDeleteTarget({ type: 'course', id: course.id, name: course.title })
+  const handleAddModule = (course) => {
+    resetModuleForm()
+    setSelectedCourseId(course.id)
+    setModuleModal(true)
   }
 
-  const handleDeleteModule = (courseId, module) => {
-    setDeleteTarget({ type: 'module', courseId, id: module.id, name: module.title })
+  const handleAddLesson = (course, module) => {
+    resetLessonForm()
+    setSelectedCourseId(course.id)
+    setSelectedModuleId(module.id)
+    setLessonModal(true)
   }
 
-  const handleDeleteLesson = (courseId, moduleId, lesson) => {
-    setDeleteTarget({ type: 'lesson', courseId, moduleId, id: lesson.id, name: lesson.title })
-  }
+  const handleDeleteCourse = (course) => setDeleteTarget({ type: 'course', id: course.id, name: course.title })
+  const handleDeleteModule = (course, module) => setDeleteTarget({ type: 'module', courseId: course.id, id: module.id, name: module.title })
+  const handleDeleteLesson = (course, module, lesson) => setDeleteTarget({ type: 'lesson', courseId: course.id, moduleId: module.id, id: lesson.id, name: lesson.title })
+  const handleDeleteEnrollment = (enrollment) => setDeleteTarget({ type: 'enrollment', id: enrollment.id, name: enrollment.employee?.user?.name || 'this employee', course: enrollment.course?.title || 'this course' })
 
-  const handleDeleteEnrollment = (enrollment) => {
-    const name = enrollment.employee?.user?.name || 'this employee'
-    const course = enrollment.course?.title || 'this course'
-    setDeleteTarget({ type: 'enrollment', id: enrollment.id, name, course })
-  }
-
-  const handleConfirmDelete = () => {
+  const confirmDelete = () => {
     if (!deleteTarget) return
-    if (deleteTarget.type === 'course') {
-      deleteCourse.mutate(deleteTarget.id)
-    } else if (deleteTarget.type === 'module') {
-      deleteModule.mutate({ courseId: deleteTarget.courseId, moduleId: deleteTarget.id })
-    } else if (deleteTarget.type === 'lesson') {
-      deleteLesson.mutate({
-        courseId: deleteTarget.courseId,
-        moduleId: deleteTarget.moduleId,
-        lessonId: deleteTarget.id,
-      })
-    } else if (deleteTarget.type === 'enrollment') {
-      deleteEnrollment.mutate(deleteTarget.id)
+    switch (deleteTarget.type) {
+      case 'course':
+        deleteCourse.mutate(deleteTarget.id)
+        break
+      case 'module':
+        deleteModule.mutate({ courseId: deleteTarget.courseId, moduleId: deleteTarget.id })
+        break
+      case 'lesson':
+        deleteLesson.mutate({ courseId: deleteTarget.courseId, moduleId: deleteTarget.moduleId, lessonId: deleteTarget.id })
+        break
+      case 'enrollment':
+        deleteEnrollment.mutate(deleteTarget.id)
+        break
     }
     setDeleteTarget(null)
   }
 
   const deleteDialogProps = () => {
     if (!deleteTarget) return {}
-    if (deleteTarget.type === 'course') {
-      return {
-        title: 'Delete Course',
-        message: `Delete course "${deleteTarget.name}"?`,
-        confirmLabel: 'Delete',
-      }
-    } else if (deleteTarget.type === 'module') {
-      return {
-        title: 'Delete Module',
-        message: `Delete module "${deleteTarget.name}"?`,
-        confirmLabel: 'Delete',
-      }
-    } else if (deleteTarget.type === 'lesson') {
-      return {
-        title: 'Delete Lesson',
-        message: `Delete lesson "${deleteTarget.name}"?`,
-        confirmLabel: 'Delete',
-      }
-    } else if (deleteTarget.type === 'enrollment') {
-      return {
-        title: 'Remove Enrollment',
-        message: `Remove ${deleteTarget.name} from "${deleteTarget.course}"?`,
-        confirmLabel: 'Remove',
-      }
-    }
+    if (deleteTarget.type === 'course') return { title: 'Delete Course', message: `Delete course "${deleteTarget.name}"?`, confirmLabel: 'Delete' }
+    if (deleteTarget.type === 'module') return { title: 'Delete Module', message: `Delete module "${deleteTarget.name}"?`, confirmLabel: 'Delete' }
+    if (deleteTarget.type === 'lesson') return { title: 'Delete Lesson', message: `Delete lesson "${deleteTarget.name}"?`, confirmLabel: 'Delete' }
+    if (deleteTarget.type === 'enrollment') return { title: 'Remove Enrollment', message: `Remove ${deleteTarget.name} from "${deleteTarget.course}"?`, confirmLabel: 'Remove' }
     return {}
   }
 
-  // Add button handlers
-  const handleAddClick = () => {
-    if (activeTab === 'courses') {
-      resetCourseForm()
-      setCourseModal(true)
-    } else if (activeTab === 'enrollments') {
-      resetEnrollmentForm()
-      setEnrollmentModal(true)
-    }
+  const clearCourseFilters = () => {
+    setCourseSearchInput('')
+    setCourseSearch('')
+    setCourseCategory('')
+    setCoursePublished('')
+    setCoursePage(1)
   }
 
-  const handleAddModule = (courseId) => {
-    resetModuleForm()
-    setSelectedCourseId(courseId)
-    setModuleModal(true)
+  const clearEnrollmentFilters = () => {
+    setEnrollmentSearchInput('')
+    setEnrollmentSearch('')
+    setEnrollmentEmployeeId('')
+    setEnrollmentCourseId('')
+    setEnrollmentStatus('')
+    setEnrollmentPage(1)
   }
 
-  const handleAddLesson = (courseId, moduleId) => {
-    resetLessonForm()
-    setSelectedCourseId(courseId)
-    setSelectedModuleId(moduleId)
-    setLessonModal(true)
-  }
+  const courseSummaryCards = [
+    { label: 'Total courses', value: courseSummary.total ?? 0, icon: 'fa-book-open', tone: 'bg-slate-100 text-slate-700' },
+    { label: 'Published', value: courseSummary.published ?? 0, icon: 'fa-globe', tone: 'bg-emerald-50 text-emerald-700' },
+    { label: 'Drafts', value: courseSummary.drafts ?? 0, icon: 'fa-file-pen', tone: 'bg-slate-50 text-slate-600' },
+    { label: 'Modules', value: courseSummary.modules ?? 0, icon: 'fa-cubes', tone: 'bg-blue-50 text-blue-700' },
+  ]
 
-  const addButtonLabel = {
-    courses: 'Add Course',
-    enrollments: 'Enroll Employee',
-  }
+  const enrollmentSummaryCards = [
+    { label: 'Total enrollments', value: enrollmentSummary.total ?? 0, icon: 'fa-user-graduate', tone: 'bg-slate-100 text-slate-700' },
+    { label: 'Enrolled', value: enrollmentSummary.enrolled ?? 0, icon: 'fa-user-plus', tone: 'bg-blue-50 text-blue-700' },
+    { label: 'In Progress', value: enrollmentSummary.in_progress ?? 0, icon: 'fa-spinner', tone: 'bg-amber-50 text-amber-700' },
+    { label: 'Completed', value: enrollmentSummary.completed ?? 0, icon: 'fa-circle-check', tone: 'bg-emerald-50 text-emerald-700' },
+    { label: 'Dropped', value: enrollmentSummary.dropped ?? 0, icon: 'fa-user-xmark', tone: 'bg-red-50 text-red-700' },
+  ]
 
-  const coursesData = courses?.data || []
-  const enrollmentsData = enrollments?.data || []
+  const courseOptions = courseList
 
   return (
     <MainLayout>
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end mb-6 gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Learning Management</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Manage course catalog, modules, lessons, and employee enrollments.
-          </p>
+      <div className="space-y-6">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-blue">Development</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Learning Management</h1>
+            <p className="mt-1 text-sm text-slate-500">Manage courses, modules, lessons, and employee enrollments.</p>
+          </div>
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => {
+                if (activeTab === 'courses') { resetCourseForm(); setCourseModal(true) }
+                else { resetEnrollmentForm(); setEnrollmentModal(true) }
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400"
+            >
+              <i className="fa-solid fa-plus" aria-hidden="true" />
+              {activeTab === 'courses' ? 'Create course' : 'Enroll employee'}
+            </button>
+          )}
+        </header>
+
+        {notice && (
+          <div role="status" aria-live="polite" className={`flex items-center gap-2 rounded-lg border p-3 text-sm font-medium ${notice.type === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+            <i className={`fa-solid ${notice.type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}`} aria-hidden="true" />
+            {notice.message}
+          </div>
+        )}
+
+        <div className="flex items-center gap-4 border-b border-slate-200">
+          {['courses', 'enrollments'].map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`border-b-2 pb-2 text-sm font-semibold transition-colors ${
+                activeTab === tab ? 'border-brand-blue text-brand-blue' : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {tab === 'courses' ? 'Courses' : 'Enrollments'}
+            </button>
+          ))}
         </div>
-        {(activeTab === 'courses' || activeTab === 'enrollments') && (
-          <button
-            onClick={handleAddClick}
-            className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
-          >
-            <i className="fa-solid fa-plus text-xs"></i>
-            {addButtonLabel[activeTab]}
-          </button>
+
+        {activeTab === 'courses' && (
+          <section aria-labelledby="course-list-heading">
+            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Course summary">
+              {courseSummaryCards.map((card) => (
+                <SummaryCard key={card.label} label={card.label} value={card.value} icon={card.icon} tone={card.tone} loading={coursesLoading} />
+              ))}
+            </div>
+
+            <div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between">
+              <div>
+                <h2 id="course-list-heading" className="text-base font-semibold text-slate-900">Course catalog</h2>
+                <p className="mt-0.5 text-xs text-slate-500">{courses?.total ?? 0} matching courses</p>
+              </div>
+              <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[1.5fr_1fr_1fr_auto]">
+                <label className="relative">
+                  <span className="sr-only">Search courses</span>
+                  <i className="fa-solid fa-magnifying-glass absolute left-3 top-3 text-xs text-slate-400" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={courseSearchInput}
+                    onChange={(event) => setCourseSearchInput(event.target.value)}
+                    placeholder="Search courses"
+                    className="w-full rounded-lg border border-slate-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-100"
+                  />
+                </label>
+                <select
+                  aria-label="Filter by category"
+                  value={courseCategory}
+                  onChange={(event) => setCourseCategory(event.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                >
+                  <option value="">All categories</option>
+                  {courseCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filter by status"
+                  value={coursePublished}
+                  onChange={(event) => setCoursePublished(event.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                >
+                  <option value="">All statuses</option>
+                  <option value="1">Published</option>
+                  <option value="0">Draft</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={clearCourseFilters}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            {coursesError ? (
+              <div className="rounded-xl border border-red-200 bg-white p-10 text-center">
+                <i className="fa-solid fa-triangle-exclamation text-2xl text-red-500" aria-hidden="true" />
+                <h3 className="mt-3 font-semibold text-slate-900">Could not load courses</h3>
+                <p className="mt-1 text-sm text-slate-500">{apiError(coursesErrorObj, 'Please try again.')}</p>
+                <button type="button" onClick={refetchCourses} className="mt-4 rounded-lg bg-brand-dark px-4 py-2 text-sm font-semibold text-white">Try again</button>
+              </div>
+            ) : coursesLoading ? (
+              <div className="grid grid-cols-1 gap-4" aria-label="Loading courses">
+                {Array.from({ length: 6 }, (_, index) => <div key={index} className="h-40 animate-pulse rounded-xl border border-slate-200 bg-white" />)}
+              </div>
+            ) : courseList.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center">
+                <i className="fa-solid fa-book-open text-3xl text-slate-300" aria-hidden="true" />
+                <h3 className="mt-3 font-semibold text-slate-800">No courses found</h3>
+                <p className="mt-1 text-sm text-slate-500">Create one or adjust the current filters.</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {courseList.map((course) => (
+                  <CourseCard
+                    key={course.id}
+                    course={course}
+                    canManage={canManage}
+                    onEdit={startCourseEdit}
+                    onDelete={handleDeleteCourse}
+                    onAddModule={handleAddModule}
+                    onEditModule={startModuleEdit}
+                    onDeleteModule={handleDeleteModule}
+                    onAddLesson={handleAddLesson}
+                    onEditLesson={startLessonEdit}
+                    onDeleteLesson={handleDeleteLesson}
+                  />
+                ))}
+              </div>
+            )}
+            {coursesFetching && !coursesLoading && <p className="mt-3 text-xs font-medium text-slate-400">Refreshing courses...</p>}
+            <div className="mt-4">
+              <Pagination
+                currentPage={courses?.current_page || 1}
+                lastPage={courses?.last_page || 1}
+                total={courses?.total || 0}
+                from={courses?.from || 0}
+                to={courses?.to || 0}
+                onPageChange={setCoursePage}
+              />
+            </div>
+          </section>
+        )}
+
+        {activeTab === 'enrollments' && (
+          <section aria-labelledby="enrollment-list-heading">
+            <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label="Enrollment summary">
+              {enrollmentSummaryCards.map((card) => (
+                <SummaryCard key={card.label} label={card.label} value={card.value} icon={card.icon} tone={card.tone} loading={enrollmentsLoading} />
+              ))}
+            </div>
+
+            <div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between">
+              <div>
+                <h2 id="enrollment-list-heading" className="text-base font-semibold text-slate-900">Enrollments</h2>
+                <p className="mt-0.5 text-xs text-slate-500">{enrollments?.total ?? 0} matching enrollments</p>
+              </div>
+              <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="relative">
+                  <span className="sr-only">Search enrollments</span>
+                  <i className="fa-solid fa-magnifying-glass absolute left-3 top-3 text-xs text-slate-400" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={enrollmentSearchInput}
+                    onChange={(event) => setEnrollmentSearchInput(event.target.value)}
+                    placeholder="Search enrollments"
+                    className="w-full rounded-lg border border-slate-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-100"
+                  />
+                </label>
+                <select
+                  aria-label="Filter by employee"
+                  value={enrollmentEmployeeId}
+                  onChange={(event) => setEnrollmentEmployeeId(event.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                >
+                  <option value="">All employees</option>
+                  {employeeList.map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.user?.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filter by course"
+                  value={enrollmentCourseId}
+                    onChange={(event) => setEnrollmentCourseId(event.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                >
+                  <option value="">All courses</option>
+                  {courseOptions.map((course) => (
+                    <option key={course.id} value={course.id}>
+                      {course.title}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Filter by enrollment status"
+                  value={enrollmentStatus}
+                  onChange={(event) => setEnrollmentStatus(event.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                >
+                  <option value="">All statuses</option>
+                  <option value="enrolled">Enrolled</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="completed">Completed</option>
+                  <option value="dropped">Dropped</option>
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={clearEnrollmentFilters}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Clear
+              </button>
+            </div>
+
+            {enrollmentsError ? (
+              <div className="rounded-xl border border-red-200 bg-white p-10 text-center">
+                <i className="fa-solid fa-triangle-exclamation text-2xl text-red-500" aria-hidden="true" />
+                <h3 className="mt-3 font-semibold text-slate-900">Could not load enrollments</h3>
+                <p className="mt-1 text-sm text-slate-500">{apiError(enrollmentsErrorObj, 'Please try again.')}</p>
+                <button type="button" onClick={refetchEnrollments} className="mt-4 rounded-lg bg-brand-dark px-4 py-2 text-sm font-semibold text-white">Try again</button>
+              </div>
+            ) : enrollmentsLoading ? (
+              <div className="grid grid-cols-1 gap-4" aria-label="Loading enrollments">
+                {Array.from({ length: 6 }, (_, index) => <div key={index} className="h-24 animate-pulse rounded-xl border border-slate-200 bg-white" />)}
+              </div>
+            ) : enrollmentList.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center">
+                <i className="fa-solid fa-user-graduate text-3xl text-slate-300" aria-hidden="true" />
+                <h3 className="mt-3 font-semibold text-slate-800">No enrollments found</h3>
+                <p className="mt-1 text-sm text-slate-500">Enroll an employee or adjust the filters.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {enrollmentList.map((enrollment) => (
+                  <EnrollmentCard key={enrollment.id} enrollment={enrollment} onRemove={handleDeleteEnrollment} />
+                ))}
+              </div>
+            )}
+            {enrollmentsFetching && !enrollmentsLoading && <p className="mt-3 text-xs font-medium text-slate-400">Refreshing enrollments...</p>}
+            <div className="mt-4">
+              <Pagination
+                currentPage={enrollments?.current_page || 1}
+                lastPage={enrollments?.last_page || 1}
+                total={enrollments?.total || 0}
+                from={enrollments?.from || 0}
+                to={enrollments?.to || 0}
+                onPageChange={setEnrollmentPage}
+              />
+            </div>
+          </section>
         )}
       </div>
 
-      <div className="flex items-center gap-4 border-b border-slate-200 mb-6">
-        {['courses', 'enrollments'].map((tab) => (
-          <button
-            key={tab}
-            onClick={() => setActiveTab(tab)}
-            className={`pb-2 text-sm font-medium transition-colors capitalize ${
-              activeTab === tab
-                ? 'text-brand-blue border-b-2 border-brand-blue'
-                : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
-
-      {/* Course Modal */}
-      <Modal
-        isOpen={courseModal}
-        onClose={resetCourseForm}
-        title={editingCourseId ? 'Edit Course' : 'Add Course'}
-      >
+      <Modal isOpen={courseModal} onClose={resetCourseForm} title={editingCourseId ? 'Edit course' : 'Create course'}>
         <CourseForm
           form={courseForm}
           setForm={setCourseForm}
           formError={courseError}
           editingId={editingCourseId}
           isPending={createCourse.isPending || updateCourse.isPending}
-          onSubmit={handleCourseSubmit}
+          onSubmit={submitCourse}
           onCancel={resetCourseForm}
         />
       </Modal>
 
-      {/* Module Modal */}
-      <Modal
-        isOpen={moduleModal}
-        onClose={resetModuleForm}
-        title={editingModuleId ? 'Edit Module' : 'Add Module'}
-      >
+      <Modal isOpen={moduleModal} onClose={resetModuleForm} title={editingModuleId ? 'Edit module' : 'Create module'}>
         <ModuleForm
           form={moduleForm}
           setForm={setModuleForm}
           formError={moduleError}
           editingId={editingModuleId}
           isPending={createModule.isPending || updateModule.isPending}
-          onSubmit={handleModuleSubmit}
+          onSubmit={submitModule}
           onCancel={resetModuleForm}
         />
       </Modal>
 
-      {/* Lesson Modal */}
-      <Modal
-        isOpen={lessonModal}
-        onClose={resetLessonForm}
-        title={editingLessonId ? 'Edit Lesson' : 'Add Lesson'}
-      >
+      <Modal isOpen={lessonModal} onClose={resetLessonForm} title={editingLessonId ? 'Edit lesson' : 'Create lesson'}>
         <LessonForm
           form={lessonForm}
           setForm={setLessonForm}
           formError={lessonError}
           editingId={editingLessonId}
           isPending={createLesson.isPending || updateLesson.isPending}
-          onSubmit={handleLessonSubmit}
+          onSubmit={submitLesson}
           onCancel={resetLessonForm}
         />
       </Modal>
 
-      {/* Enrollment Modal */}
-      <Modal
-        isOpen={enrollmentModal}
-        onClose={resetEnrollmentForm}
-        title="Enroll Employee"
-      >
+      <Modal isOpen={enrollmentModal} onClose={resetEnrollmentForm} title="Enroll employee">
         <EnrollmentForm
           form={enrollmentForm}
           setForm={setEnrollmentForm}
           formError={enrollmentError}
           isPending={createEnrollment.isPending}
-          employees={employees}
-          courses={coursesData}
-          onSubmit={handleEnrollmentSubmit}
+          employees={employeeList}
+          courses={courseOptions}
+          onSubmit={submitEnrollment}
           onCancel={resetEnrollmentForm}
         />
       </Modal>
 
-      {/* Courses Tab */}
-      {activeTab === 'courses' && (
-        <div className="space-y-4">
-          {coursesLoading ? (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 text-center text-slate-500">
-              Loading...
-            </div>
-          ) : coursesData.length === 0 ? (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 text-center text-slate-500">
-              No courses found.
-            </div>
-          ) : (
-            coursesData.map((course) => (
-              <div key={course.id} className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="p-5">
-                  <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-3">
-                        <h3 className="text-base font-semibold text-slate-800">{course.title}</h3>
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${course.is_published ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-600'}`}>
-                          {course.is_published ? 'Published' : 'Draft'}
-                        </span>
-                      </div>
-                      <p className="text-sm text-slate-500 mt-1">{course.description || '-'}</p>
-                      <div className="flex items-center gap-4 mt-2 text-xs text-slate-500">
-                        <span><i className="bi bi-tag mr-1"></i>{course.category || 'Uncategorized'}</span>
-                        <span><i className="bi bi-clock mr-1"></i>{course.duration_minutes || 0} min</span>
-                        <span><i className="bi bi-collection mr-1"></i>{course.modules?.length || 0} modules</span>
-                        <span><i className="bi bi-people mr-1"></i>{course.enrollments?.length || 0} enrolled</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => setExpandedCourse(expandedCourse === course.id ? null : course.id)}
-                        title={expandedCourse === course.id ? 'Hide modules' : 'View modules'}
-                        aria-label={expandedCourse === course.id ? 'Hide modules' : 'View modules'}
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 transition-colors"
-                      >
-                        <i className={`bi ${expandedCourse === course.id ? 'bi-chevron-up' : 'bi-chevron-down'}`}></i>
-                      </button>
-                      <button
-                        onClick={() => handleAddModule(course.id)}
-                        title="Add Module"
-                        aria-label="Add Module"
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                      >
-                        <i className="bi bi-plus-circle"></i>
-                      </button>
-                      <button
-                        onClick={() => startCourseEdit(course)}
-                        title="Edit"
-                        aria-label="Edit"
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                      >
-                        <i className="bi bi-pencil-square"></i>
-                      </button>
-                      <button
-                        onClick={() => handleDeleteCourse(course)}
-                        title="Delete"
-                        aria-label="Delete"
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
-                      >
-                        <i className="bi bi-trash"></i>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {expandedCourse === course.id && (
-                  <div className="border-t border-slate-100 bg-slate-50 p-4">
-                    {!(course.modules || []).length ? (
-                      <p className="text-sm text-slate-500 text-center py-4">No modules yet. Click + to add one.</p>
-                    ) : (
-                      <div className="space-y-2">
-                        {course.modules.map((module) => (
-                          <div key={module.id} className="bg-white rounded-lg border border-slate-200">
-                            <div className="flex items-center justify-between p-3">
-                              <div className="flex items-center gap-2">
-                                <i className="bi bi-list-task text-slate-400"></i>
-                                <span className="text-sm font-medium text-slate-800">{module.title}</span>
-                                <span className="text-xs text-slate-400">({module.lessons?.length || 0} lessons)</span>
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <button
-                                  onClick={() => setExpandedModule(expandedModule === module.id ? null : module.id)}
-                                  title={expandedModule === module.id ? 'Hide lessons' : 'View lessons'}
-                                  aria-label={expandedModule === module.id ? 'Hide lessons' : 'View lessons'}
-                                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 transition-colors"
-                                >
-                                  <i className={`bi ${expandedModule === module.id ? 'bi-chevron-up' : 'bi-chevron-down'}`}></i>
-                                </button>
-                                <button
-                                  onClick={() => handleAddLesson(course.id, module.id)}
-                                  title="Add Lesson"
-                                  aria-label="Add Lesson"
-                                  className="w-7 h-7 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                                >
-                                  <i className="bi bi-plus-circle"></i>
-                                </button>
-                                <button
-                                  onClick={() => startModuleEdit(course.id, module)}
-                                  title="Edit"
-                                  aria-label="Edit"
-                                  className="w-7 h-7 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                                >
-                                  <i className="bi bi-pencil-square"></i>
-                                </button>
-                                <button
-                                  onClick={() => handleDeleteModule(course.id, module)}
-                                  title="Delete"
-                                  aria-label="Delete"
-                                  className="w-7 h-7 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
-                                >
-                                  <i className="bi bi-trash"></i>
-                                </button>
-                              </div>
-                            </div>
-
-                            {expandedModule === module.id && (
-                              <div className="border-t border-slate-100 p-3">
-                                {!(module.lessons || []).length ? (
-                                  <p className="text-xs text-slate-500 text-center py-2">No lessons yet.</p>
-                                ) : (
-                                  <ul className="space-y-1">
-                                    {module.lessons.map((lesson) => (
-                                      <li key={lesson.id} className="flex items-center justify-between py-1.5 px-2 rounded hover:bg-slate-50">
-                                        <div className="flex items-center gap-2 text-sm text-slate-700">
-                                          <i className="bi bi-play-circle text-slate-400 text-xs"></i>
-                                          {lesson.title}
-                                          <span className="text-xs text-slate-400">{lesson.duration_minutes} min</span>
-                                        </div>
-                                        <div className="flex items-center gap-1">
-                                          <button
-                                            onClick={() => startLessonEdit(course.id, module.id, lesson)}
-                                            title="Edit"
-                                            aria-label="Edit"
-                                            className="w-7 h-7 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                                          >
-                                            <i className="bi bi-pencil-square"></i>
-                                          </button>
-                                          <button
-                                            onClick={() => handleDeleteLesson(course.id, module.id, lesson)}
-                                            title="Delete"
-                                            aria-label="Delete"
-                                            className="w-7 h-7 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
-                                          >
-                                            <i className="bi bi-trash"></i>
-                                          </button>
-                                        </div>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))
-          )}
-          {courses && (
-            <Pagination
-              currentPage={courses?.current_page || 1}
-              lastPage={courses?.last_page || 1}
-              total={courses?.total || 0}
-              from={courses?.from || 0}
-              to={courses?.to || 0}
-              onPageChange={setPage}
-            />
-          )}
-        </div>
-      )}
-
-      {/* Enrollments Tab */}
-      {activeTab === 'enrollments' && (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-          <h2 className="text-base font-semibold text-slate-800 mb-4">Enrollments</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="border-b border-slate-200 text-xs font-medium text-slate-500 uppercase">
-                <tr>
-                  <th className="pb-3 pr-4">Employee</th>
-                  <th className="pb-3 pr-4">Course</th>
-                  <th className="pb-3 pr-4">Status</th>
-                  <th className="pb-3 pr-4">Enrolled At</th>
-                  <th className="pb-3">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {coursesLoading ? (
-                  <tr>
-                    <td colSpan="5" className="py-6 text-center text-slate-500">Loading...</td>
-                  </tr>
-                ) : enrollmentsData.length === 0 ? (
-                  <tr>
-                    <td colSpan="5" className="py-6 text-center text-slate-500">No enrollments found.</td>
-                  </tr>
-                ) : (
-                  enrollmentsData.map((enrollment) => (
-                    <tr key={enrollment.id} className="hover:bg-slate-50">
-                      <td className="py-3 pr-4 font-medium text-slate-800">
-                        {enrollment.employee?.user?.name || `Employee #${enrollment.employee_id}`}
-                      </td>
-                      <td className="py-3 pr-4 text-slate-600">{enrollment.course?.title || '-'}</td>
-                      <td className="py-3 pr-4">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${enrollmentStatusColors[enrollment.status] || 'bg-slate-100 text-slate-600'}`}>
-                          {enrollment.status?.replace('_', ' ') || 'enrolled'}
-                        </span>
-                      </td>
-                      <td className="py-3 pr-4 text-slate-500">
-                        {enrollment.enrolled_at ? new Date(enrollment.enrolled_at).toLocaleDateString() : '-'}
-                      </td>
-                      <td className="py-3">
-                        <button
-                          onClick={() => handleDeleteEnrollment(enrollment)}
-                          title="Remove"
-                          aria-label="Remove enrollment"
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
-                        >
-                          <i className="bi bi-trash"></i>
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
       <ConfirmDialog
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={handleConfirmDelete}
+        onConfirm={confirmDelete}
         variant="danger"
         {...deleteDialogProps()}
       />
