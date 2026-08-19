@@ -64,6 +64,9 @@ const routeQueries = {
     { key: ['reports', 'charts', { department_id: '', date_from: '', date_to: '' }], fn: () => api.get('/reports/charts').then((r) => r.data) },
     { key: ['departments-select'], fn: () => api.get('/departments?per_page=100').then((r) => r.data) },
   ],
+  '/settings': [
+    { key: ['user'], fn: () => api.get('/user').then((r) => r.data) },
+  ],
 }
 
 export function prefetchRoute(queryClient, path) {
