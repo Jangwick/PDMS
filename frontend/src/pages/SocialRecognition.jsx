@@ -1,12 +1,47 @@
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
-import RecognitionForm from '../components/recognition/RecognitionForm'
-import BadgeForm from '../components/recognition/BadgeForm'
-import { api } from '../lib/api'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import Pagination from '../components/ui/Pagination'
+import RecognitionCard from '../components/recognition/RecognitionCard'
+import BadgeCard from '../components/recognition/BadgeCard'
+import RecognitionCategoryCard from '../components/recognition/RecognitionCategoryCard'
+import RecognitionForm from '../components/recognition/RecognitionForm'
+import BadgeForm from '../components/recognition/BadgeForm'
+import RecognitionCategoryForm from '../components/recognition/RecognitionCategoryForm'
+import { useAuthStore } from '../store/authStore'
+import { api } from '../lib/api'
+import { recognitionStatuses, toDateTimeLocal } from '../lib/recognition'
+
+function asList(value) {
+  if (Array.isArray(value)) return value
+  if (Array.isArray(value?.data)) return value.data
+  if (Array.isArray(value?.data?.data)) return value.data.data
+  return []
+}
+
+function apiError(error, fallback) {
+  const validationErrors = error?.response?.data?.errors
+  if (validationErrors) return Object.values(validationErrors).flat()[0]
+  return error?.response?.data?.message || fallback
+}
+
+function SummaryCard({ label, value, icon, tone, loading }) {
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+          {loading ? <div className="mt-2 h-7 w-12 animate-pulse rounded bg-slate-100" /> : <p className="mt-1 text-2xl font-bold text-slate-900">{value}</p>}
+        </div>
+        <span className={`flex h-10 w-10 items-center justify-center rounded-lg ${tone}`}>
+          <i className={`fa-solid ${icon}`} aria-hidden="true" />
+        </span>
+      </div>
+    </article>
+  )
+}
 
 const initialRecognitionForm = {
   from_employee_id: '',
@@ -16,6 +51,7 @@ const initialRecognitionForm = {
   title: '',
   description: '',
   points: '',
+  status: 'pending',
   recognized_at: '',
 }
 
@@ -27,116 +63,147 @@ const initialBadgeForm = {
   points: '',
 }
 
-const statusColors = {
-  approved: 'bg-emerald-50 text-emerald-600',
-  pending: 'bg-amber-50 text-amber-600',
-  rejected: 'bg-red-50 text-brand-red',
-}
-
-function toDateTimeLocal(value) {
-  if (!value) return ''
-  const d = new Date(value)
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-function formatDate(value) {
-  if (!value) return '-'
-  return new Date(value).toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
+const initialCategoryForm = {
+  name: '',
+  description: '',
+  points: '',
 }
 
 export default function SocialRecognition() {
   const queryClient = useQueryClient()
+  const { roles } = useAuthStore()
+  const canManage = roles.some((role) => ['Manager', 'HR Admin', 'System Admin'].includes(typeof role === 'string' ? role : role?.name))
+
   const [activeTab, setActiveTab] = useState('recognitions')
+
+  const [page, setPage] = useState(1)
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
+
+  const [statusFilter, setStatusFilter] = useState('')
+  const [fromEmployeeFilter, setFromEmployeeFilter] = useState('')
+  const [toEmployeeFilter, setToEmployeeFilter] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [badgeFilter, setBadgeFilter] = useState('')
+
   const [recognitionModal, setRecognitionModal] = useState(false)
   const [badgeModal, setBadgeModal] = useState(false)
+  const [categoryModal, setCategoryModal] = useState(false)
+
   const [editingRecognitionId, setEditingRecognitionId] = useState(null)
   const [editingBadgeId, setEditingBadgeId] = useState(null)
+  const [editingCategoryId, setEditingCategoryId] = useState(null)
+
   const [recognitionForm, setRecognitionForm] = useState(initialRecognitionForm)
   const [badgeForm, setBadgeForm] = useState(initialBadgeForm)
+  const [categoryForm, setCategoryForm] = useState(initialCategoryForm)
+
   const [recognitionError, setRecognitionError] = useState('')
   const [badgeError, setBadgeError] = useState('')
-  const [deleteTarget, setDeleteTarget] = useState(null)
-  const [page, setPage] = useState(1)
+  const [categoryError, setCategoryError] = useState('')
 
-  // Combined query — single API call instead of 4 concurrent calls
-  const { data: combined, isLoading: recLoading } = useQuery({
-    queryKey: ['recognition-data', page],
-    queryFn: async () => {
-      const { data } = await api.get(`/combined/recognition-data?page=${page}`)
-      return data
-    },
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [notice, setNotice] = useState(null)
+
+  useEffect(() => {
+    const timeout = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 350)
+    return () => clearTimeout(timeout)
+  }, [searchInput])
+
+  useEffect(() => { setPage(1) }, [statusFilter, fromEmployeeFilter, toEmployeeFilter, categoryFilter, badgeFilter, activeTab])
+
+  const recognitionParams = useMemo(() => {
+    const query = new URLSearchParams({ page: String(page) })
+    if (search) query.set('search', search)
+    if (statusFilter) query.set('status', statusFilter)
+    if (fromEmployeeFilter) query.set('from_employee_id', fromEmployeeFilter)
+    if (toEmployeeFilter) query.set('to_employee_id', toEmployeeFilter)
+    if (categoryFilter) query.set('recognition_category_id', categoryFilter)
+    if (badgeFilter) query.set('badge_id', badgeFilter)
+    return query.toString()
+  }, [page, search, statusFilter, fromEmployeeFilter, toEmployeeFilter, categoryFilter, badgeFilter])
+
+  const badgeParams = useMemo(() => {
+    const query = new URLSearchParams({ page: String(page) })
+    if (search) query.set('search', search)
+    return query.toString()
+  }, [page, search])
+
+  const categoryParams = useMemo(() => {
+    const query = new URLSearchParams({ page: String(page) })
+    if (search) query.set('search', search)
+    return query.toString()
+  }, [page, search])
+
+  const showNotice = (message, type = 'success') => {
+    setNotice({ message, type })
+    setTimeout(() => setNotice(null), 4000)
+  }
+
+  const {
+    data: recognitions,
+    isLoading: recLoading,
+    isFetching: recFetching,
+    isError: recError,
+    error: recErrorObj,
+    refetch: refetchRecognitions,
+  } = useQuery({
+    queryKey: ['recognitions', page, search, statusFilter, { from_employee_id: fromEmployeeFilter, to_employee_id: toEmployeeFilter, recognition_category_id: categoryFilter, badge_id: badgeFilter }],
+    queryFn: async () => (await api.get(`/recognitions?${recognitionParams}`)).data,
     placeholderData: keepPreviousData,
   })
 
-  const recognitions = combined?.recognitions
-  const badges = combined?.badges
-  const categories = combined?.categories
-  const employees = combined?.employees
-
-  // Recognition mutations
-  const createRecognition = useMutation({
-    mutationFn: (payload) => api.post('/recognitions', payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recognition-data'] })
-      resetRecognitionForm()
-    },
-    onError: (err) => setRecognitionError(err?.response?.data?.message || 'Failed to create recognition.'),
+  const {
+    data: badges,
+    isLoading: badgesLoading,
+    isFetching: badgesFetching,
+    isError: badgesError,
+    error: badgesErrorObj,
+    refetch: refetchBadges,
+  } = useQuery({
+    queryKey: ['badges', page, search],
+    queryFn: async () => (await api.get(`/badges?${badgeParams}`)).data,
+    placeholderData: keepPreviousData,
   })
 
-  const updateRecognition = useMutation({
-    mutationFn: ({ id, payload }) => api.put(`/recognitions/${id}`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recognition-data'] })
-      resetRecognitionForm()
-    },
-    onError: (err) => setRecognitionError(err?.response?.data?.message || 'Failed to update recognition.'),
+  const {
+    data: categories,
+    isLoading: categoriesLoading,
+    isFetching: categoriesFetching,
+    isError: categoriesError,
+    error: categoriesErrorObj,
+    refetch: refetchCategories,
+  } = useQuery({
+    queryKey: ['recognition-categories', page, search],
+    queryFn: async () => (await api.get(`/recognition-categories?${categoryParams}`)).data,
+    placeholderData: keepPreviousData,
   })
 
-  const deleteRecognition = useMutation({
-    mutationFn: (id) => api.delete(`/recognitions/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recognition-data'] }),
+  const { data: employeeSelect } = useQuery({
+    queryKey: ['employees-select'],
+    queryFn: async () => (await api.get('/employees?per_page=100')).data,
   })
 
-  const approveRecognition = useMutation({
-    mutationFn: (id) => api.post(`/recognitions/${id}/approve`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recognition-data'] }),
-  })
+  const recognitionList = asList(recognitions)
+  const badgeList = asList(badges)
+  const categoryList = asList(categories)
+  const employeeList = asList(employeeSelect)
 
-  const rejectRecognition = useMutation({
-    mutationFn: (id) => api.post(`/recognitions/${id}/reject`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recognition-data'] }),
-  })
+  const currentData = activeTab === 'recognitions' ? recognitions : activeTab === 'badges' ? badges : categories
+  const currentList = activeTab === 'recognitions' ? recognitionList : activeTab === 'badges' ? badgeList : categoryList
+  const currentLoading = activeTab === 'recognitions' ? recLoading : activeTab === 'badges' ? badgesLoading : categoriesLoading
+  const currentFetching = activeTab === 'recognitions' ? recFetching : activeTab === 'badges' ? badgesFetching : categoriesFetching
+  const currentError = activeTab === 'recognitions' ? recError : activeTab === 'badges' ? badgesError : categoriesError
+  const currentErrorObj = activeTab === 'recognitions' ? recErrorObj : activeTab === 'badges' ? badgesErrorObj : categoriesErrorObj
+  const currentRefetch = activeTab === 'recognitions' ? refetchRecognitions : activeTab === 'badges' ? refetchBadges : refetchCategories
+  const currentSummary = currentData?.summary || {}
 
-  // Badge mutations
-  const createBadge = useMutation({
-    mutationFn: (payload) => api.post('/badges', payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recognition-data'] })
-      resetBadgeForm()
-    },
-    onError: (err) => setBadgeError(err?.response?.data?.message || 'Failed to create badge.'),
-  })
+  const refreshAll = () => {
+    queryClient.invalidateQueries({ queryKey: ['recognitions'] })
+    queryClient.invalidateQueries({ queryKey: ['badges'] })
+    queryClient.invalidateQueries({ queryKey: ['recognition-categories'] })
+  }
 
-  const updateBadge = useMutation({
-    mutationFn: ({ id, payload }) => api.put(`/badges/${id}`, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['recognition-data'] })
-      resetBadgeForm()
-    },
-    onError: (err) => setBadgeError(err?.response?.data?.message || 'Failed to update badge.'),
-  })
-
-  const deleteBadge = useMutation({
-    mutationFn: (id) => api.delete(`/badges/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recognition-data'] }),
-  })
-
-  // Reset functions
   const resetRecognitionForm = () => {
     setRecognitionForm(initialRecognitionForm)
     setRecognitionError('')
@@ -151,7 +218,79 @@ export default function SocialRecognition() {
     setBadgeModal(false)
   }
 
-  // Edit starters
+  const resetCategoryForm = () => {
+    setCategoryForm(initialCategoryForm)
+    setCategoryError('')
+    setEditingCategoryId(null)
+    setCategoryModal(false)
+  }
+
+  const createRecognition = useMutation({
+    mutationFn: (payload) => api.post('/recognitions', payload),
+    onSuccess: () => { refreshAll(); resetRecognitionForm(); showNotice('Recognition created successfully.') },
+    onError: (err) => setRecognitionError(apiError(err, 'Failed to create recognition.')),
+  })
+
+  const updateRecognition = useMutation({
+    mutationFn: ({ id, payload }) => api.put(`/recognitions/${id}`, payload),
+    onSuccess: () => { refreshAll(); resetRecognitionForm(); showNotice('Recognition updated successfully.') },
+    onError: (err) => setRecognitionError(apiError(err, 'Failed to update recognition.')),
+  })
+
+  const deleteRecognition = useMutation({
+    mutationFn: (id) => api.delete(`/recognitions/${id}`),
+    onSuccess: () => { refreshAll(); showNotice('Recognition deleted successfully.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to delete recognition.'), 'error'),
+  })
+
+  const approveRecognition = useMutation({
+    mutationFn: (id) => api.post(`/recognitions/${id}/approve`),
+    onSuccess: () => { refreshAll(); showNotice('Recognition approved.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to approve recognition.'), 'error'),
+  })
+
+  const rejectRecognition = useMutation({
+    mutationFn: (id) => api.post(`/recognitions/${id}/reject`),
+    onSuccess: () => { refreshAll(); showNotice('Recognition rejected.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to reject recognition.'), 'error'),
+  })
+
+  const createBadge = useMutation({
+    mutationFn: (payload) => api.post('/badges', payload),
+    onSuccess: () => { refreshAll(); resetBadgeForm(); showNotice('Badge created successfully.') },
+    onError: (err) => setBadgeError(apiError(err, 'Failed to create badge.')),
+  })
+
+  const updateBadge = useMutation({
+    mutationFn: ({ id, payload }) => api.put(`/badges/${id}`, payload),
+    onSuccess: () => { refreshAll(); resetBadgeForm(); showNotice('Badge updated successfully.') },
+    onError: (err) => setBadgeError(apiError(err, 'Failed to update badge.')),
+  })
+
+  const deleteBadge = useMutation({
+    mutationFn: (id) => api.delete(`/badges/${id}`),
+    onSuccess: () => { refreshAll(); showNotice('Badge deleted successfully.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to delete badge.'), 'error'),
+  })
+
+  const createCategory = useMutation({
+    mutationFn: (payload) => api.post('/recognition-categories', payload),
+    onSuccess: () => { refreshAll(); resetCategoryForm(); showNotice('Category created successfully.') },
+    onError: (err) => setCategoryError(apiError(err, 'Failed to create category.')),
+  })
+
+  const updateCategory = useMutation({
+    mutationFn: ({ id, payload }) => api.put(`/recognition-categories/${id}`, payload),
+    onSuccess: () => { refreshAll(); resetCategoryForm(); showNotice('Category updated successfully.') },
+    onError: (err) => setCategoryError(apiError(err, 'Failed to update category.')),
+  })
+
+  const deleteCategory = useMutation({
+    mutationFn: (id) => api.delete(`/recognition-categories/${id}`),
+    onSuccess: () => { refreshAll(); showNotice('Category deleted successfully.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to delete category.'), 'error'),
+  })
+
   const startRecognitionEdit = (rec) => {
     setRecognitionForm({
       from_employee_id: rec.from_employee_id,
@@ -161,6 +300,7 @@ export default function SocialRecognition() {
       title: rec.title || '',
       description: rec.description || '',
       points: rec.points ?? '',
+      status: rec.status || 'pending',
       recognized_at: toDateTimeLocal(rec.recognized_at),
     })
     setEditingRecognitionId(rec.id)
@@ -181,324 +321,384 @@ export default function SocialRecognition() {
     setBadgeModal(true)
   }
 
-  // Submit handlers
-  const handleRecognitionSubmit = (e) => {
-    e.preventDefault()
+  const startCategoryEdit = (category) => {
+    setCategoryForm({
+      name: category.name,
+      description: category.description || '',
+      points: category.points ?? '',
+    })
+    setEditingCategoryId(category.id)
+    setCategoryError('')
+    setCategoryModal(true)
+  }
+
+  const submitRecognition = (event) => {
+    event.preventDefault()
     setRecognitionError('')
     const payload = {
+      ...recognitionForm,
       from_employee_id: Number(recognitionForm.from_employee_id),
       to_employee_id: Number(recognitionForm.to_employee_id),
-      recognition_category_id: recognitionForm.recognition_category_id || null,
-      badge_id: recognitionForm.badge_id || null,
-      title: recognitionForm.title,
-      description: recognitionForm.description || null,
+      recognition_category_id: recognitionForm.recognition_category_id ? Number(recognitionForm.recognition_category_id) : null,
+      badge_id: recognitionForm.badge_id ? Number(recognitionForm.badge_id) : null,
       points: recognitionForm.points ? Number(recognitionForm.points) : 0,
       recognized_at: recognitionForm.recognized_at || null,
     }
-    if (editingRecognitionId) {
-      updateRecognition.mutate({ id: editingRecognitionId, payload })
-    } else {
-      createRecognition.mutate(payload)
-    }
+    if (editingRecognitionId) updateRecognition.mutate({ id: editingRecognitionId, payload })
+    else createRecognition.mutate(payload)
   }
 
-  const handleBadgeSubmit = (e) => {
-    e.preventDefault()
+  const submitBadge = (event) => {
+    event.preventDefault()
     setBadgeError('')
     const payload = {
       ...badgeForm,
       points: badgeForm.points ? Number(badgeForm.points) : 0,
     }
-    if (editingBadgeId) {
-      updateBadge.mutate({ id: editingBadgeId, payload })
-    } else {
-      createBadge.mutate(payload)
+    if (editingBadgeId) updateBadge.mutate({ id: editingBadgeId, payload })
+    else createBadge.mutate(payload)
+  }
+
+  const submitCategory = (event) => {
+    event.preventDefault()
+    setCategoryError('')
+    const payload = {
+      ...categoryForm,
+      points: categoryForm.points ? Number(categoryForm.points) : 0,
     }
+    if (editingCategoryId) updateCategory.mutate({ id: editingCategoryId, payload })
+    else createCategory.mutate(payload)
   }
 
-  // Delete handlers
-  const handleDeleteRecognition = (rec) => {
-    setDeleteTarget({ type: 'recognition', id: rec.id, name: rec.title })
-  }
-
-  const handleDeleteBadge = (badge) => {
-    setDeleteTarget({ type: 'badge', id: badge.id, name: badge.name })
-  }
+  const handleDeleteRecognition = (rec) => setDeleteTarget({ type: 'recognition', id: rec.id, name: rec.title })
+  const handleDeleteBadge = (badge) => setDeleteTarget({ type: 'badge', id: badge.id, name: badge.name })
+  const handleDeleteCategory = (category) => setDeleteTarget({ type: 'category', id: category.id, name: category.name })
 
   const confirmDelete = () => {
     if (!deleteTarget) return
-    if (deleteTarget.type === 'recognition') {
-      deleteRecognition.mutate(deleteTarget.id)
-    } else if (deleteTarget.type === 'badge') {
-      deleteBadge.mutate(deleteTarget.id)
-    }
+    if (deleteTarget.type === 'recognition') deleteRecognition.mutate(deleteTarget.id)
+    else if (deleteTarget.type === 'badge') deleteBadge.mutate(deleteTarget.id)
+    else if (deleteTarget.type === 'category') deleteCategory.mutate(deleteTarget.id)
     setDeleteTarget(null)
   }
 
-  const recognitionsData = recognitions?.data || []
-  const badgesData = badges?.data || []
+  const clearFilters = () => {
+    setSearchInput('')
+    setSearch('')
+    setStatusFilter('')
+    setFromEmployeeFilter('')
+    setToEmployeeFilter('')
+    setCategoryFilter('')
+    setBadgeFilter('')
+    setPage(1)
+  }
+
+  const tabs = [
+    { key: 'recognitions', label: 'Recognitions' },
+    { key: 'badges', label: 'Badges' },
+    { key: 'categories', label: 'Categories' },
+  ]
+
+  const summaryCards = {
+    recognitions: [
+      { label: 'Total', value: currentSummary.total ?? 0, icon: 'fa-hand-holding-heart', tone: 'bg-slate-100 text-slate-700' },
+      { label: 'Pending', value: currentSummary.pending ?? 0, icon: 'fa-clock', tone: 'bg-amber-50 text-amber-700' },
+      { label: 'Approved', value: currentSummary.approved ?? 0, icon: 'fa-check-circle', tone: 'bg-emerald-50 text-emerald-700' },
+      { label: 'Rejected', value: currentSummary.rejected ?? 0, icon: 'fa-xmark-circle', tone: 'bg-red-50 text-red-700' },
+      { label: 'Points', value: currentSummary.total_points ?? 0, icon: 'fa-star', tone: 'bg-blue-50 text-blue-700' },
+    ],
+    badges: [
+      { label: 'Total badges', value: currentSummary.total ?? 0, icon: 'fa-award', tone: 'bg-amber-50 text-amber-700' },
+      { label: 'Awarded', value: currentSummary.awarded ?? 0, icon: 'fa-medal', tone: 'bg-emerald-50 text-emerald-700' },
+      { label: 'Points', value: currentSummary.total_points ?? 0, icon: 'fa-star', tone: 'bg-blue-50 text-blue-700' },
+    ],
+    categories: [
+      { label: 'Total categories', value: currentSummary.total ?? 0, icon: 'fa-tags', tone: 'bg-blue-50 text-blue-700' },
+      { label: 'Recognitions', value: currentSummary.recognitions ?? 0, icon: 'fa-hand-holding-heart', tone: 'bg-slate-100 text-slate-700' },
+      { label: 'Points', value: currentSummary.total_points ?? 0, icon: 'fa-star', tone: 'bg-amber-50 text-amber-700' },
+    ],
+  }
+
+  const renderContent = () => {
+    if (currentError) {
+      return (
+        <div className="rounded-xl border border-red-200 bg-white p-10 text-center">
+          <i className="fa-solid fa-triangle-exclamation text-2xl text-red-500" aria-hidden="true" />
+          <h3 className="mt-3 font-semibold text-slate-900">Could not load {activeTab}</h3>
+          <p className="mt-1 text-sm text-slate-500">{apiError(currentErrorObj, 'Please try again.')}</p>
+          <button type="button" onClick={currentRefetch} className="mt-4 rounded-lg bg-brand-dark px-4 py-2 text-sm font-semibold text-white">Try again</button>
+        </div>
+      )
+    }
+
+    if (currentLoading) {
+      return (
+        <div className="grid grid-cols-1 gap-4" aria-label={`Loading ${activeTab}`}>
+          {Array.from({ length: 6 }, (_, index) => <div key={index} className="h-40 animate-pulse rounded-xl border border-slate-200 bg-white" />)}
+        </div>
+      )
+    }
+
+    if (currentList.length === 0) {
+      return (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center">
+          <i className={`fa-solid ${activeTab === 'recognitions' ? 'fa-hand-holding-heart' : activeTab === 'badges' ? 'fa-award' : 'fa-tags'} text-3xl text-slate-300`} aria-hidden="true" />
+          <h3 className="mt-3 font-semibold text-slate-800">No {activeTab} found</h3>
+          <p className="mt-1 text-sm text-slate-500">Create one or adjust the current filters.</p>
+        </div>
+      )
+    }
+
+    if (activeTab === 'recognitions') {
+      return (
+        <div className="space-y-3">
+          {recognitionList.map((rec) => (
+            <RecognitionCard
+              key={rec.id}
+              recognition={rec}
+              canManage={canManage}
+              onEdit={startRecognitionEdit}
+              onDelete={handleDeleteRecognition}
+              onApprove={() => approveRecognition.mutate(rec.id)}
+              onReject={() => rejectRecognition.mutate(rec.id)}
+            />
+          ))}
+        </div>
+      )
+    }
+
+    if (activeTab === 'badges') {
+      return (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {badgeList.map((badge) => (
+            <BadgeCard key={badge.id} badge={badge} canManage={canManage} onEdit={startBadgeEdit} onDelete={handleDeleteBadge} />
+          ))}
+        </div>
+      )
+    }
+
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {categoryList.map((category) => (
+          <RecognitionCategoryCard key={category.id} category={category} canManage={canManage} onEdit={startCategoryEdit} onDelete={handleDeleteCategory} />
+        ))}
+      </div>
+    )
+  }
 
   return (
     <MainLayout>
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end mb-6 gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Social Recognition</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Recognize employee contributions and manage badges.
-          </p>
-        </div>
-        {activeTab === 'recognitions' ? (
-          <button
-            onClick={() => { resetRecognitionForm(); setRecognitionModal(true) }}
-            className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
-          >
-            <i className="fa-solid fa-plus text-xs"></i>
-            New Recognition
-          </button>
-        ) : (
-          <button
-            onClick={() => { resetBadgeForm(); setBadgeModal(true) }}
-            className="bg-brand-dark hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
-          >
-            <i className="fa-solid fa-plus text-xs"></i>
-            Add Badge
-          </button>
+      <div className="space-y-6">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-blue">Culture</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Social Recognition</h1>
+            <p className="mt-1 text-sm text-slate-500">Recognize employee contributions, manage badges, and organize categories.</p>
+          </div>
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => {
+                if (activeTab === 'recognitions') { resetRecognitionForm(); setRecognitionModal(true) }
+                else if (activeTab === 'badges') { resetBadgeForm(); setBadgeModal(true) }
+                else { resetCategoryForm(); setCategoryModal(true) }
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400"
+            >
+              <i className="fa-solid fa-plus" aria-hidden="true" />
+              {activeTab === 'recognitions' ? 'New recognition' : activeTab === 'badges' ? 'Add badge' : 'Add category'}
+            </button>
+          )}
+        </header>
+
+        {notice && (
+          <div role="status" aria-live="polite" className={`flex items-center gap-2 rounded-lg border p-3 text-sm font-medium ${notice.type === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+            <i className={`fa-solid ${notice.type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}`} aria-hidden="true" />
+            {notice.message}
+          </div>
         )}
+
+        <section aria-label={`${activeTab} summary`} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {summaryCards[activeTab].map((card) => (
+            <SummaryCard key={card.label} label={card.label} value={card.value} icon={card.icon} tone={card.tone} loading={currentLoading} />
+          ))}
+        </section>
+
+        <div className="flex items-center gap-2 border-b border-slate-200">
+          {tabs.map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`border-b-2 pb-2 text-sm font-semibold transition-colors ${
+                activeTab === tab.key ? 'border-brand-blue text-brand-blue' : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <section aria-labelledby="recognition-list-heading">
+          <div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between">
+            <div>
+              <h2 id="recognition-list-heading" className="text-base font-semibold text-slate-900 capitalize">{activeTab}</h2>
+              <p className="mt-0.5 text-xs text-slate-500">{currentData?.total ?? 0} matching {activeTab}</p>
+            </div>
+            <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.5fr_repeat(4,1fr)_auto]">
+              <label className="relative">
+                <span className="sr-only">Search {activeTab}</span>
+                <i className="fa-solid fa-magnifying-glass absolute left-3 top-3 text-xs text-slate-400" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                  placeholder={`Search ${activeTab}`}
+                  className="w-full rounded-lg border border-slate-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-100"
+                />
+              </label>
+
+              {activeTab === 'recognitions' && (
+                <>
+                  <select
+                    aria-label="Filter by status"
+                    value={statusFilter}
+                    onChange={(event) => setStatusFilter(event.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                  >
+                    <option value="">All statuses</option>
+                    {Object.entries(recognitionStatuses).map(([key, option]) => (
+                      <option key={key} value={key}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="From employee"
+                    value={fromEmployeeFilter}
+                    onChange={(event) => setFromEmployeeFilter(event.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                  >
+                    <option value="">From anyone</option>
+                    {employeeList.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.user?.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="To employee"
+                    value={toEmployeeFilter}
+                    onChange={(event) => setToEmployeeFilter(event.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                  >
+                    <option value="">To anyone</option>
+                    {employeeList.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.user?.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Filter by category"
+                    value={categoryFilter}
+                    onChange={(event) => setCategoryFilter(event.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                  >
+                    <option value="">All categories</option>
+                    {categoryList.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Filter by badge"
+                    value={badgeFilter}
+                    onChange={(event) => setBadgeFilter(event.target.value)}
+                    className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                  >
+                    <option value="">All badges</option>
+                    {badgeList.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          {renderContent()}
+
+          {currentFetching && !currentLoading && <p className="mt-3 text-xs font-medium text-slate-400">Refreshing {activeTab}...</p>}
+
+          <div className="mt-4">
+            <Pagination
+              currentPage={currentData?.current_page || 1}
+              lastPage={currentData?.last_page || 1}
+              total={currentData?.total || 0}
+              from={currentData?.from || 0}
+              to={currentData?.to || 0}
+              onPageChange={setPage}
+            />
+          </div>
+        </section>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-2 mb-6">
-        <button
-          onClick={() => setActiveTab('recognitions')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            activeTab === 'recognitions'
-              ? 'bg-brand-dark text-white'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          Recognitions
-        </button>
-        <button
-          onClick={() => setActiveTab('badges')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            activeTab === 'badges'
-              ? 'bg-brand-dark text-white'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-          }`}
-        >
-          Badges
-        </button>
-      </div>
-
-      {/* Recognition Modal */}
-      <Modal
-        isOpen={recognitionModal}
-        onClose={resetRecognitionForm}
-        title={editingRecognitionId ? 'Edit Recognition' : 'New Recognition'}
-      >
+      <Modal isOpen={recognitionModal} onClose={resetRecognitionForm} title={editingRecognitionId ? 'Edit recognition' : 'New recognition'}>
         <RecognitionForm
           form={recognitionForm}
           setForm={setRecognitionForm}
           formError={recognitionError}
           editingId={editingRecognitionId}
           isPending={createRecognition.isPending || updateRecognition.isPending}
-          employees={employees}
-          categories={categories}
-          badges={badgesData}
-          onSubmit={handleRecognitionSubmit}
+          employees={employeeList}
+          categories={categoryList}
+          badges={badgeList}
+          onSubmit={submitRecognition}
           onCancel={resetRecognitionForm}
         />
       </Modal>
 
-      {/* Badge Modal */}
-      <Modal
-        isOpen={badgeModal}
-        onClose={resetBadgeForm}
-        title={editingBadgeId ? 'Edit Badge' : 'Add Badge'}
-      >
+      <Modal isOpen={badgeModal} onClose={resetBadgeForm} title={editingBadgeId ? 'Edit badge' : 'Add badge'}>
         <BadgeForm
           form={badgeForm}
           setForm={setBadgeForm}
           formError={badgeError}
           editingId={editingBadgeId}
           isPending={createBadge.isPending || updateBadge.isPending}
-          onSubmit={handleBadgeSubmit}
+          onSubmit={submitBadge}
           onCancel={resetBadgeForm}
         />
       </Modal>
 
-      {/* Recognitions Tab */}
-      {activeTab === 'recognitions' && (
-        <div className="space-y-3">
-          {recLoading ? (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 text-center text-slate-500">
-              Loading...
-            </div>
-          ) : recognitionsData.length === 0 ? (
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 text-center text-slate-500">
-              No recognitions found.
-            </div>
-          ) : (
-            recognitionsData.map((rec) => (
-              <div key={rec.id} className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
-                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                  <div className="flex items-start gap-3 flex-1">
-                    <div className="w-10 h-10 rounded-full bg-brand-blue text-white flex items-center justify-center text-sm font-semibold flex-shrink-0">
-                      {rec.to_employee?.user?.name?.charAt(0) || '?'}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-sm font-semibold text-slate-800">{rec.title}</h3>
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${statusColors[rec.status] || 'bg-slate-100 text-slate-600'}`}>
-                          {rec.status}
-                        </span>
-                        {rec.category && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-brand-blue">
-                            {rec.category.name}
-                          </span>
-                        )}
-                        {rec.badge && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-600">
-                            <i className={`bi ${rec.badge.icon || 'bi-award'} mr-1`}></i>
-                            {rec.badge.name}
-                          </span>
-                        )}
-                      </div>
-                      {rec.description && (
-                        <p className="text-sm text-slate-500 mt-1">{rec.description}</p>
-                      )}
-                      <div className="flex items-center gap-3 mt-2 text-xs text-slate-500">
-                        <span><i className="bi bi-arrow-right-short"></i> From {rec.from_employee?.user?.name || 'Unknown'}</span>
-                        <span><i className="bi bi-person"></i> To {rec.to_employee?.user?.name || 'Unknown'}</span>
-                        <span><i className="bi bi-star"></i> {rec.points} pts</span>
-                        <span><i className="bi bi-calendar"></i> {formatDate(rec.recognized_at)}</span>
-                        {rec.approver && (
-                          <span><i className="bi bi-check-circle"></i> By {rec.approver.name}</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 flex-shrink-0">
-                    {rec.status === 'pending' && (
-                      <>
-                        <button
-                          onClick={() => approveRecognition.mutate(rec.id)}
-                          title="Approve"
-                          aria-label="Approve"
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-emerald-600 hover:bg-emerald-50 transition-colors"
-                        >
-                          <i className="bi bi-check-circle"></i>
-                        </button>
-                        <button
-                          onClick={() => rejectRecognition.mutate(rec.id)}
-                          title="Reject"
-                          aria-label="Reject"
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
-                        >
-                          <i className="bi bi-x-circle"></i>
-                        </button>
-                      </>
-                    )}
-                    <button
-                      onClick={() => startRecognitionEdit(rec)}
-                      title="Edit"
-                      aria-label="Edit"
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                    >
-                      <i className="bi bi-pencil-square"></i>
-                    </button>
-                    <button
-                      onClick={() => handleDeleteRecognition(rec)}
-                      title="Delete"
-                      aria-label="Delete"
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
-                    >
-                      <i className="bi bi-trash"></i>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      )}
-
-      {/* Pagination for Recognitions tab */}
-      {activeTab === 'recognitions' && recognitions && (
-        <div className="mt-4 bg-white rounded-xl border border-slate-200 shadow-sm">
-          <Pagination
-            currentPage={recognitions?.current_page || 1}
-            lastPage={recognitions?.last_page || 1}
-            total={recognitions?.total || 0}
-            from={recognitions?.from || 0}
-            to={recognitions?.to || 0}
-            onPageChange={setPage}
-          />
-        </div>
-      )}
-
-      {/* Badges Tab */}
-      {activeTab === 'badges' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {badgesData.length === 0 ? (
-            <div className="col-span-full bg-white rounded-xl border border-slate-200 shadow-sm p-5 text-center text-slate-500">
-              No badges found.
-            </div>
-          ) : (
-            badgesData.map((badge) => (
-              <div key={badge.id} className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
-                <div className="flex items-start justify-between mb-3">
-                  <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">
-                    <i className={`bi ${badge.icon || 'bi-award-fill'}`}></i>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => startBadgeEdit(badge)}
-                      title="Edit"
-                      aria-label="Edit"
-                      className="w-7 h-7 rounded-lg flex items-center justify-center text-brand-blue hover:bg-brand-light-blue transition-colors"
-                    >
-                      <i className="bi bi-pencil-square"></i>
-                    </button>
-                    <button
-                      onClick={() => handleDeleteBadge(badge)}
-                      title="Delete"
-                      aria-label="Delete"
-                      className="w-7 h-7 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
-                    >
-                      <i className="bi bi-trash"></i>
-                    </button>
-                  </div>
-                </div>
-                <h3 className="text-sm font-semibold text-slate-800">{badge.name}</h3>
-                <p className="text-xs text-slate-500 mt-1">{badge.description || '-'}</p>
-                {badge.criteria && (
-                  <p className="text-xs text-slate-400 mt-2 italic">Criteria: {badge.criteria}</p>
-                )}
-                <div className="flex items-center gap-2 mt-3">
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-600">
-                    <i className="bi bi-star mr-1"></i>{badge.points} pts
-                  </span>
-                  <span className="text-xs text-slate-400">
-                    {badge.recognitions?.length || 0} awarded
-                  </span>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      )}
+      <Modal isOpen={categoryModal} onClose={resetCategoryForm} title={editingCategoryId ? 'Edit category' : 'Add category'}>
+        <RecognitionCategoryForm
+          form={categoryForm}
+          setForm={setCategoryForm}
+          formError={categoryError}
+          editingId={editingCategoryId}
+          isPending={createCategory.isPending || updateCategory.isPending}
+          onSubmit={submitCategory}
+          onCancel={resetCategoryForm}
+        />
+      </Modal>
 
       <ConfirmDialog
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
         title="Confirm Delete"
-        message={
-          deleteTarget
-            ? `Delete ${deleteTarget.type} "${deleteTarget.name}"?`
-            : ''
-        }
+        message={`Delete ${deleteTarget?.type} "${deleteTarget?.name || ''}"?`}
         confirmLabel="Delete"
         cancelLabel="Cancel"
         variant="danger"

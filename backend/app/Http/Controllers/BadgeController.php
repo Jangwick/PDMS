@@ -3,19 +3,36 @@
 namespace App\Http\Controllers;
 
 use App\Models\Badge;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class BadgeController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Badge::with('recognitions');
+        $listQuery = Badge::query();
 
-        if ($request->has('name')) {
-            $query->where('name', 'like', '%'.$request->input('name').'%');
+        if ($request->filled('search')) {
+            $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
+            $listQuery->where(function (Builder $q) use ($search) {
+                $q->whereRaw('LOWER(name) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(description) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(criteria) LIKE ?', [$search]);
+            });
         }
 
-        return response()->json($query->paginate(20));
+        $summary = $this->summary($listQuery);
+
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+        $badges = $listQuery->with('recognitions')
+            ->withCount('recognitions')
+            ->latest()
+            ->paginate($perPage);
+
+        return response()->json([
+            ...$badges->toArray(),
+            'summary' => $summary,
+        ]);
     }
 
     public function store(Request $request)
@@ -64,5 +81,16 @@ class BadgeController extends Controller
         $badge->delete();
 
         return response()->json(['message' => 'Badge deleted successfully.']);
+    }
+
+    private function summary(Builder $query): array
+    {
+        $points = (int) (clone $query)->sum('points');
+
+        return [
+            'total' => (int) (clone $query)->count(),
+            'awarded' => (int) (clone $query)->withCount('recognitions')->get()->sum('recognitions_count'),
+            'total_points' => $points,
+        ];
     }
 }

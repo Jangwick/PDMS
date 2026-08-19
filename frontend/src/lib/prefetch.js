@@ -54,7 +54,10 @@ const routeQueries = {
     { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/recognitions': [
-    { key: ['recognition-data', 1], fn: () => api.get('/combined/recognition-data?page=1').then((r) => r.data) },
+    { key: ['recognitions', 1, '', '', { from_employee_id: '', to_employee_id: '', recognition_category_id: '', badge_id: '' }], fn: () => api.get('/recognitions?page=1').then((r) => r.data) },
+    { key: ['badges', 1, ''], fn: () => api.get('/badges?page=1').then((r) => r.data) },
+    { key: ['recognition-categories', 1, ''], fn: () => api.get('/recognition-categories?page=1').then((r) => r.data) },
+    { key: ['employees-select'], fn: () => api.get('/employees?per_page=100').then((r) => r.data) },
   ],
   '/reports': [
     { key: ['reports', 'dashboard'], fn: () => api.get('/reports/dashboard').then((r) => r.data) },

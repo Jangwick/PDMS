@@ -1,0 +1,43 @@
+export default function BadgeCard({ badge, canManage, onEdit, onDelete }) {
+  return (
+    <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50 text-2xl text-amber-600">
+          <i className={`fa-solid ${badge.icon || 'fa-award'}`} aria-hidden="true" />
+        </div>
+        {canManage && (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onEdit(badge)}
+              aria-label="Edit badge"
+              title="Edit badge"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-brand-blue hover:bg-blue-50"
+            >
+              <i className="fa-regular fa-pen-to-square" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(badge)}
+              aria-label="Delete badge"
+              title="Delete badge"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
+            >
+              <i className="fa-regular fa-trash-can" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
+      <h3 className="text-sm font-semibold text-slate-900">{badge.name}</h3>
+      <p className="mt-1 text-xs text-slate-500">{badge.description || 'No description.'}</p>
+      {badge.criteria && <p className="mt-2 text-xs italic text-slate-400">Criteria: {badge.criteria}</p>}
+      <div className="mt-3 flex items-center gap-2">
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-600">
+          <i className="fa-solid fa-star" aria-hidden="true" />
+          {badge.points || 0} pts
+        </span>
+        <span className="text-xs text-slate-400">{badge.recognitions_count ?? badge.recognitions?.length ?? 0} awarded</span>
+      </div>
+    </article>
+  )
+}

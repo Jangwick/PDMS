@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Recognition;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -10,21 +11,51 @@ class RecognitionController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Recognition::with(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver']);
+        $listQuery = Recognition::query();
 
-        if ($request->has('from_employee_id')) {
-            $query->where('from_employee_id', $request->input('from_employee_id'));
+        if ($request->filled('from_employee_id')) {
+            $listQuery->where('from_employee_id', $request->input('from_employee_id'));
         }
 
-        if ($request->has('to_employee_id')) {
-            $query->where('to_employee_id', $request->input('to_employee_id'));
+        if ($request->filled('to_employee_id')) {
+            $listQuery->where('to_employee_id', $request->input('to_employee_id'));
         }
 
-        if ($request->has('status')) {
-            $query->where('status', $request->input('status'));
+        if ($request->filled('status')) {
+            $listQuery->where('status', $request->input('status'));
         }
 
-        return response()->json($query->paginate(20));
+        if ($request->filled('recognition_category_id')) {
+            $listQuery->where('recognition_category_id', $request->input('recognition_category_id'));
+        }
+
+        if ($request->filled('badge_id')) {
+            $listQuery->where('badge_id', $request->input('badge_id'));
+        }
+
+        if ($request->filled('search')) {
+            $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
+            $listQuery->where(function (Builder $q) use ($search) {
+                $q->whereRaw('LOWER(title) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(description) LIKE ?', [$search])
+                    ->orWhereHas('fromEmployee.user', fn (Builder $employee) => $employee->whereRaw('LOWER(name) LIKE ?', [$search]))
+                    ->orWhereHas('toEmployee.user', fn (Builder $employee) => $employee->whereRaw('LOWER(name) LIKE ?', [$search]))
+                    ->orWhereHas('category', fn (Builder $category) => $category->whereRaw('LOWER(name) LIKE ?', [$search]))
+                    ->orWhereHas('badge', fn (Builder $badge) => $badge->whereRaw('LOWER(name) LIKE ?', [$search]));
+            });
+        }
+
+        $summary = $this->summary($listQuery);
+
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+        $recognitions = $listQuery->with(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver'])
+            ->latest('recognized_at')
+            ->paginate($perPage);
+
+        return response()->json([
+            ...$recognitions->toArray(),
+            'summary' => $summary,
+        ]);
     }
 
     public function store(Request $request)
@@ -109,5 +140,23 @@ class RecognitionController extends Controller
         ]);
 
         return response()->json($recognition->load(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver']));
+    }
+
+    private function summary(Builder $query): array
+    {
+        $statusCounts = (clone $query)
+            ->selectRaw('status, count(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
+        $totalPoints = (int) (clone $query)->sum('points');
+
+        return [
+            'total' => (int) $statusCounts->sum(),
+            'pending' => (int) ($statusCounts['pending'] ?? 0),
+            'approved' => (int) ($statusCounts['approved'] ?? 0),
+            'rejected' => (int) ($statusCounts['rejected'] ?? 0),
+            'total_points' => $totalPoints,
+        ];
     }
 }

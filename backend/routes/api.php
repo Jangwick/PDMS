@@ -135,15 +135,15 @@ Route::middleware('auth:sanctum')->group(function () {
     // Recognitions
     Route::post('/recognitions/{recognition}/approve', [RecognitionController::class, 'approve']);
     Route::post('/recognitions/{recognition}/reject', [RecognitionController::class, 'reject']);
-    Route::get('/recognitions', [RecognitionController::class, 'index'])->middleware('cache.api:60');
+    Route::get('/recognitions', [RecognitionController::class, 'index']);
     Route::apiResource('recognitions', RecognitionController::class)->except(['index']);
 
     // Recognition categories
-    Route::get('/recognition-categories', [RecognitionCategoryController::class, 'index'])->middleware('cache.api:120');
+    Route::get('/recognition-categories', [RecognitionCategoryController::class, 'index']);
     Route::apiResource('recognition-categories', RecognitionCategoryController::class)->except(['index']);
 
     // Badges
-    Route::get('/badges', [BadgeController::class, 'index'])->middleware('cache.api:120');
+    Route::get('/badges', [BadgeController::class, 'index']);
     Route::apiResource('badges', BadgeController::class)->except(['index']);
 
     // Succession planning
@@ -173,7 +173,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead']);
 
     // Combined endpoints (reduce concurrent API calls for pages with multiple queries)
-    Route::get('/combined/recognition-data', [CombinedController::class, 'recognitionData'])->middleware('cache.api:60');
+    Route::get('/combined/recognition-data', [CombinedController::class, 'recognitionData']);
     Route::get('/combined/competency-data', [CombinedController::class, 'competencyData']);
     Route::get('/combined/learning-data', [CombinedController::class, 'learningData']);
     Route::get('/combined/performance-data', [CombinedController::class, 'performanceData']);

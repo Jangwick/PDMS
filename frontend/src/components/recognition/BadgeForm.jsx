@@ -1,73 +1,100 @@
-export default function BadgeForm({
-  form,
-  setForm,
-  formError,
-  editingId,
-  isPending,
-  onSubmit,
-  onCancel,
-}) {
+const fieldClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
+
+function Field({ label, htmlFor, children }) {
   return (
-    <form onSubmit={onSubmit}>
+    <div>
+      <label htmlFor={htmlFor} className="text-xs font-semibold text-slate-700">
+        {label}
+      </label>
+      {children}
+    </div>
+  )
+}
+
+export default function BadgeForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel }) {
+  const update = (field) => (event) =>
+    setForm({ ...form, [field]: field === 'points' ? event.target.value : event.target.value })
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-5">
       {formError && (
-        <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm flex items-center gap-2">
-          <i className="fa-solid fa-circle-exclamation"></i>
+        <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <i className="fa-solid fa-circle-exclamation mt-0.5" aria-hidden="true" />
           {formError}
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+      <Field label="Badge name" htmlFor="badge-name">
         <input
+          id="badge-name"
           required
-          placeholder="Badge name"
           value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
+          onChange={update('name')}
+          placeholder="e.g. Star Performer"
+          className={fieldClass}
         />
-        <input
-          placeholder="Icon class (e.g. bi-star-fill)"
-          value={form.icon}
-          onChange={(e) => setForm({ ...form, icon: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        />
-        <input
-          type="number"
-          min="0"
-          placeholder="Points"
-          value={form.points}
-          onChange={(e) => setForm({ ...form, points: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue"
-        />
-        <textarea
-          rows="2"
-          placeholder="Description"
-          value={form.description}
-          onChange={(e) => setForm({ ...form, description: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
-        ></textarea>
-        <textarea
-          rows="2"
-          placeholder="Criteria"
-          value={form.criteria}
-          onChange={(e) => setForm({ ...form, criteria: e.target.value })}
-          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-brand-blue md:col-span-2"
-        ></textarea>
+      </Field>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field label="Icon class" htmlFor="badge-icon">
+          <input
+            id="badge-icon"
+            value={form.icon}
+            onChange={update('icon')}
+            placeholder="e.g. fa-star"
+            className={fieldClass}
+          />
+        </Field>
+
+        <Field label="Points" htmlFor="badge-points">
+          <input
+            id="badge-points"
+            type="number"
+            min="0"
+            value={form.points}
+            onChange={update('points')}
+            className={fieldClass}
+          />
+        </Field>
       </div>
 
-      <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="bg-brand-blue hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-70"
-        >
-          {isPending ? 'Saving...' : editingId ? 'Update Badge' : 'Save Badge'}
-        </button>
+      <Field label="Description" htmlFor="badge-description">
+        <textarea
+          id="badge-description"
+          rows="2"
+          value={form.description}
+          onChange={update('description')}
+          placeholder="What this badge represents"
+          className={fieldClass}
+        />
+      </Field>
+
+      <Field label="Criteria" htmlFor="badge-criteria">
+        <textarea
+          id="badge-criteria"
+          rows="2"
+          value={form.criteria}
+          onChange={update('criteria')}
+          placeholder="How this badge is earned"
+          className={fieldClass}
+        />
+      </Field>
+
+      <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
         <button
           type="button"
           onClick={onCancel}
-          className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
         >
           Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={isPending || !form.name}
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60"
+        >
+          <i className={`fa-solid ${isPending ? 'fa-circle-notch animate-spin' : 'fa-floppy-disk'}`} aria-hidden="true" />
+          {isPending ? 'Saving...' : editingId ? 'Update badge' : 'Create badge'}
         </button>
       </div>
     </form>

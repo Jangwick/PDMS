@@ -3,19 +3,34 @@
 namespace App\Http\Controllers;
 
 use App\Models\RecognitionCategory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class RecognitionCategoryController extends Controller
 {
     public function index(Request $request)
     {
-        $query = RecognitionCategory::withCount('recognitions');
+        $listQuery = RecognitionCategory::query();
 
-        if ($request->has('name')) {
-            $query->where('name', 'like', '%' . $request->input('name') . '%');
+        if ($request->filled('search')) {
+            $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
+            $listQuery->where(function (Builder $q) use ($search) {
+                $q->whereRaw('LOWER(name) LIKE ?', [$search])
+                    ->orWhereRaw('LOWER(description) LIKE ?', [$search]);
+            });
         }
 
-        return response()->json($query->paginate(50));
+        $summary = $this->summary($listQuery);
+
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+        $categories = $listQuery->withCount('recognitions')
+            ->latest()
+            ->paginate($perPage);
+
+        return response()->json([
+            ...$categories->toArray(),
+            'summary' => $summary,
+        ]);
     }
 
     public function store(Request $request)
@@ -60,5 +75,14 @@ class RecognitionCategoryController extends Controller
         $recognitionCategory->delete();
 
         return response()->json(['message' => 'Recognition category deleted successfully.']);
+    }
+
+    private function summary(Builder $query): array
+    {
+        return [
+            'total' => (int) (clone $query)->count(),
+            'recognitions' => (int) (clone $query)->withCount('recognitions')->get()->sum('recognitions_count'),
+            'total_points' => (int) (clone $query)->sum('points'),
+        ];
     }
 }
