@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '../../store/authStore'
@@ -17,11 +17,26 @@ const baseNavItems = [
   { name: 'Reports', path: '/reports', icon: 'fa-chart-pie' },
 ]
 
-export default function Sidebar() {
-  const [isOpen, setIsOpen] = useState(false)
+export default function Sidebar({ isOpen, onClose }) {
   const location = useLocation()
   const { user, roles } = useAuthStore()
   const queryClient = useQueryClient()
+
+  useEffect(() => {
+    if (!isOpen) return undefined
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose()
+    }
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    document.addEventListener('keydown', handleKeyDown)
+
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isOpen, onClose])
 
   const allRoles = Array.isArray(roles) ? [...roles] : []
   if (Array.isArray(user?.roles)) {
@@ -43,17 +58,27 @@ export default function Sidebar() {
   return (
     <>
       <aside
-        className={`fixed z-30 md:static inset-y-0 left-0 w-64 bg-sidebar-bg text-white flex flex-col h-full transform transition-transform duration-200 ease-in-out ${
+        id="app-sidebar"
+        aria-label="Primary navigation"
+        className={`fixed inset-y-0 left-0 z-40 flex h-full w-72 max-w-[85vw] flex-col bg-sidebar-bg text-white shadow-2xl transform transition-transform duration-200 ease-in-out md:static md:z-auto md:w-64 md:max-w-none md:translate-x-0 md:shadow-none ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
-        } md:translate-x-0`}
+        }`}
       >
-        <div className="h-16 flex items-center px-6 border-b border-slate-700">
-          <div className="flex items-center gap-2">
-            <i className="fa-solid fa-users-gear text-2xl text-blue-400"></i>
-            <span className="text-sm font-bold tracking-tight leading-tight block">
+        <div className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-700 px-4 md:px-6">
+          <div className="flex min-w-0 items-center gap-2">
+            <i className="fa-solid fa-users-gear shrink-0 text-2xl text-blue-400" aria-hidden="true" />
+            <span className="block text-sm font-bold leading-tight tracking-tight">
               Performance &amp; Development
             </span>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-300 hover:bg-sidebar-hover hover:text-white focus:outline-none focus:ring-2 focus:ring-blue-400 md:hidden"
+            aria-label="Close navigation menu"
+          >
+            <i className="fa-solid fa-xmark text-lg" aria-hidden="true" />
+          </button>
         </div>
 
         <div className="flex-1 overflow-y-auto custom-scrollbar py-4 px-3">
@@ -69,7 +94,7 @@ export default function Sidebar() {
                 <li key={item.name}>
                   <Link
                     to={item.path}
-                    onClick={() => setIsOpen(false)}
+                    onClick={onClose}
                     onMouseEnter={() => handleHover(item.path)}
                     onTouchStart={() => handleHover(item.path)}
                     className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
@@ -93,18 +118,14 @@ export default function Sidebar() {
       </aside>
 
       {isOpen && (
-        <div
-          onClick={() => setIsOpen(false)}
-          className="fixed inset-0 bg-black/50 z-20 md:hidden"
-        ></div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="fixed inset-0 z-30 bg-slate-950/55 backdrop-blur-[1px] md:hidden"
+          aria-label="Close navigation menu"
+          tabIndex={-1}
+        />
       )}
-
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="fixed top-4 left-4 z-40 md:hidden text-slate-400 hover:text-slate-600 bg-white p-2 rounded-lg shadow"
-      >
-        <i className="fa-solid fa-bars text-xl"></i>
-      </button>
     </>
   )
 }

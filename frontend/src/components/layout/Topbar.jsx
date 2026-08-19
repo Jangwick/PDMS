@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 
-export default function Topbar() {
+export default function Topbar({ sidebarOpen, onMenuClick }) {
   const [search, setSearch] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   const dropdownRef = useRef(null)
@@ -35,9 +35,19 @@ export default function Topbar() {
   }
 
   return (
-    <header className="z-10 flex h-16 flex-shrink-0 items-center justify-between border-b border-slate-200 bg-white px-6">
-      <div className="flex flex-1 items-center gap-4">
-        <div className="relative w-full max-w-md">
+    <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 sm:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
+        <button
+          type="button"
+          onClick={onMenuClick}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 shadow-sm hover:bg-slate-50 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-blue/20 md:hidden"
+          aria-label="Open navigation menu"
+          aria-controls="app-sidebar"
+          aria-expanded={sidebarOpen}
+        >
+          <i className="fa-solid fa-bars text-lg" aria-hidden="true" />
+        </button>
+        <div className="relative hidden w-full max-w-md sm:block">
           <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-400" aria-hidden="true" />
           <input
             type="text"
@@ -49,7 +59,7 @@ export default function Topbar() {
         </div>
       </div>
 
-      <div className="flex items-center gap-5">
+      <div className="flex shrink-0 items-center gap-3 sm:gap-5">
         <button type="button" className="relative text-slate-400 transition-colors hover:text-slate-600" aria-label="Notifications">
           <i className="fa-regular fa-bell text-lg" aria-hidden="true" />
           <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-red-500 text-[10px] font-bold text-white">
