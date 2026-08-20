@@ -20,27 +20,43 @@ class CacheApiResponse
     {
         // Non-GET requests: clear all API cache, then proceed
         if ($request->method() !== 'GET') {
-            $this->clearApiCache();
+            try {
+                $this->clearApiCache();
+            } catch (\Throwable $e) {
+                // Cache clearing is non-essential — don't break mutations
+            }
             return $next($request);
         }
 
         // Build a cache key from the full URL + cache version
-        $version = Cache::get('api:cache_version', 0);
-        $cacheKey = 'api:' . $version . ':' . md5($request->fullUrl());
+        $cacheKey = null;
+        try {
+            $version = Cache::get('api:cache_version', 0);
+            $cacheKey = 'api:' . $version . ':' . md5($request->fullUrl());
 
-        $cached = Cache::get($cacheKey);
-        if ($cached) {
-            return response()->json($cached);
+            $cached = Cache::get($cacheKey);
+            if ($cached) {
+                return response()->json($cached);
+            }
+        } catch (\Throwable $e) {
+            // Cache read failed (driver misconfigured, connection issue,
+            // etc.) — proceed without cache. The response will still be
+            // served from the actual database query.
+            $cacheKey = null;
         }
 
         $response = $next($request);
 
         // Only cache successful JSON responses
-        if ($response->getStatusCode() === 200) {
-            $content = $response->getContent();
-            $data = json_decode($content, true);
-            if (json_last_error() === JSON_ERROR_NONE) {
-                Cache::put($cacheKey, $data, $ttl);
+        if ($cacheKey && $response->getStatusCode() === 200) {
+            try {
+                $content = $response->getContent();
+                $data = json_decode($content, true);
+                if (json_last_error() === JSON_ERROR_NONE) {
+                    Cache::put($cacheKey, $data, $ttl);
+                }
+            } catch (\Throwable $e) {
+                // Cache write failed — ignore; response is still returned
             }
         }
 

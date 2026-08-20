@@ -31,9 +31,20 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', function () {
+    $dbConnected = false;
+    $dbError = null;
+    try {
+        DB::select('SELECT 1');
+        $dbConnected = true;
+    } catch (\Throwable $e) {
+        $dbError = $e->getMessage();
+    }
+
     return response()->json([
-        'status' => 'ok',
+        'status' => $dbConnected ? 'ok' : 'degraded',
         'commit' => env('VERCEL_GIT_COMMIT_SHA'),
+        'database' => $dbConnected ? 'connected' : 'error',
+        'database_error' => $dbConnected ? null : $dbError,
     ]);
 });
 

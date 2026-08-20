@@ -29,17 +29,28 @@ class AuditLogMiddleware
         try {
             $response = $next($request);
 
-            $status = $response->isSuccessful() || $response->isRedirection() ? 'success' : 'failure';
+            try {
+                $status = $response->isSuccessful() || $response->isRedirection() ? 'success' : 'failure';
 
-            if ($request->isMethodSafe()) {
-                $this->recordRead($request, $response, $status);
-            } elseif ($status === 'failure') {
-                $this->recordFailedMutation($request, $response);
+                if ($request->isMethodSafe()) {
+                    $this->recordRead($request, $response, $status);
+                } elseif ($status === 'failure') {
+                    $this->recordFailedMutation($request, $response);
+                }
+            } catch (\Throwable $auditException) {
+                // Audit logging is non-essential — don't let DB issues
+                // (missing columns, connection failures, etc.) break the
+                // actual API response. Log the error and continue.
+                logger()->error('Audit log write failed: '.$auditException->getMessage());
             }
 
             return $response;
         } catch (\Throwable $exception) {
-            $this->recordRequest($request, null, 'failure', $exception->getMessage());
+            try {
+                $this->recordRequest($request, null, 'failure', $exception->getMessage());
+            } catch (\Throwable $auditException) {
+                logger()->error('Audit log write failed: '.$auditException->getMessage());
+            }
             throw $exception;
         } finally {
             AuditContext::clear();
