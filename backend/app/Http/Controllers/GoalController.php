@@ -26,10 +26,10 @@ class GoalController extends Controller
 
         $query = $this->applyFilters(clone $visibleGoals, $request)
             ->with([
-                'employee.user.roles',
+                'employee.user',
                 'manager',
                 'assignees.employee.user',
-                'updates' => fn ($updates) => $updates->with('employee.user')->oldest(),
+                'updates' => fn ($updates) => $updates->oldest(),
             ])
             ->latest();
 
@@ -180,6 +180,13 @@ class GoalController extends Controller
                     ->orWhereRaw('LOWER(description) LIKE ?', [$search]);
             });
         }
+
+        match ((string) $request->input('urgency')) {
+            'low' => $query->where('weight', '<', 34),
+            'medium' => $query->whereBetween('weight', [34, 66]),
+            'high' => $query->where('weight', '>', 66),
+            default => null,
+        };
 
         match ((string) $request->input('deadline')) {
             'overdue' => $query->whereDate('due_date', '<', today())->whereNotIn('status', ['completed', 'cancelled']),

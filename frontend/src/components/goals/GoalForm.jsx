@@ -16,7 +16,7 @@ export default function GoalForm({ form, setForm, employees, canManage, editing,
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {canManage && <Field label="Goal owner" htmlFor="goal-owner"><select id="goal-owner" required value={form.employee_id} onChange={update('employee_id')} className={fieldClass}><option value="">Select employee</option>{employeeList.map((employee) => <option key={employee.id} value={employee.id}>{employee.user?.name} ({employee.employee_code})</option>)}</select></Field>}
         <Field label="Due date" htmlFor="goal-due-date"><input id="goal-due-date" type="date" value={form.due_date} onChange={update('due_date')} className={fieldClass} /></Field>
-        <Field label="Weight" htmlFor="goal-weight" hint="Relative importance from 0 to 100."><input id="goal-weight" type="number" min="0" max="100" step="0.01" value={form.weight} onChange={update('weight')} placeholder="0" className={fieldClass} /></Field>
+        <Field label="Urgency" htmlFor="goal-weight" hint="How urgent this goal is, from 0 to 100."><input id="goal-weight" type="number" min="0" max="100" step="0.01" value={form.weight} onChange={update('weight')} placeholder="0" className={fieldClass} /></Field>
         {canManage && <Field label="Status" htmlFor="goal-status"><select id="goal-status" value={form.status} onChange={update('status')} className={fieldClass}><option value="draft">Draft</option><option value="active">Active</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></Field>}
       </div>
       <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
