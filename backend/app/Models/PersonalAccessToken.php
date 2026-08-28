@@ -19,15 +19,24 @@ class PersonalAccessToken extends BasePersonalAccessToken
     {
         $cacheKey = 'sanctum:token:'.hash('sha256', (string) $token);
 
-        $cached = Cache::get($cacheKey);
-        if ($cached instanceof self) {
-            return $cached;
+        try {
+            $cached = Cache::get($cacheKey);
+            if ($cached instanceof self) {
+                return $cached;
+            }
+        } catch (\Throwable) {
+            // Cache unavailable (e.g. read-only filesystem) — fall through
+            // to the normal database lookup.
         }
 
         $instance = parent::findToken($token);
         if ($instance) {
             $instance->loadMissing('tokenable');
-            Cache::put($cacheKey, $instance, 60);
+            try {
+                Cache::put($cacheKey, $instance, 60);
+            } catch (\Throwable) {
+                // Best-effort cache; auth must not depend on it.
+            }
         }
 
         return $instance;

@@ -103,7 +103,11 @@ return [
                 PDO::ATTR_TIMEOUT => 30,
                 // Reuse the TLS connection to the remote Postgres across
                 // requests — a fresh handshake costs hundreds of ms per hit.
-                PDO::ATTR_PERSISTENT => (bool) env('DB_PERSISTENT', true),
+                // Opt-in (DB_PERSISTENT=true) for long-lived local servers
+                // ONLY: in the Vercel container each worker thread would pin
+                // a Supabase session-pooler slot forever, exhausting the pool
+                // and turning every request into a 504.
+                PDO::ATTR_PERSISTENT => (bool) env('DB_PERSISTENT', false),
             ] : [],
         ],
 
