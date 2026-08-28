@@ -20,7 +20,6 @@ class AuthController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users',
             'password' => 'required|string|min:8|confirmed',
-            'role' => 'nullable|string|in:Employee,Admin',
         ]);
 
         $user = User::create([
@@ -29,12 +28,14 @@ class AuthController extends Controller
             'password' => Hash::make($validated['password']),
         ]);
 
-        $role = $validated['role'] ?? 'Employee';
-        $user->assignRole($role);
+        // Public registration is always Employee. Admins are promoted by an
+        // existing Admin through the employees module — accepting a role here
+        // would let anyone self-register as Admin.
+        $user->assignRole('Employee');
 
         $token = $user->createToken('api')->plainTextToken;
 
-        $this->logAuthEvent($user, 'registered', 'success', 'Registered as '.$validated['role'] ?? 'Employee');
+        $this->logAuthEvent($user, 'registered', 'success', 'Registered as Employee');
 
         return response()->json([
             'user' => new UserResource($user),
