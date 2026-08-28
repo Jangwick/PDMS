@@ -2,17 +2,52 @@
 
 namespace App\Models;
 
+use Illuminate\Support\Facades\Cache;
 use Laravel\Sanctum\PersonalAccessToken as BasePersonalAccessToken;
 
 class PersonalAccessToken extends BasePersonalAccessToken
 {
     /**
      * Find the token instance matching the given token.
-     * Avoids sharing serialized Eloquent models between worker requests.
+     *
+     * Cached (with the user eager-loaded) for 60s: the remote database
+     * costs ~110ms per query, and Sanctum otherwise does a token SELECT
+     * plus a user SELECT on every request. Tradeoff: a revoked token can
+     * stay usable for up to 60 seconds.
      */
     public static function findToken($token)
     {
-        return parent::findToken($token);
+        $cacheKey = 'sanctum:token:'.hash('sha256', (string) $token);
+
+        $cached = Cache::get($cacheKey);
+        if ($cached instanceof self) {
+            return $cached;
+        }
+
+        $instance = parent::findToken($token);
+        if ($instance) {
+            $instance->loadMissing('tokenable');
+            Cache::put($cacheKey, $instance, 60);
+        }
+
+        return $instance;
+    }
+
+    /**
+     * Sanctum touches last_used_at on every request, which is a remote
+     * write. Skip it when that's the only change and the stored value is
+     * less than 5 minutes old.
+     */
+    public function save(array $options = [])
+    {
+        if (array_keys($this->getDirty()) === ['last_used_at']) {
+            $original = $this->getOriginal('last_used_at');
+            if ($original && $original->gt(now()->subMinutes(5))) {
+                return true;
+            }
+        }
+
+        return parent::save($options);
     }
 
     /**

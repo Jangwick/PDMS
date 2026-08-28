@@ -32,7 +32,10 @@ class CacheApiResponse
         $cacheKey = null;
         try {
             $version = Cache::get('api:cache_version', 0);
-            $cacheKey = 'api:' . $version . ':' . md5($request->fullUrl());
+            // Key must include the user: responses differ per role/visibility,
+            // and a URL-only key would leak one user's data to another.
+            $userId = $request->user()?->id ?? 'guest';
+            $cacheKey = 'api:' . $version . ':u' . $userId . ':' . md5($request->fullUrl());
 
             $cached = Cache::get($cacheKey);
             if ($cached) {

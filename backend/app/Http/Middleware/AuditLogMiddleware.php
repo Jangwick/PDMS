@@ -17,41 +17,45 @@ class AuditLogMiddleware
     {
         AuditContext::set($request);
 
-        $path = $request->path();
-        if ($this->shouldSkip($path)) {
-            try {
-                return $next($request);
-            } finally {
-                AuditContext::clear();
+        try {
+            return $next($request);
+        } catch (\Throwable $exception) {
+            if (! $this->shouldSkip($request->path())) {
+                try {
+                    $this->recordRequest($request, null, 'failure', $exception->getMessage());
+                } catch (\Throwable $auditException) {
+                    logger()->error('Audit log write failed: '.$auditException->getMessage());
+                }
             }
+            AuditContext::clear();
+            throw $exception;
+        }
+    }
+
+    /**
+     * Runs after the response has been sent to the client, so the audit
+     * INSERT (a remote-DB write) never adds latency to the request itself.
+     */
+    public function terminate(Request $request, Response $response): void
+    {
+        if ($this->shouldSkip($request->path())) {
+            AuditContext::clear();
+
+            return;
         }
 
         try {
-            $response = $next($request);
+            $status = $response->isSuccessful() || $response->isRedirection() ? 'success' : 'failure';
 
-            try {
-                $status = $response->isSuccessful() || $response->isRedirection() ? 'success' : 'failure';
-
-                if ($request->isMethodSafe()) {
-                    $this->recordRead($request, $response, $status);
-                } elseif ($status === 'failure') {
-                    $this->recordFailedMutation($request, $response);
-                }
-            } catch (\Throwable $auditException) {
-                // Audit logging is non-essential — don't let DB issues
-                // (missing columns, connection failures, etc.) break the
-                // actual API response. Log the error and continue.
-                logger()->error('Audit log write failed: '.$auditException->getMessage());
+            if ($request->isMethodSafe()) {
+                $this->recordRead($request, $response, $status);
+            } elseif ($status === 'failure') {
+                $this->recordFailedMutation($request, $response);
             }
-
-            return $response;
-        } catch (\Throwable $exception) {
-            try {
-                $this->recordRequest($request, null, 'failure', $exception->getMessage());
-            } catch (\Throwable $auditException) {
-                logger()->error('Audit log write failed: '.$auditException->getMessage());
-            }
-            throw $exception;
+        } catch (\Throwable $auditException) {
+            // Audit logging is non-essential — don't let DB issues
+            // (missing columns, connection failures, etc.) break anything.
+            logger()->error('Audit log write failed: '.$auditException->getMessage());
         } finally {
             AuditContext::clear();
         }

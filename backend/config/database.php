@@ -101,6 +101,9 @@ return [
             'options' => extension_loaded('pdo_pgsql') ? [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_TIMEOUT => 30,
+                // Reuse the TLS connection to the remote Postgres across
+                // requests — a fresh handshake costs hundreds of ms per hit.
+                PDO::ATTR_PERSISTENT => (bool) env('DB_PERSISTENT', true),
             ] : [],
         ],
 
