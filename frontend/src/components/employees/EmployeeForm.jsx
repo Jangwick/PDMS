@@ -1,4 +1,4 @@
-const roleOptions = ['Employee', 'Manager', 'HR Admin']
+const roleOptions = ['Employee', 'Admin']
 const statusOptions = ['active', 'inactive', 'terminated']
 const inputClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
 

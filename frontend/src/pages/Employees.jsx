@@ -44,7 +44,7 @@ function SummaryCard({ label, value, icon, tone, isLoading }) {
 export default function Employees() {
   const queryClient = useQueryClient()
   const { roles } = useAuthStore()
-  const canManage = roles.some((role) => ['Manager', 'HR Admin', 'System Admin'].includes(typeof role === 'string' ? role : role?.name))
+  const canManage = roles.some((role) => ['Admin'].includes(typeof role === 'string' ? role : role?.name))
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [form, setForm] = useState(initialForm)

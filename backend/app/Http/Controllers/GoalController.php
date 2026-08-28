@@ -220,7 +220,7 @@ class GoalController extends Controller
 
     private function isManager(User $user): bool
     {
-        return $user->hasAnyRole(['Manager', 'HR Admin', 'System Admin']);
+        return $user->hasAnyRole(['Admin']);
     }
 
     private function loadGoal(Goal $goal): Goal

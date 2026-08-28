@@ -13,10 +13,10 @@ class UsersSeeder extends Seeder
     public function run(): void
     {
         $users = [
-            ['name' => 'System Admin', 'email' => 'system.admin@example.com', 'role' => 'System Admin'],
-            ['name' => 'HR Admin', 'email' => 'hr.admin@example.com', 'role' => 'HR Admin'],
-            ['name' => 'Manager One', 'email' => 'manager.one@example.com', 'role' => 'Manager'],
-            ['name' => 'Manager Two', 'email' => 'manager.two@example.com', 'role' => 'Manager'],
+            ['name' => 'System Admin', 'email' => 'system.admin@example.com', 'role' => 'Admin'],
+            ['name' => 'HR Admin', 'email' => 'hr.admin@example.com', 'role' => 'Admin'],
+            ['name' => 'Manager One', 'email' => 'manager.one@example.com', 'role' => 'Admin'],
+            ['name' => 'Manager Two', 'email' => 'manager.two@example.com', 'role' => 'Admin'],
             ['name' => 'Employee One', 'email' => 'employee.one@example.com', 'role' => 'Employee'],
             ['name' => 'Employee Two', 'email' => 'employee.two@example.com', 'role' => 'Employee'],
             ['name' => 'Employee Three', 'email' => 'employee.three@example.com', 'role' => 'Employee'],
@@ -33,8 +33,8 @@ class UsersSeeder extends Seeder
             ['name' => 'Employee Thirteen', 'email' => 'employee.thirteen@example.com', 'role' => 'Employee'],
             ['name' => 'Employee Fourteen', 'email' => 'employee.fourteen@example.com', 'role' => 'Employee'],
             ['name' => 'Employee Fifteen', 'email' => 'employee.fifteen@example.com', 'role' => 'Employee'],
-            ['name' => 'Manager Three', 'email' => 'manager.three@example.com', 'role' => 'Manager'],
-            ['name' => 'Manager Four', 'email' => 'manager.four@example.com', 'role' => 'Manager'],
+            ['name' => 'Manager Three', 'email' => 'manager.three@example.com', 'role' => 'Admin'],
+            ['name' => 'Manager Four', 'email' => 'manager.four@example.com', 'role' => 'Admin'],
             ['name' => 'Employee Sixteen', 'email' => 'employee.sixteen@example.com', 'role' => 'Employee'],
             ['name' => 'Employee Seventeen', 'email' => 'employee.seventeen@example.com', 'role' => 'Employee'],
             ['name' => 'Employee Eighteen', 'email' => 'employee.eighteen@example.com', 'role' => 'Employee'],

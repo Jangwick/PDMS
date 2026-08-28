@@ -15,7 +15,7 @@ class CompetencyProfileController extends Controller
         $user = $request->user();
         $listQuery = EmployeeCompetency::query();
 
-        if (! $user->hasAnyRole(['Manager', 'HR Admin', 'System Admin'])) {
+        if (! $user->hasAnyRole(['Admin'])) {
             $employeeId = $user->employee?->id;
             if ($employeeId) {
                 $listQuery->where('employee_id', $employeeId);

@@ -122,9 +122,7 @@ export default function Settings() {
 
   const roleColors = {
     Employee: 'bg-blue-50 text-blue-700',
-    Manager: 'bg-purple-50 text-purple-700',
-    'HR Admin': 'bg-emerald-50 text-emerald-700',
-    'System Admin': 'bg-slate-800 text-white',
+    Admin: 'bg-slate-800 text-white',
   }
 
   const tabs = [

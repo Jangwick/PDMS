@@ -65,7 +65,7 @@ const initialAttendanceForm = {
 export default function Training() {
   const queryClient = useQueryClient()
   const { roles } = useAuthStore()
-  const canManage = roles.some((role) => ['Manager', 'HR Admin', 'System Admin'].includes(typeof role === 'string' ? role : role?.name))
+  const canManage = roles.some((role) => ['Admin'].includes(typeof role === 'string' ? role : role?.name))
 
   const [page, setPage] = useState(1)
   const [searchInput, setSearchInput] = useState('')

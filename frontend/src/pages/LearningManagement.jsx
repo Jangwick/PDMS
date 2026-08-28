@@ -72,7 +72,7 @@ const initialEnrollmentForm = {
 export default function LearningManagement() {
   const queryClient = useQueryClient()
   const { roles } = useAuthStore()
-  const canManage = roles.some((role) => ['Manager', 'HR Admin', 'System Admin'].includes(typeof role === 'string' ? role : role?.name))
+  const canManage = roles.some((role) => ['Admin'].includes(typeof role === 'string' ? role : role?.name))
 
   const [activeTab, setActiveTab] = useState('courses')
 

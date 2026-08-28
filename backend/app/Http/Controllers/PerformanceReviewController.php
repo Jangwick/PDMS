@@ -216,7 +216,7 @@ class PerformanceReviewController extends Controller
 
     private function isManager(User $user): bool
     {
-        return $user->hasAnyRole(['Manager', 'HR Admin', 'System Admin']);
+        return $user->hasAnyRole(['Admin']);
     }
 
     private function loadReview(PerformanceReview $review): PerformanceReview

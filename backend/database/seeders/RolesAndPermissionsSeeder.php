@@ -41,7 +41,7 @@ class RolesAndPermissionsSeeder extends Seeder
             }
         }
 
-        // Audit log viewing is restricted to System Admin
+        // Audit log viewing is restricted to Admin
         $auditLogPermission = 'view audit logs';
         $allPermissionNames = array_merge($permissionNames, [$auditLogPermission]);
 
@@ -68,20 +68,24 @@ class RolesAndPermissionsSeeder extends Seeder
             'create feedback',
         ];
 
-        $managerPermissions = array_filter($permissionNames, function ($name) {
-            return str_starts_with($name, 'view ') || str_starts_with($name, 'edit ');
-        });
-
         $roles = [
             'Employee' => $employeePermissions,
-            'Manager' => $managerPermissions,
-            'HR Admin' => $permissionNames,
-            'System Admin' => $allPermissionNames,
+            'Admin' => $allPermissionNames,
         ];
 
         foreach ($roles as $roleName => $permissions) {
             $role = Role::firstOrCreate(['name' => $roleName, 'guard_name' => 'web']);
             $role->syncPermissions($permissions);
+        }
+
+        // Retire the old three-tier roles: move their users to Admin, then
+        // drop the roles. Idempotent — re-running is a no-op once migrated.
+        foreach (['System Admin', 'HR Admin', 'Manager'] as $oldRole) {
+            $role = Role::where('name', $oldRole)->where('guard_name', 'web')->first();
+            if ($role) {
+                $role->users()->get()->each(fn ($user) => $user->assignRole('Admin'));
+                $role->delete();
+            }
         }
     }
 }

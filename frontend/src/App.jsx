@@ -165,7 +165,7 @@ function App() {
           <Route
             path="/audit-logs"
             element={
-              <ProtectedRoute allowedRoles={['System Admin']}>
+              <ProtectedRoute allowedRoles={['Admin']}>
                 <AuditLogs />
               </ProtectedRoute>
             }

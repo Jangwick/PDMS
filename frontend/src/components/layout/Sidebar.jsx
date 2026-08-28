@@ -52,7 +52,7 @@ export default function Sidebar({ isOpen, onClose }) {
     })
   }
 
-  const navItems = allRoles.includes('System Admin')
+  const navItems = allRoles.includes('Admin')
     ? [...baseNavItems, { name: 'Audit Logs', path: '/audit-logs', icon: 'fa-shield-halved' }]
     : baseNavItems
 

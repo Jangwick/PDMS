@@ -34,7 +34,7 @@ function SummaryCard({ label, value, icon, tone, loading }) {
 export default function Goals() {
   const queryClient = useQueryClient()
   const { user, roles } = useAuthStore()
-  const canManage = roles.some((role) => ['Manager', 'HR Admin', 'System Admin'].includes(typeof role === 'string' ? role : role?.name))
+  const canManage = roles.some((role) => ['Admin'].includes(typeof role === 'string' ? role : role?.name))
   const [page, setPage] = useState(1)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')

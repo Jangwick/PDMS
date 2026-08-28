@@ -65,7 +65,7 @@ const emptyCycleFilters = { status: '' }
 export default function Performance() {
   const queryClient = useQueryClient()
   const { user, roles } = useAuthStore()
-  const canManage = roles.some((role) => ['Manager', 'HR Admin', 'System Admin'].includes(typeof role === 'string' ? role : role?.name))
+  const canManage = roles.some((role) => ['Admin'].includes(typeof role === 'string' ? role : role?.name))
 
   const [activeTab, setActiveTab] = useState('reviews')
 
