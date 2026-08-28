@@ -2,12 +2,18 @@ import { useEffect, useRef } from 'react'
 
 export default function Modal({ isOpen, onClose, title, children }) {
   const closeRef = useRef(null)
+  // Keep the latest onClose in a ref so the effect below only re-runs when
+  // isOpen changes — parents pass inline arrows, and re-running the effect
+  // on every render steals focus (closeRef.focus()) from whatever the user
+  // is typing in.
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   useEffect(() => {
     if (!isOpen) return
 
     const handleKey = (e) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') onCloseRef.current()
     }
 
     document.addEventListener('keydown', handleKey)
@@ -18,7 +24,7 @@ export default function Modal({ isOpen, onClose, title, children }) {
       document.removeEventListener('keydown', handleKey)
       document.body.style.overflow = ''
     }
-  }, [isOpen, onClose])
+  }, [isOpen])
 
   if (!isOpen) return null
 

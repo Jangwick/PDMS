@@ -23,9 +23,14 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    // A 401 from /login means bad credentials, not an expired session —
+    // let the login form show the error instead of hard-reloading.
+    const isLoginCall = error.config?.url?.endsWith('/login')
+    if (error.response?.status === 401 && !isLoginCall) {
       useAuthStore.getState().logout()
-      window.location.href = '/login'
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login'
+      }
     }
     return Promise.reject(error)
   },

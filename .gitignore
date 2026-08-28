@@ -2,3 +2,4 @@
 screenshots/
 .commit-msg.txt
 *.log
+.playwright-mcp/
