@@ -84,10 +84,7 @@ export default function Sidebar({ isOpen, onClose }) {
       >
         <div className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-700 px-4 md:px-6">
           <div className="flex min-w-0 items-center gap-2">
-            <i className="fa-solid fa-users-gear shrink-0 text-2xl text-blue-400" aria-hidden="true" />
-            <span className="block text-sm font-bold leading-tight tracking-tight">
-              Performance &amp; Development
-            </span>
+            <img src="/logo.png" alt="Archon Nell" className="h-10 w-auto shrink-0 brightness-110 drop-shadow-[0_1px_2px_rgba(255,255,255,0.35)]" />
           </div>
           <button
             type="button"

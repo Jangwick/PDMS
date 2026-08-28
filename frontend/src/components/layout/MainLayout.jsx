@@ -18,7 +18,7 @@ export default function MainLayout({ children }) {
 
             <footer className="mt-8 flex flex-col items-center justify-between gap-4 border-t border-slate-200 pb-2 pt-4 md:flex-row">
               <p className="text-center text-xs text-slate-500 md:text-left">
-                &copy; {new Date().getFullYear()} Performance &amp; Development. All rights reserved.
+                &copy; {new Date().getFullYear()} Archon Nell. All rights reserved.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-slate-500">
                 <a className="hover:text-brand-blue" href="#">Privacy Policy</a>

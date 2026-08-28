@@ -40,10 +40,8 @@ export default function Login() {
     <div className="min-h-screen flex items-center justify-center bg-brand-dark p-6">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-8">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-brand-blue text-white mb-4">
-            <i className="fa-solid fa-users-gear text-2xl"></i>
-          </div>
-          <h1 className="text-2xl font-bold text-slate-800">Performance &amp; Development</h1>
+          <img src="/logo.png" alt="Archon Nell logo" className="mx-auto mb-4 h-16 w-auto" />
+          <h1 className="text-2xl font-bold text-slate-800">Archon Nell</h1>
           <p className="text-sm text-slate-500 mt-1">
             Performance & Development Management
           </p>
@@ -133,7 +131,7 @@ export default function Login() {
         </form>
 
         <p className="text-center text-xs text-slate-500 mt-6">
-          &copy; {new Date().getFullYear()} Performance &amp; Development. All rights reserved.
+          &copy; {new Date().getFullYear()} Archon Nell. All rights reserved.
         </p>
       </div>
     </div>
