@@ -25,6 +25,9 @@ RUN install-php-extensions \
 # (PHP's default is 2 MB; the platform itself refuses request bodies over 4.5 MB).
 RUN printf 'upload_max_filesize=5M\npost_max_size=6M\n' > "$PHP_INI_DIR/conf.d/uploads.ini"
 
+# start.sh forwards the public port to FrankenPHP with socat once PHP is ready
+RUN apk add --no-cache socat
+
 # Copy vendor from composer stage
 COPY --from=dependencies /app/vendor ./vendor
 
@@ -33,6 +36,9 @@ COPY . .
 
 # Copy Caddyfile
 COPY Caddyfile /etc/caddy/Caddyfile
+
+# A checkout on Windows can give start.sh CRLF line endings, which sh cannot run
+RUN sed -i 's/\r$//' start.sh
 
 # Remove storage dir from repo copy — public/index.php creates
 # the /tmp/storage symlink at runtime when the container starts
@@ -51,4 +57,4 @@ ENV APP_ROUTES_CACHE=/tmp/routes.php
 ENV APP_SERVICES_CACHE=/tmp/services.php
 ENV VIEW_COMPILED_PATH=/tmp/views
 
-CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]
+CMD ["sh", "/app/start.sh"]

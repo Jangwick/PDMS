@@ -155,7 +155,8 @@ The app deploys as a single Vercel project using **Vercel Services** — the fro
 
 - `vercel.json` — defines two services (`frontend` + `backend`) and routes `/api/*` to the backend, everything else to the frontend
 - `backend/Dockerfile.vercel` — multi-stage Docker image: Composer install + FrankenPHP 1 (PHP 8.4) with pdo_pgsql extension
-- `backend/Caddyfile` — FrankenPHP/Caddy server config that serves `public/` and binds to `$PORT`
+- `backend/Caddyfile` — FrankenPHP/Caddy server config that serves `public/` on an internal port (127.0.0.1:9180)
+- `backend/start.sh` — container entry point: starts FrankenPHP, waits until PHP answers `public/ready.php`, then forwards `$PORT` to the internal port. Without the wait, a request that reached a new container before its PHP threads were up was never answered (about half of all cold starts hung for 300 seconds)
 - `.vercelignore` — excludes `vendor/`, `node_modules/`, `.env` files from upload
 - `backend/.env.vercel` — template of env vars to set in Vercel dashboard
 
