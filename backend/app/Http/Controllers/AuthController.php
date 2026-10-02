@@ -173,11 +173,13 @@ class AuthController extends Controller
             return $this->lockedResponse(LoginLockout::secondsLeft($email));
         }
 
-        if ($lockout->failed_attempts === LoginLockout::FREE_ATTEMPTS) {
-            $message .= ' One more failed attempt will lock sign-in for '.LoginLockout::LOCK_MINUTES[LoginLockout::FREE_ATTEMPTS + 1].' minutes.';
-        }
+        // Say how many free attempts remain, so the lock never comes as a surprise.
+        $left = LoginLockout::FREE_ATTEMPTS - $lockout->failed_attempts;
+        $message .= $left > 0
+            ? " {$left} ".($left === 1 ? 'attempt' : 'attempts').' left before sign-in is locked.'
+            : ' No attempts left: one more failed attempt will lock sign-in for '.LoginLockout::LOCK_MINUTES[LoginLockout::FREE_ATTEMPTS + 1].' minutes.';
 
-        return response()->json(['message' => $message], $status);
+        return response()->json(['message' => $message, 'attempts_left' => $left], $status);
     }
 
     private function lockedResponse(int $seconds)

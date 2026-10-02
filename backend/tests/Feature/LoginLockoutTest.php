@@ -34,13 +34,18 @@ class LoginLockoutTest extends TestCase
 
     public function test_the_sixth_seventh_and_eighth_failed_attempts_lock_for_5_minutes_10_minutes_and_24_hours(): void
     {
-        foreach (range(1, 4) as $attempt) {
-            $this->postJson('/api/login', self::WRONG)->assertUnauthorized()->assertJsonPath('message', 'The provided credentials are incorrect.');
+        // Every refusal says how many free attempts remain.
+        foreach ([1 => '4 attempts', 2 => '3 attempts', 3 => '2 attempts', 4 => '1 attempt'] as $attempt => $left) {
+            $this->postJson('/api/login', self::WRONG)
+                ->assertUnauthorized()
+                ->assertJsonPath('attempts_left', 5 - $attempt)
+                ->assertJsonPath('message', "The provided credentials are incorrect. {$left} left before sign-in is locked.");
         }
         // The fifth is still free, and says what comes next.
         $this->postJson('/api/login', self::WRONG)
             ->assertUnauthorized()
-            ->assertJsonPath('message', 'The provided credentials are incorrect. One more failed attempt will lock sign-in for 5 minutes.');
+            ->assertJsonPath('attempts_left', 0)
+            ->assertJsonPath('message', 'The provided credentials are incorrect. No attempts left: one more failed attempt will lock sign-in for 5 minutes.');
 
         $this->postJson('/api/login', self::WRONG)
             ->assertStatus(429)
