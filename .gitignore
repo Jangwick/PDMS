@@ -3,3 +3,6 @@ screenshots/
 .commit-msg.txt
 *.log
 .playwright-mcp/
+
+.vercel
+.env*

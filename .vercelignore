@@ -5,6 +5,10 @@ backend/.env.neon
 backend/.env.supabase
 backend/.env.vercel
 
+# Local Vercel link and its token
+.env.local
+.vercel
+
 # Development files
 backend/.idea
 backend/.vscode
