@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from './store/authStore'
 import { api } from './lib/api'
 import ProtectedRoute from './components/auth/ProtectedRoute'
+import SessionTimeout from './components/auth/SessionTimeout'
 import Login from './pages/Login'
 import PageLoader from './components/ui/PageLoader'
 
@@ -33,7 +34,8 @@ function App() {
       .get('/user')
       .then((response) => {
         const user = response.data
-        if (user) {
+        // Not if the session ended while this was on its way (it would sign back in).
+        if (user && useAuthStore.getState().token === token) {
           useAuthStore.getState().login(
             user,
             token,
@@ -49,6 +51,7 @@ function App() {
 
   return (
     <BrowserRouter>
+      {isAuthenticated && <SessionTimeout />}
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/login" element={<Login />} />

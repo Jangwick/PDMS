@@ -7,17 +7,26 @@ use Laravel\Sanctum\PersonalAccessToken as BasePersonalAccessToken;
 
 class PersonalAccessToken extends BasePersonalAccessToken
 {
+    protected static function booted(): void
+    {
+        // A signed-out token must stop working at once, not when its cached lookup expires.
+        static::deleted(fn (self $token) => Cache::forget('sanctum:token:'.$token->token));
+    }
+
     /**
      * Find the token instance matching the given token.
      *
      * Cached (with the user eager-loaded) for 60s: the remote database
      * costs ~110ms per query, and Sanctum otherwise does a token SELECT
-     * plus a user SELECT on every request. Tradeoff: a revoked token can
-     * stay usable for up to 60 seconds.
+     * plus a user SELECT on every request. Deleting a token forgets its
+     * entry (see booted); only a bulk delete that skips model events can
+     * leave a token usable for up to 60 seconds.
      */
     public static function findToken($token)
     {
-        $cacheKey = 'sanctum:token:'.hash('sha256', (string) $token);
+        // Keyed by the same hash the `token` column stores ("id|secret" is
+        // stored as sha256 of the secret), so a deleted row finds its entry.
+        $cacheKey = 'sanctum:token:'.hash('sha256', str($token)->after('|')->toString());
 
         try {
             $cached = Cache::get($cacheKey);

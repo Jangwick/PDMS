@@ -30,4 +30,18 @@ class SanctumAuthenticationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('id', $user->id);
     }
+
+    public function test_a_signed_out_token_stops_working_at_once(): void
+    {
+        $user = User::factory()->create();
+        $token = $user->createToken('api')->plainTextToken;
+
+        // The first request caches the token lookup for a minute.
+        $this->withToken($token)->getJson('/api/user')->assertOk();
+        $this->withToken($token)->postJson('/api/logout')->assertOk();
+
+        // A new request, as from a browser: nothing remembered from the last one but the cache.
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson('/api/user')->assertUnauthorized();
+    }
 }

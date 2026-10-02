@@ -38,6 +38,8 @@ export const useAuthStore = create((set) => ({
     localStorage.removeItem('pdms_user')
     localStorage.removeItem('pdms_roles')
     localStorage.removeItem('pdms_permissions')
+    // The idle clock (SessionTimeout) starts over with the next sign-in.
+    localStorage.removeItem('pdms_last_activity')
     set({
       user: null,
       token: null,

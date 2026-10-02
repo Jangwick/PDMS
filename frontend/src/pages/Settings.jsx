@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
-import { api } from '../lib/api'
+import { api, signOut } from '../lib/api'
 import { useAuthStore } from '../store/authStore'
 
 const fieldClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
@@ -46,7 +46,7 @@ function apiError(error, fallback) {
 
 export default function Settings() {
   const navigate = useNavigate()
-  const { user, roles, permissions, logout, setUser } = useAuthStore()
+  const { user, roles, permissions, setUser } = useAuthStore()
 
   const [activeTab, setActiveTab] = useState('profile')
 
@@ -113,7 +113,7 @@ export default function Settings() {
   }
 
   const handleLogout = () => {
-    logout()
+    signOut()
     navigate('/login', { replace: true })
   }
 

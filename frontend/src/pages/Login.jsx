@@ -26,8 +26,12 @@ export default function Login() {
   const [resendIn, setResendIn] = useState(0)
   // Seconds until sign-in is unlocked again after too many failed attempts.
   const [lockedFor, setLockedFor] = useState(0)
+  // Why the last session ended, when the app ended it (SessionTimeout). Shown once.
+  const [signedOutBecause] = useState(() => sessionStorage.getItem('pdms_sign_out_reason'))
   const navigate = useNavigate()
   const { login } = useAuthStore()
+
+  useEffect(() => sessionStorage.removeItem('pdms_sign_out_reason'), [])
 
   useEffect(() => {
     if (resendIn <= 0) return undefined
@@ -140,6 +144,13 @@ export default function Login() {
             Performance & Development Management
           </p>
         </div>
+
+        {signedOutBecause && !error && !otp && (
+          <div role="status" className="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm flex items-center gap-2">
+            <i className="fa-solid fa-clock" aria-hidden="true"></i>
+            {signedOutBecause}
+          </div>
+        )}
 
         {error && (
           <div role="alert" className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-600 text-sm flex items-center gap-2">

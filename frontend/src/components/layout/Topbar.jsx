@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import NotificationBell from '../notifications/NotificationBell'
 import { useAuthStore } from '../../store/authStore'
+import { signOut } from '../../lib/api'
 
 const routeTitles = [
   ['/employees', 'Employees'],
@@ -21,7 +22,7 @@ export default function Topbar({ sidebarOpen, onMenuClick }) {
   const [search, setSearch] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   const dropdownRef = useRef(null)
-  const { user, roles, logout } = useAuthStore()
+  const { user, roles } = useAuthStore()
   const location = useLocation()
   const navigate = useNavigate()
   const pageTitle = routeTitles.find(([path]) => location.pathname.startsWith(path))?.[1] || 'Dashboard'
@@ -42,7 +43,7 @@ export default function Topbar({ sidebarOpen, onMenuClick }) {
 
   const handleLogout = () => {
     setIsOpen(false)
-    logout()
+    signOut()
     navigate('/login', { replace: true })
   }
 

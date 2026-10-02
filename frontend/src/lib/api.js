@@ -9,6 +9,15 @@ export const api = axios.create({
   },
 })
 
+// Signs out here at once and deletes the token on the server, so it cannot be used again.
+export function signOut() {
+  const token = useAuthStore.getState().token
+  useAuthStore.getState().logout()
+  if (token) {
+    api.post('/logout', null, { headers: { Authorization: `Bearer ${token}` } }).catch(() => {})
+  }
+}
+
 api.interceptors.request.use(
   (config) => {
     const token = useAuthStore.getState().token
