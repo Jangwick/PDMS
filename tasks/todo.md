@@ -143,6 +143,8 @@
 - [x] Goals page shows the KPIs calculated from goals, with the live team average (or the employee's own value)
 - [x] Badges and recognition categories can be granted to an employee (an approved recognition); they show on the employee's profile and dashboard, and the count on each card opens the list of recipients
 - [x] Modules take learning materials: files by drag and drop (up to 4 MB, stored in the database) and video links; the order field is gone
+- [x] Goals (2026-10-03): urgency is a Low / Medium / High choice; a goal can name the other employees involved and be broken into tasks given to them, and ticking tasks sets the goal's progress
+- [ ] Goal KPIs are still counted for the goal's owner only; involved employees do not get a share of the goal in their own KPI
 - [ ] Material files live in the database (4 MB each); move to object storage if larger files are needed
 - [ ] Video links open in a new tab; they are not played inside the app
 - [ ] The chat sends every active KPI's current values in one prompt (capped at 40 KPIs); move to model tool use if the organisation outgrows that

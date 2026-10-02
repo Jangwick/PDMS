@@ -46,4 +46,9 @@ class Goal extends Model
     {
         return $this->hasMany(GoalUpdate::class);
     }
+
+    public function tasks()
+    {
+        return $this->hasMany(GoalTask::class)->orderBy('id');
+    }
 }

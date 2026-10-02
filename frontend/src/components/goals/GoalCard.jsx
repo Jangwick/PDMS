@@ -1,4 +1,4 @@
-import { goalProgress, isGoalOverdue } from '../../lib/goals'
+import { goalProgress, goalUrgency, isGoalOverdue } from '../../lib/goals'
 
 const statusStyles = {
   draft: 'bg-slate-100 text-slate-700',
@@ -10,6 +10,10 @@ const statusStyles = {
 export default function GoalCard({ goal, canEdit, canDelete, onView, onEdit, onDelete, onProgress }) {
   const progress = goalProgress(goal)
   const overdue = isGoalOverdue(goal)
+  // A goal with tasks takes its progress from them: its button opens the tasks instead of a number field.
+  const tasks = goal.tasks || []
+  const hasTasks = tasks.length > 0
+  const involved = goal.assignees?.length || 0
   const dueDate = goal.due_date ? new Date(String(goal.due_date).slice(0, 10) + 'T00:00:00').toLocaleDateString() : 'No due date'
 
   return (
@@ -25,7 +29,15 @@ export default function GoalCard({ goal, canEdit, canDelete, onView, onEdit, onD
 
       <div className="mt-4"><div className="flex items-center justify-between text-xs"><span className="font-semibold text-slate-700">Progress</span><span className="font-bold tabular-nums text-brand-blue">{progress}%</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label={`${goal.title} progress`} aria-valuemin="0" aria-valuemax="100" aria-valuenow={progress}><div className={`h-full rounded-full ${progress >= 100 ? 'bg-emerald-500' : 'bg-brand-blue'}`} style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} /></div></div>
 
-      <div className="mt-auto flex items-center justify-between gap-3 pt-5"><span className="text-xs text-slate-400">Urgency: <strong className="text-slate-600">{Number(goal.weight || 0)}%</strong></span><button type="button" onClick={() => onProgress(goal)} disabled={goal.status === 'cancelled'} className="inline-flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-brand-blue hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-50"><i className="fa-solid fa-arrow-trend-up" aria-hidden="true" />Update progress</button></div>
+      {(hasTasks || involved > 0) && (
+        <p className="mt-2 text-xs text-slate-500">
+          {hasTasks && <><i className="fa-solid fa-list-check mr-1.5" aria-hidden="true" />{tasks.filter((task) => task.is_done).length} of {tasks.length} tasks done</>}
+          {hasTasks && involved > 0 && <span className="mx-1.5 text-slate-300">|</span>}
+          {involved > 0 && <><i className="fa-solid fa-users mr-1.5" aria-hidden="true" />{involved} involved</>}
+        </p>
+      )}
+
+      <div className="mt-auto flex items-center justify-between gap-3 pt-5"><span className="text-xs text-slate-400">Urgency: <strong className={`rounded-full px-2 py-0.5 font-semibold ${goalUrgency(goal.weight).tone}`}>{goalUrgency(goal.weight).label}</strong></span><button type="button" onClick={() => (hasTasks ? onView(goal) : onProgress(goal))} disabled={goal.status === 'cancelled'} className="inline-flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-brand-blue hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-50"><i className={`fa-solid ${hasTasks ? 'fa-list-check' : 'fa-arrow-trend-up'}`} aria-hidden="true" />{hasTasks ? 'Open tasks' : 'Update progress'}</button></div>
     </article>
   )
 }

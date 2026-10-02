@@ -117,6 +117,59 @@ class GoalManagementTest extends TestCase
         $this->assertDatabaseCount('goal_updates', 2);
     }
 
+    public function test_tasks_given_to_involved_employees_drive_the_goals_progress(): void
+    {
+        // Every user and token exists before the first request: the guard keeps whoever it resolved last.
+        $outsider = $this->employee('Outsider', 'outsider@example.com', 'EMP-003');
+        $as = collect(['admin' => $this->manager, 'owner' => $this->owner->user, 'other' => $this->otherEmployee->user, 'outsider' => $outsider->user])
+            ->map(fn (User $user) => $user->createToken('api')->plainTextToken);
+        $act = function (string $who) use ($as) {
+            $this->app['auth']->forgetGuards();
+
+            return $this->withToken($as[$who]);
+        };
+
+        $goal = $act('admin')->postJson('/api/goals', [
+            'title' => 'Launch the portal',
+            'employee_id' => $this->owner->id,
+            'status' => 'active',
+            // The owner is not "also involved", and a task for someone outside the goal falls back to the owner.
+            'assignee_ids' => [$this->otherEmployee->id, $this->owner->id],
+            'tasks' => [
+                ['title' => 'Draft the content', 'employee_id' => $this->otherEmployee->id],
+                ['title' => 'Review it'],
+                ['title' => 'Publish', 'employee_id' => $outsider->id],
+            ],
+        ])->assertCreated()->assertJsonCount(1, 'assignees')->assertJsonCount(3, 'tasks')->assertJsonCount(0, 'updates')->json();
+
+        [$draft, $review, $publish] = array_column($goal['tasks'], 'id');
+        $url = '/api/goals/'.$goal['id'];
+        $this->assertSame([$this->otherEmployee->id, null, null], array_column($goal['tasks'], 'employee_id'));
+        $this->assertDatabaseHas('notifications', ['user_id' => $this->otherEmployee->user_id, 'title' => 'Added to a goal']);
+
+        // With tasks, nobody types the progress.
+        $act('owner')->postJson($url.'/updates', ['progress_percent' => 90])->assertUnprocessable();
+
+        // The involved employee sees the goal and ticks their own task, not someone else's.
+        $act('other')->getJson('/api/goals')->assertJsonPath('total', 1);
+        $act('other')->putJson("{$url}/tasks/{$draft}", ['is_done' => true])->assertOk()->assertJsonPath('updates.0.progress_percent', fn ($percent) => (float) $percent === 33.33);
+        $act('other')->putJson("{$url}/tasks/{$review}", ['is_done' => true])->assertForbidden();
+        $act('outsider')->putJson("{$url}/tasks/{$draft}", ['is_done' => false])->assertForbidden();
+
+        // The owner finishes the rest: 100% completes the goal, reopening a task reopens it.
+        $act('owner')->putJson("{$url}/tasks/{$review}", ['is_done' => true])->assertOk();
+        $act('owner')->putJson("{$url}/tasks/{$publish}", ['is_done' => true])->assertOk()->assertJsonPath('status', 'completed');
+        $act('owner')->putJson("{$url}/tasks/{$publish}", ['is_done' => false])->assertOk()->assertJsonPath('status', 'active');
+        $this->assertEquals(66.67, Goal::find($goal['id'])->updates()->latest('id')->value('progress_percent'));
+
+        // Dropping the open task leaves two done tasks, and taking the employee off the goal hands their task to the owner.
+        $act('admin')->putJson($url, [
+            'assignee_ids' => [],
+            'tasks' => [['id' => $draft, 'title' => 'Draft the content', 'employee_id' => $this->otherEmployee->id], ['id' => $review, 'title' => 'Review it']],
+        ])->assertOk()->assertJsonCount(0, 'assignees')->assertJsonCount(2, 'tasks')->assertJsonPath('tasks.0.employee_id', null)->assertJsonPath('status', 'completed');
+        $act('other')->getJson('/api/goals')->assertJsonPath('total', 0);
+    }
+
     private function userWithRole(string $role, string $email): User
     {
         $user = User::factory()->create(['email' => $email]);

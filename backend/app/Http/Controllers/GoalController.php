@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Employee;
 use App\Models\Goal;
+use App\Models\GoalTask;
 use App\Models\User;
 use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,6 +30,7 @@ class GoalController extends Controller
                 'employee.user',
                 'manager',
                 'assignees.employee.user',
+                'tasks',
                 'updates' => fn ($updates) => $updates->oldest(),
             ])
             ->latest();
@@ -55,6 +57,13 @@ class GoalController extends Controller
             'status' => 'nullable|string|in:draft,active,completed,cancelled',
             'due_date' => 'nullable|date',
             'weight' => 'nullable|numeric|min:0|max:100',
+            // The other employees involved in the goal, and the tasks it is broken into.
+            'assignee_ids' => 'sometimes|array',
+            'assignee_ids.*' => 'integer|distinct|exists:employees,id',
+            'tasks' => 'sometimes|array|max:50',
+            'tasks.*.id' => 'nullable|integer',
+            'tasks.*.title' => 'required|string|max:255',
+            'tasks.*.employee_id' => 'nullable|integer|exists:employees,id',
         ]);
 
         if ($this->isManager($request->user())) {
@@ -67,7 +76,8 @@ class GoalController extends Controller
         $validated['created_by'] = Auth::id();
         $validated['status'] = $validated['status'] ?? 'draft';
 
-        $goal = Goal::create($validated);
+        $goal = Goal::create(collect($validated)->except(['assignee_ids', 'tasks'])->all());
+        $this->syncPeopleAndTasks($request, $goal, $validated);
         $goal->load('employee.user');
 
         if ($goal->employee?->user) {
@@ -104,13 +114,21 @@ class GoalController extends Controller
             'status' => 'nullable|string|in:draft,active,completed,cancelled',
             'due_date' => 'nullable|date',
             'weight' => 'nullable|numeric|min:0|max:100',
+            // The other employees involved in the goal, and the tasks it is broken into.
+            'assignee_ids' => 'sometimes|array',
+            'assignee_ids.*' => 'integer|distinct|exists:employees,id',
+            'tasks' => 'sometimes|array|max:50',
+            'tasks.*.id' => 'nullable|integer',
+            'tasks.*.title' => 'required|string|max:255',
+            'tasks.*.employee_id' => 'nullable|integer|exists:employees,id',
         ]);
 
         if (! $isManager) {
             unset($validated['employee_id'], $validated['status']);
         }
 
-        $goal->update($validated);
+        $goal->update(collect($validated)->except(['assignee_ids', 'tasks'])->all());
+        $this->syncPeopleAndTasks($request, $goal, $validated);
 
         return response()->json($this->loadGoal($goal->fresh()));
     }
@@ -127,6 +145,7 @@ class GoalController extends Controller
     {
         $user = $request->user();
         abort_unless($this->canAccess($user, $goal), 403, 'You cannot update this goal.');
+        abort_if($goal->tasks()->exists(), 422, 'The progress of this goal follows its tasks. Mark the tasks as done instead.');
 
         $validated = $request->validate([
             'employee_id' => 'nullable|exists:employees,id',
@@ -148,6 +167,109 @@ class GoalController extends Controller
         }
 
         return response()->json($update->load('employee.user'), 201);
+    }
+
+    /**
+     * Tick a task off, or back on. Admins and the goal's owner may tick any task;
+     * an involved employee only the tasks given to them.
+     */
+    public function updateTask(Request $request, Goal $goal, GoalTask $task)
+    {
+        abort_unless($task->goal_id === $goal->id, 404);
+
+        $user = $request->user();
+        $isManager = $this->isManager($user);
+        $employeeId = $isManager ? (int) $user->employee?->id : $this->employeeId($user);
+        abort_unless(
+            $isManager || $goal->employee_id === $employeeId || $task->employee_id === $employeeId,
+            403,
+            'This task is assigned to someone else.'
+        );
+        abort_if($goal->status === 'cancelled', 422, 'This goal is cancelled.');
+
+        $done = $request->validate(['is_done' => 'required|boolean'])['is_done'];
+        $task->update(['is_done' => $done, 'done_at' => $done ? now() : null, 'done_by' => $done ? $user->id : null]);
+
+        $this->progressFromTasks($goal, $employeeId ?: $goal->employee_id, ($done ? 'Task done: ' : 'Task reopened: ').$task->title);
+
+        return response()->json($this->loadGoal($goal->fresh()));
+    }
+
+    /**
+     * Apply the involved employees and the tasks sent with a goal. Both are whole lists:
+     * what is not in them any more is removed.
+     */
+    private function syncPeopleAndTasks(Request $request, Goal $goal, array $validated): void
+    {
+        if (array_key_exists('assignee_ids', $validated)) {
+            // The owner is not "also involved" in their own goal.
+            $ids = collect($validated['assignee_ids'])->map(fn ($id) => (int) $id)->reject(fn (int $id) => $id === (int) $goal->employee_id)->unique();
+            $current = $goal->assignees()->pluck('employee_id');
+
+            $goal->assignees()->whereNotIn('employee_id', $ids)->delete();
+            foreach ($ids->diff($current) as $employeeId) {
+                $assignee = $goal->assignees()->create(['employee_id' => $employeeId]);
+                app(NotificationService::class)->forEmployee(
+                    $assignee->employee,
+                    'goal_assigned',
+                    'Added to a goal',
+                    "You are now involved in the goal: {$goal->title}",
+                    ['goal_id' => $goal->id, 'employee_id' => $employeeId]
+                );
+            }
+        }
+
+        // A task can only be given to someone on the goal; anyone else falls back to the owner.
+        $people = $goal->assignees()->pluck('employee_id');
+        $goal->tasks()->whereNotNull('employee_id')->whereNotIn('employee_id', $people)->update(['employee_id' => null]);
+
+        if (array_key_exists('tasks', $validated)) {
+            $kept = [];
+            foreach ($validated['tasks'] as $row) {
+                $assignedTo = $people->contains((int) ($row['employee_id'] ?? 0)) ? (int) $row['employee_id'] : null;
+                $task = $goal->tasks()->whereKey($row['id'] ?? 0)->first();
+
+                if ($task) {
+                    $task->update(['title' => $row['title'], 'employee_id' => $assignedTo]);
+                } else {
+                    $task = $goal->tasks()->create(['title' => $row['title'], 'employee_id' => $assignedTo]);
+                }
+                $kept[] = $task->id;
+            }
+            $goal->tasks()->whereNotIn('id', $kept)->delete();
+
+            $this->progressFromTasks($goal, (int) $request->user()->employee?->id ?: $goal->employee_id, 'Tasks changed');
+        }
+    }
+
+    /**
+     * A goal with tasks is as far along as its tasks: the share that is done, recorded as a
+     * progress update so the history, the status and the KPIs fed by goals all follow.
+     */
+    private function progressFromTasks(Goal $goal, int $employeeId, string $note): void
+    {
+        $tasks = $goal->tasks()->get();
+        if ($tasks->isEmpty()) {
+            return;
+        }
+
+        $progress = round($tasks->where('is_done', true)->count() / $tasks->count() * 100, 2);
+        $latest = $goal->updates()->latest('id')->value('progress_percent');
+        if ($latest !== null && (float) $latest === $progress) {
+            return;
+        }
+        // A goal that has not started yet does not need a "0%" entry.
+        if ($latest === null && $progress === 0.0) {
+            return;
+        }
+
+        $goal->updates()->create(['employee_id' => $employeeId, 'progress_percent' => $progress, 'note' => $note]);
+
+        if ($progress >= 100) {
+            $goal->update(['status' => 'completed']);
+        } elseif ($goal->status === 'completed') {
+            $goal->update(['status' => 'active']);
+        }
     }
 
     private function visibleQuery(User $user): Builder
@@ -229,6 +351,7 @@ class GoalController extends Controller
             'employee.user.roles',
             'manager',
             'assignees.employee.user',
+            'tasks.employee.user',
             'updates' => fn ($updates) => $updates->with('employee.user')->oldest(),
         ]);
     }

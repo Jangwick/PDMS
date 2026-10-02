@@ -104,6 +104,7 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
 
     // Goals
     Route::post('/goals/{goal}/updates', [GoalController::class, 'addUpdate']);
+    Route::put('/goals/{goal}/tasks/{task}', [GoalController::class, 'updateTask']);
     Route::get('/goals', [GoalController::class, 'index'])->middleware('cache.api:60');
     Route::apiResource('goals', GoalController::class)->except(['index']);
 
