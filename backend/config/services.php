@@ -31,7 +31,10 @@ return [
     // PDMS_ prefix so a machine-wide GEMINI_API_KEY cannot override the one in .env.
     'gemini' => [
         'key' => env('PDMS_GEMINI_API_KEY'),
-        'model' => env('PDMS_GEMINI_MODEL', 'gemini-3.8-flash'),
+        // Flash Lite on purpose: on Google's free tier it allows 500 requests a day and 15 a minute,
+        // where the larger Flash models allow 20 a day. The notes are short summaries of supplied facts,
+        // which it handles well and several times faster.
+        'model' => env('PDMS_GEMINI_MODEL', 'gemini-3.1-flash-lite'),
     ],
 
     'slack' => [

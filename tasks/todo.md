@@ -137,7 +137,8 @@
 - [x] Phase 10, chat about KPIs: `POST /kpis/ask`, "Ask AI" on the KPI tab, Admin only, read only, names never sent to the model
 - [x] Hosted AI not answering (2026-10-02): the Gemini key's free tier allows 20 requests a day and it was used up; the app now says so instead of "busy". A slow call was also cut off by PHP's 30-second limit on the hosted server; the limit is raised for AI calls
 - [ ] Hosted requests occasionally hang until the platform's 300-second limit (seen 2026-10-02 at 23:04 and 23:46 on the notification calls, and on the first request after a deploy); cause not found yet. Suspects: the 15-session database pool shared with local Apache, and the hosted server running only two PHP threads
-- [ ] Put the Gemini key on a paid plan before the client demo, or the AI features stop after 20 requests a day
+- [x] AI switched to `gemini-3.1-flash-lite` (2026-10-03): 500 requests a day and 15 a minute on the free tier instead of 20 a day, and answers in about 2 seconds
+- [ ] 500 AI requests a day is still a free-tier ceiling shared by the local and the hosted app; a paid Gemini plan removes it
 - [x] Course certificates need the course to be over, every lesson done and every session attended; the list of enrolled employees states what is missing
 - [x] Goals page shows the KPIs calculated from goals, with the live team average (or the employee's own value)
 - [x] Badges and recognition categories can be granted to an employee (an approved recognition); they show on the employee's profile and dashboard, and the count on each card opens the list of recipients
