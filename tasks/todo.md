@@ -52,9 +52,11 @@
 - [ ] Checkpoint C: v1 complete, human sign-off
 - [x] `PDMS_GEMINI_API_KEY` set in `backend/.env`; a real AI note confirmed through the local backend
 - [x] Review findings fixed: lazy period start, fixed frequency, department scope, missed deletes, per-row AI button state
-- [ ] Add `PDMS_GEMINI_API_KEY` in Vercel (Settings → Environment Variables)
+- [ ] Add `PDMS_GEMINI_API_KEY` in Vercel (`vercel env add PDMS_GEMINI_API_KEY production`, then redeploy). Until then the hosted AI notes and question box answer "not set up yet" and KPI suggestions use plain wording
 - [ ] Decide on `DB_PERSISTENT` locally: with Apache it filled the 15-session Supabase pool on 2026-10-02
-- [ ] Deploy to Vercel (`vercel --prod`); the three Supabase migrations are already applied
+- [x] Deployed to Vercel on 2026-10-02 from `main` (`c14ad01`) with `vercel --prod`: https://pdms-chi.vercel.app. Health, database, the new bundle and the new routes were checked without signing in (21 checks)
+- [ ] Signed-in check of the hosted site (KPI tab, certificates, exports) after the key below is added
+- [ ] `main` is ahead of GitHub: the 2026-10-02 commits are not pushed (`git push origin main`)
 
 ## Phase 8a — Course certificates (2026-10-02)
 - [x] Learner view: open an enrolled course, mark lessons complete, see progress (`CourseProgress.jsx`)
