@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../../lib/api'
+import ModuleMaterials from './ModuleMaterials'
 
 const byOrder = (a, b) => (a.order_index ?? 0) - (b.order_index ?? 0) || a.id - b.id
 
@@ -33,6 +34,7 @@ export default function CourseProgress({ enrollmentId }) {
   const completedLessons = new Set((enrollment.progress || []).filter((item) => item.is_completed).map((item) => item.lesson_id))
   const isCompleted = enrollment.status === 'completed'
   const percent = Math.round(data.progress_percent || 0)
+  const hasMaterials = modules.some((module) => module.materials?.length)
 
   return (
     <div className="space-y-5">
@@ -71,17 +73,18 @@ export default function CourseProgress({ enrollmentId }) {
         <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{complete.error?.response?.data?.message || 'Could not mark the lesson as complete. Please try again.'}</p>
       )}
 
-      {data.total_lessons === 0 ? (
+      {data.total_lessons === 0 && !hasMaterials ? (
         <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center">
           <i className="fa-solid fa-book-open text-2xl text-slate-300" aria-hidden="true" />
-          <p className="mt-2 text-sm font-semibold text-slate-700">This course has no lessons yet</p>
-          <p className="mt-1 text-xs text-slate-500">A certificate is issued once lessons are added and completed.</p>
+          <p className="mt-2 text-sm font-semibold text-slate-700">This course has no lessons or materials yet</p>
+          <p className="mt-1 text-xs text-slate-500">They appear here as soon as they are added.</p>
         </div>
       ) : (
         modules.map((module) => (
           <section key={module.id} aria-label={module.title}>
             <h3 className="text-sm font-semibold text-slate-900">{module.title}</h3>
-            <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {module.materials?.length > 0 && <div className="mt-2"><ModuleMaterials materials={module.materials} /></div>}
+            <ul className={`mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 ${module.lessons?.length ? '' : 'hidden'}`}>
               {[...(module.lessons || [])].sort(byOrder).map((lesson) => {
                 const done = completedLessons.has(lesson.id)
                 const pending = complete.isPending && complete.variables === lesson.id

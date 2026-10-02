@@ -40,7 +40,7 @@ export default function CourseCertificates({ courseId }) {
   const stillRunning = !!course.end_date && !course.has_ended
 
   const exportSummary = () => downloadCsv(`${course.title || 'Course'} - progress summary.csv`, [
-    ['Course', 'Employee', 'Status', 'Lessons completed', 'Total lessons', 'Progress %', 'Sessions attended', 'Sessions logged', 'Enrolled', 'Completed', 'Certificate granted'],
+    ['Course', 'Employee', 'Status', 'Lessons completed', 'Total lessons', 'Progress %', 'Sessions attended', 'Sessions in course', 'Enrolled', 'Completed', 'Certificate granted'],
     ...enrollments.map((enrollment) => [
       course.title,
       enrollment.employee_name || `Employee #${enrollment.employee_id}`,
@@ -49,7 +49,7 @@ export default function CourseCertificates({ courseId }) {
       data.total_lessons,
       enrollment.progress_percent,
       enrollment.sessions_attended,
-      data.sessions_logged,
+      data.sessions_total,
       formatDate(enrollment.enrolled_at),
       enrollment.completed_at ? formatDate(enrollment.completed_at) : '',
       enrollment.certificate_granted_at ? formatDate(enrollment.certificate_granted_at) : '',
@@ -73,8 +73,8 @@ export default function CourseCertificates({ courseId }) {
           {!course.end_date
             ? 'This course has no end date, so certificates can be granted as soon as an employee completes it.'
             : stillRunning
-              ? `This course runs until ${formatCourseDate(course.end_date)}. Certificates can be granted once its last session is over.`
-              : `This course ended on ${formatCourseDate(course.end_date)}. This is the final summary.`}
+              ? `This course runs until ${formatCourseDate(course.end_date)}. Certificates can be granted once its last session is over, to employees who finished every lesson and attended every session.`
+              : `This course ended on ${formatCourseDate(course.end_date)}. Employees who finished every lesson and attended every session can be certified.`}
         </p>
         <button type="button" onClick={exportSummary} disabled={enrollments.length === 0} className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60">
           <i className="fa-solid fa-file-csv" aria-hidden="true" />Download summary (CSV)
@@ -116,10 +116,11 @@ export default function CourseCertificates({ courseId }) {
                   </div>
                 </div>
 
-                {data.sessions_logged > 0 && (
+                {data.sessions_total > 0 && (
                   <p className="mt-1.5 text-xs text-slate-500">
                     <i className="fa-solid fa-user-check mr-1.5" aria-hidden="true" />
-                    Attended {enrollment.sessions_attended} of {data.sessions_logged} logged {data.sessions_logged === 1 ? 'session' : 'sessions'}
+                    Attended {enrollment.sessions_attended} of {data.sessions_total} {data.sessions_total === 1 ? 'session' : 'sessions'}
+                    {data.sessions_logged < data.sessions_total && ` · attendance logged for ${data.sessions_logged}`}
                   </p>
                 )}
 
@@ -132,12 +133,10 @@ export default function CourseCertificates({ courseId }) {
                       <span className="text-xs text-slate-500">Granted {formatDate(enrollment.certificate_granted_at)}</span>
                       <button type="button" onClick={() => revoke.mutate(enrollment.id)} disabled={busyId !== null} className="ml-auto rounded-lg px-2 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60">{busy ? 'Revoking...' : 'Revoke'}</button>
                     </>
-                  ) : !isCompleted ? (
-                    <p className="text-xs text-slate-400">Not eligible: the course is not completed.</p>
-                  ) : stillRunning ? (
-                    <p className="text-xs text-slate-500">Eligible. The certificate can be granted once the course ends on {formatCourseDate(course.end_date)}.</p>
+                  ) : enrollment.certificate_blocker ? (
+                    // The server decides: the course is over, every lesson is done and every session was attended.
+                    <p className="text-xs text-slate-400">Not eligible yet: {enrollment.certificate_blocker}</p>
                   ) : (
-                    // Only employees who completed a course that has ended get the button.
                     <button type="button" onClick={() => grant.mutate(enrollment.id)} disabled={busyId !== null} className="inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60">
                       <i className={`fa-solid ${busy ? 'fa-circle-notch animate-spin' : 'fa-award'}`} aria-hidden="true" />{busy ? 'Granting...' : 'Grant certificate'}
                     </button>

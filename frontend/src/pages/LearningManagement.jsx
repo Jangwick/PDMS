@@ -56,9 +56,11 @@ const initialCourseForm = {
   session_end_time: '',
 }
 
+// files and links are the materials still to be saved with the module.
 const initialModuleForm = {
   title: '',
-  order_index: 0,
+  files: [],
+  links: [],
 }
 
 const initialLessonForm = {
@@ -109,6 +111,8 @@ export default function LearningManagement() {
 
   const [courseForm, setCourseForm] = useState(initialCourseForm)
   const [moduleForm, setModuleForm] = useState(initialModuleForm)
+  // The saved materials of the module being edited.
+  const [moduleMaterials, setModuleMaterials] = useState([])
   const [lessonForm, setLessonForm] = useState(initialLessonForm)
   const [enrollmentForm, setEnrollmentForm] = useState(initialEnrollmentForm)
 
@@ -208,6 +212,7 @@ export default function LearningManagement() {
 
   const resetModuleForm = () => {
     setModuleForm(initialModuleForm)
+    setModuleMaterials([])
     setModuleError('')
     setEditingModuleId(null)
     setSelectedCourseId(null)
@@ -247,16 +252,46 @@ export default function LearningManagement() {
     onError: (err) => showNotice(apiError(err, 'Failed to delete course.'), 'error'),
   })
 
+  // Uploads one at a time and takes each off the form once it is saved, so a retry after a
+  // failure only sends what is still missing.
+  const saveMaterials = async (courseId, moduleId, files, links) => {
+    const url = `/courses/${courseId}/modules/${moduleId}/materials`
+    for (const file of files) {
+      const body = new FormData()
+      body.append('file', file)
+      await api.post(url, body, { headers: { 'Content-Type': 'multipart/form-data' } })
+      setModuleForm((current) => ({ ...current, files: current.files.filter((item) => item !== file) }))
+    }
+    for (const link of links) {
+      await api.post(url, { url: link })
+      setModuleForm((current) => ({ ...current, links: current.links.filter((item) => item !== link) }))
+    }
+  }
+
   const createModule = useMutation({
-    mutationFn: ({ courseId, payload }) => api.post(`/courses/${courseId}/modules`, payload),
+    mutationFn: async ({ courseId, payload, files, links }) => {
+      const { data: module } = await api.post(`/courses/${courseId}/modules`, payload)
+      // The module exists from here on: if an upload fails, saving again must update it, not create a second one.
+      setEditingModuleId(module.id)
+      await saveMaterials(courseId, module.id, files, links)
+    },
     onSuccess: () => { refreshAll(); resetModuleForm(); showNotice('Module created successfully.') },
-    onError: (err) => setModuleError(apiError(err, 'Failed to create module.')),
+    onError: (err) => { refreshAll(); setModuleError(apiError(err, 'Failed to create module.')) },
   })
 
   const updateModule = useMutation({
-    mutationFn: ({ courseId, moduleId, payload }) => api.put(`/courses/${courseId}/modules/${moduleId}`, payload),
+    mutationFn: async ({ courseId, moduleId, payload, files, links }) => {
+      await api.put(`/courses/${courseId}/modules/${moduleId}`, payload)
+      await saveMaterials(courseId, moduleId, files, links)
+    },
     onSuccess: () => { refreshAll(); resetModuleForm(); showNotice('Module updated successfully.') },
-    onError: (err) => setModuleError(apiError(err, 'Failed to update module.')),
+    onError: (err) => { refreshAll(); setModuleError(apiError(err, 'Failed to update module.')) },
+  })
+
+  const removeMaterial = useMutation({
+    mutationFn: (material) => api.delete(`/courses/${selectedCourseId}/modules/${material.course_module_id}/materials/${material.id}`),
+    onSuccess: (_, material) => { refreshAll(); setModuleMaterials((current) => current.filter((item) => item.id !== material.id)) },
+    onError: (err) => setModuleError(apiError(err, 'Could not remove the material.')),
   })
 
   const deleteModule = useMutation({
@@ -313,7 +348,8 @@ export default function LearningManagement() {
   }
 
   const startModuleEdit = (course, module) => {
-    setModuleForm({ title: module.title, order_index: module.order_index })
+    setModuleForm({ ...initialModuleForm, title: module.title })
+    setModuleMaterials(module.materials || [])
     setEditingModuleId(module.id)
     setSelectedCourseId(course.id)
     setModuleError('')
@@ -353,9 +389,10 @@ export default function LearningManagement() {
   const submitModule = (event) => {
     event.preventDefault()
     setModuleError('')
-    const payload = { ...moduleForm, order_index: Number(moduleForm.order_index) || 0 }
-    if (editingModuleId) updateModule.mutate({ courseId: selectedCourseId, moduleId: editingModuleId, payload })
-    else createModule.mutate({ courseId: selectedCourseId, payload })
+    const { files, links } = moduleForm
+    const payload = { title: moduleForm.title }
+    if (editingModuleId) updateModule.mutate({ courseId: selectedCourseId, moduleId: editingModuleId, payload, files, links })
+    else createModule.mutate({ courseId: selectedCourseId, payload, files, links })
   }
 
   const submitLesson = (event) => {
@@ -746,6 +783,9 @@ export default function LearningManagement() {
           isPending={createModule.isPending || updateModule.isPending}
           onSubmit={submitModule}
           onCancel={resetModuleForm}
+          materials={moduleMaterials}
+          onRemoveMaterial={(material) => removeMaterial.mutate(material)}
+          removingMaterialId={removeMaterial.isPending ? removeMaterial.variables?.id : null}
         />
       </Modal>
 

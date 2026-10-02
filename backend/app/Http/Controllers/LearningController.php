@@ -236,10 +236,11 @@ class LearningController extends Controller
         return response()->json([
             // How many of the course's daily sessions have had attendance logged.
             'sessions_logged' => $attendance->unique('session_date')->count(),
+            'sessions_total' => $course->sessionCount(),
             // Through toArray() so the dates come out as plain Y-m-d, like everywhere else.
             'course' => collect($course->toArray())->only(['id', 'title', 'category', 'start_date', 'end_date', 'session_start_time', 'session_end_time', 'has_ended']),
             'total_lessons' => $totalLessons,
-            'enrollments' => $enrollments->map(function (Enrollment $enrollment) use ($completedLessons, $totalLessons, $attended) {
+            'enrollments' => $enrollments->map(function (Enrollment $enrollment) use ($course, $completedLessons, $totalLessons, $attended) {
                 $completed = (int) $completedLessons->get($enrollment->id, 0);
 
                 return [
@@ -256,6 +257,8 @@ class LearningController extends Controller
                         : ($totalLessons > 0 ? (int) round(min($completed / $totalLessons, 1) * 100) : 0),
                     'certificate_granted_at' => $enrollment->certificate_granted_at,
                     'sessions_attended' => (int) $attended->get($enrollment->employee_id, 0),
+                    // Null when the certificate can be granted; otherwise what is still missing.
+                    'certificate_blocker' => $this->certificateBlocker($course, $enrollment, $totalLessons, $completed, (int) $attended->get($enrollment->employee_id, 0)),
                 ];
             }),
         ]);
@@ -338,20 +341,24 @@ class LearningController extends Controller
     public function grantCertificate(Request $request, Enrollment $enrollment)
     {
         $this->requireManagerOrHigher($request);
-        abort_unless(
-            $enrollment->status === 'completed' && $enrollment->completed_at,
-            422,
-            'A certificate can only be granted once the course is completed.'
-        );
+
         $course = $enrollment->course;
-        abort_if(
-            $course?->end_date && ! $course->has_ended,
-            422,
-            'This course runs until '.$course?->end_date?->format('F j, Y').'. Certificates can be granted after that date.'
+        $blocker = $this->certificateBlocker(
+            $course,
+            $enrollment,
+            Lesson::whereHas('module', fn (Builder $module) => $module->where('course_id', $course->id))->count(),
+            Progress::where('enrollment_id', $enrollment->id)->where('is_completed', true)->count(),
+            CourseAttendance::where('course_id', $course->id)->where('employee_id', $enrollment->employee_id)->whereIn('status', Attendance::ATTENDED)->count()
         );
+        abort_if($blocker !== null, 422, 'No certificate yet: '.$blocker);
 
         // Granting twice keeps the original date and does not notify again.
         if (! $enrollment->certificate_granted_at) {
+            // A course with no lessons is finished by attending it: the grant is what completes it.
+            if (! $enrollment->completed_at) {
+                $enrollment->status = 'completed';
+                $enrollment->completed_at = now();
+            }
             $enrollment->certificate_granted_at = now();
             $enrollment->certificate_granted_by = $request->user()->id;
             $enrollment->save();
@@ -367,6 +374,36 @@ class LearningController extends Controller
         }
 
         return response()->json($enrollment);
+    }
+
+    /**
+     * What still stands between an enrollment and its certificate, or null when it can be granted.
+     * A course with dates asks for three things: its last session is over, every lesson is done and
+     * every daily session was attended. A course without dates only asks to be completed.
+     */
+    private function certificateBlocker(Course $course, Enrollment $enrollment, int $totalLessons, int $completedLessons, int $sessionsAttended): ?string
+    {
+        if ($enrollment->status === 'dropped') {
+            return 'the enrollment was dropped.';
+        }
+
+        if ($course->end_date && ! $course->has_ended) {
+            return 'the course runs until '.$course->end_date->format('F j, Y').'.';
+        }
+
+        // With no lessons to complete, a dated course is finished by attending it.
+        $lessonsDone = $enrollment->status === 'completed'
+            || ($totalLessons > 0 ? $completedLessons >= $totalLessons : $course->sessionCount() > 0);
+        if (! $lessonsDone) {
+            return $totalLessons > 0 ? "{$completedLessons} of {$totalLessons} lessons are completed." : 'the course is not completed.';
+        }
+
+        $sessions = $course->sessionCount();
+        if ($sessionsAttended < $sessions) {
+            return "attended {$sessionsAttended} of {$sessions} ".($sessions === 1 ? 'session' : 'sessions').'.';
+        }
+
+        return null;
     }
 
     public function revokeCertificate(Request $request, Enrollment $enrollment)

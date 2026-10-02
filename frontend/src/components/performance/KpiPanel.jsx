@@ -151,7 +151,8 @@ export default function KpiPanel({ employees, canManage }) {
   // A suggestion only fills in the normal form: the Admin can still change anything before saving.
   const acceptProposal = (proposal, departmentId) => {
     setSuggestOpen(false)
-    setForm({ ...emptyKpiForm, name: proposal.name, description: proposal.rationale, department_id: departmentId, target_value: proposal.target_value, unit: proposal.unit, frequency: proposal.frequency, source: proposal.source })
+    // The reason quotes the average on the day of the suggestion, so it is dated: the KPI's own value moves on.
+    setForm({ ...emptyKpiForm, name: proposal.name, description: `${proposal.rationale} (Suggested on ${new Date().toLocaleDateString()}.)`, department_id: departmentId, target_value: proposal.target_value, unit: proposal.unit, frequency: proposal.frequency, source: proposal.source })
     setEditingId(null); setFormError(''); setFormOpen(true)
   }
   const startMeasurement = (kpi) => {

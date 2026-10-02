@@ -10,6 +10,8 @@ import RecognitionCategoryCard from '../components/recognition/RecognitionCatego
 import RecognitionForm from '../components/recognition/RecognitionForm'
 import BadgeForm from '../components/recognition/BadgeForm'
 import RecognitionCategoryForm from '../components/recognition/RecognitionCategoryForm'
+import GrantAwardForm from '../components/recognition/GrantAwardForm'
+import AwardRecipients from '../components/recognition/AwardRecipients'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
 import { recognitionStatuses, toDateTimeLocal } from '../lib/recognition'
@@ -104,6 +106,11 @@ export default function SocialRecognition() {
 
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [notice, setNotice] = useState(null)
+  // The badge or category being granted: { type: 'badge' | 'category', item }.
+  const [grantTarget, setGrantTarget] = useState(null)
+  const [grantError, setGrantError] = useState('')
+  // The badge or category whose recipients are listed, in the same shape.
+  const [recipientsTarget, setRecipientsTarget] = useState(null)
 
   useEffect(() => {
     const timeout = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 350)
@@ -229,6 +236,13 @@ export default function SocialRecognition() {
     mutationFn: (payload) => api.post('/recognitions', payload),
     onSuccess: () => { refreshAll(); resetRecognitionForm(); showNotice('Recognition created successfully.') },
     onError: (err) => setRecognitionError(apiError(err, 'Failed to create recognition.')),
+  })
+
+  // A grant is an approved recognition carrying the badge or the category.
+  const grantAward = useMutation({
+    mutationFn: (payload) => api.post('/recognitions', payload),
+    onSuccess: () => { refreshAll(); showNotice(`${grantTarget?.item.name} granted.`); setGrantTarget(null) },
+    onError: (err) => setGrantError(apiError(err, 'Could not grant it. Please try again.')),
   })
 
   const updateRecognition = useMutation({
@@ -471,7 +485,7 @@ export default function SocialRecognition() {
       return (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {badgeList.map((badge) => (
-            <BadgeCard key={badge.id} badge={badge} canManage={canManage} onEdit={startBadgeEdit} onDelete={handleDeleteBadge} />
+            <BadgeCard key={badge.id} badge={badge} canManage={canManage} onEdit={startBadgeEdit} onDelete={handleDeleteBadge} onGrant={(item) => { setGrantError(''); setGrantTarget({ type: 'badge', item }) }} onShowRecipients={(item) => setRecipientsTarget({ type: 'badge', item })} />
           ))}
         </div>
       )
@@ -480,7 +494,7 @@ export default function SocialRecognition() {
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {categoryList.map((category) => (
-          <RecognitionCategoryCard key={category.id} category={category} canManage={canManage} onEdit={startCategoryEdit} onDelete={handleDeleteCategory} />
+          <RecognitionCategoryCard key={category.id} category={category} canManage={canManage} onEdit={startCategoryEdit} onDelete={handleDeleteCategory} onGrant={(item) => { setGrantError(''); setGrantTarget({ type: 'category', item }) }} onShowRecipients={(item) => setRecipientsTarget({ type: 'category', item })} />
         ))}
       </div>
     )
@@ -691,6 +705,24 @@ export default function SocialRecognition() {
           onSubmit={submitCategory}
           onCancel={resetCategoryForm}
         />
+      </Modal>
+
+      <Modal isOpen={!!grantTarget} onClose={() => setGrantTarget(null)} title={grantTarget?.type === 'badge' ? 'Grant badge' : 'Grant recognition'}>
+        {grantTarget && (
+          <GrantAwardForm
+            key={`${grantTarget.type}-${grantTarget.item.id}`}
+            award={grantTarget}
+            employees={employeeList}
+            formError={grantError}
+            isPending={grantAward.isPending}
+            onSubmit={(payload) => grantAward.mutate(payload)}
+            onCancel={() => setGrantTarget(null)}
+          />
+        )}
+      </Modal>
+
+      <Modal isOpen={!!recipientsTarget} onClose={() => setRecipientsTarget(null)} title={recipientsTarget?.type === 'badge' ? 'Employees with this badge' : 'Employees recognised'}>
+        {recipientsTarget && <AwardRecipients award={recipientsTarget} />}
       </Modal>
 
       <ConfirmDialog

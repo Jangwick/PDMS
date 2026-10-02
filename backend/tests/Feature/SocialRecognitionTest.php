@@ -111,6 +111,53 @@ class SocialRecognitionTest extends TestCase
             ->assertJsonPath('name', 'Excellence');
     }
 
+    public function test_admin_grants_a_badge_and_a_category_to_an_employee(): void
+    {
+        $grant = ['to_employee_id' => $this->recipient->id, 'badge_id' => $this->badge->id, 'status' => 'approved'];
+        $admin = Employee::create(['user_id' => $this->manager->id, 'department_id' => $this->department->id, 'job_position_id' => $this->position->id, 'employee_code' => 'EMP-ADM', 'hire_date' => '2024-01-15', 'status' => 'active']);
+        // Every user is created before the first request: the guard keeps whoever it resolved last.
+        $profileless = $this->userWithRole('Admin', 'second.admin@example.com');
+        $this->withToken($this->manager->createToken('api')->plainTextToken);
+
+        // The badge lends its name and points; a grant needs no approval step.
+        $this->postJson('/api/recognitions', $grant)
+            ->assertCreated()
+            ->assertJsonPath('title', 'Star')
+            ->assertJsonPath('points', 10)
+            ->assertJsonPath('status', 'approved')
+            ->assertJsonPath('approved_by', $this->manager->id)
+            ->assertJsonPath('from_employee_id', $admin->id)
+            ->assertJsonPath('recognition_category_id', null);
+        $this->postJson('/api/recognitions', ['to_employee_id' => $this->recipient->id, 'recognition_category_id' => $this->category->id, 'status' => 'approved', 'description' => 'Helped three teams ship.'])
+            ->assertCreated()
+            ->assertJsonPath('title', 'Teamwork')
+            ->assertJsonPath('points', 5);
+        $this->assertSame(1, $this->badge->recognitions()->count());
+
+        // Both show on the employee's profile...
+        $awards = collect($this->getJson('/api/employees/'.$this->recipient->id)->assertOk()->json('awards'));
+        $this->assertEqualsCanonicalizing(['Star', 'Teamwork'], $awards->pluck('title')->all());
+        $this->assertSame('Star', $awards->firstWhere('badge_id', $this->badge->id)['badge']['name']);
+
+        // ...and in what the employee themselves sees as received.
+        $this->app['auth']->forgetGuards();
+        $this->withToken($this->recipient->user->createToken('api')->plainTextToken)
+            ->getJson('/api/recognitions?mine=1&status=approved')
+            ->assertOk()
+            ->assertJsonPath('total', 2);
+        $this->app['auth']->forgetGuards();
+        $this->withToken($this->owner->user->createToken('api')->plainTextToken)
+            ->getJson('/api/recognitions?mine=1&status=approved')
+            ->assertJsonPath('total', 0);
+
+        // An Admin account without an employee profile has nobody to grant from.
+        $this->app['auth']->forgetGuards();
+        $this->withToken($profileless->createToken('api')->plainTextToken)
+            ->postJson('/api/recognitions', $grant)
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Your account has no employee profile to give recognition from. Choose who it is from.');
+    }
+
     private function userWithRole(string $role, string $email): User
     {
         $user = User::factory()->create(['email' => $email]);

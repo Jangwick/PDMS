@@ -1,3 +1,5 @@
+import { api } from './api'
+
 export const courseCategories = ['Technical', 'Soft Skills', 'Leadership', 'Compliance', 'Onboarding']
 
 export const courseStatuses = {
@@ -82,4 +84,25 @@ export function courseSessionDays(course) {
     day.setDate(day.getDate() + 1)
   }
   return days
+}
+
+// What a module accepts as an uploaded material. The server enforces the same list and size.
+export const materialFileTypes = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'txt', 'png', 'jpg', 'jpeg', 'gif', 'zip']
+export const maxMaterialBytes = 4 * 1024 * 1024
+
+export function formatFileSize(bytes) {
+  if (!bytes) return ''
+  return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
+}
+
+// Files are served behind the sign-in, so a plain link cannot fetch them: read the file with the
+// API client and hand it to the browser as a download.
+export async function downloadMaterial(material) {
+  const response = await api.get(`/learning/materials/${material.id}/download`, { responseType: 'blob' })
+  const url = URL.createObjectURL(response.data)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = material.file_name || material.title
+  link.click()
+  URL.revokeObjectURL(url)
 }

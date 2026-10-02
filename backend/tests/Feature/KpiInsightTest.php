@@ -187,6 +187,12 @@ class KpiInsightTest extends TestCase
         $cases = [
             [Http::response($invalidKey, 400), 503, 'The AI service rejected the configured API key.'],
             [Http::response(['error' => ['status' => 'RESOURCE_EXHAUSTED']], 429), 429, 'The AI service is busy. Try again in a minute.'],
+            // The free tier's daily quota, as Google words it: not something a minute's wait fixes.
+            [
+                Http::response(['error' => ['message' => 'Rate limit exceeded for model gemini-test (limit: 20 requests per day on Free Tier). Please retry in 9h22m7s or upgrade your tier at https://ai.dev/rate-limit.', 'code' => 'too_many_requests']], 429),
+                429,
+                'The AI service has reached the daily request limit of its API key and resets in about 9h22m. A paid Gemini plan removes the limit.',
+            ],
             [Http::response(['error' => ['code' => 'service_unavailable']], 503), 429, 'The AI service is busy. Try again in a minute.'],
             [Http::response(['error' => ['status' => 'INTERNAL']], 500), 502, 'The AI service could not be reached. Try again shortly.'],
             [Http::response(['status' => 'incomplete', 'steps' => []]), 502, 'The AI did not finish the note. Try again.'],

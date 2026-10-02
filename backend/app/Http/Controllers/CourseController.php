@@ -5,9 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Course;
 use App\Models\CourseModule;
 use App\Models\Lesson;
+use App\Models\ModuleMaterial;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class CourseController extends Controller
 {
@@ -122,6 +125,8 @@ class CourseController extends Controller
         ]);
 
         $validated['course_id'] = $course->id;
+        // Nobody types the position: a new module goes to the end.
+        $validated['order_index'] ??= (int) $course->modules()->max('order_index') + 1;
 
         $module = CourseModule::create($validated);
 
@@ -154,6 +159,70 @@ class CourseController extends Controller
         $module->delete();
 
         return response()->json(['message' => 'Module deleted successfully.']);
+    }
+
+    /**
+     * Add a learning material to a module: an uploaded file, or a link to a video.
+     */
+    public function addMaterial(Request $request, Course $course, CourseModule $module)
+    {
+        $this->requireManagerOrHigher($request);
+        abort_unless($module->course_id === $course->id, 404);
+
+        $validated = $request->validate([
+            // Documents, sheets, slides and pictures. Nothing a browser would run (no HTML, no SVG).
+            'file' => 'required_without:url|file|max:'.ModuleMaterial::MAX_KILOBYTES.'|mimes:pdf,doc,docx,ppt,pptx,xls,xlsx,csv,txt,png,jpg,jpeg,gif,zip',
+            'url' => 'required_without:file|nullable|url:http,https|max:2000',
+            'title' => 'nullable|string|max:255',
+        ]);
+
+        $file = $request->file('file');
+        $material = $module->materials()->create($file ? [
+            'type' => 'file',
+            'title' => $validated['title'] ?? $file->getClientOriginalName(),
+            'file_name' => $file->getClientOriginalName(),
+            'mime_type' => $file->getMimeType(),
+            'size_bytes' => $file->getSize(),
+            'content' => base64_encode($file->getContent()),
+            'created_by' => $request->user()->id,
+        ] : [
+            'type' => 'link',
+            'title' => $validated['title'] ?? parse_url($validated['url'], PHP_URL_HOST),
+            'url' => $validated['url'],
+            'created_by' => $request->user()->id,
+        ]);
+
+        return response()->json($material, 201);
+    }
+
+    public function destroyMaterial(Request $request, Course $course, CourseModule $module, ModuleMaterial $material)
+    {
+        $this->requireManagerOrHigher($request);
+        abort_unless($module->course_id === $course->id && $material->course_module_id === $module->id, 404);
+
+        $material->delete();
+
+        return response()->json(['message' => 'Material removed.']);
+    }
+
+    /**
+     * The uploaded file itself. Course content is open to every signed-in user, like lessons are.
+     */
+    public function downloadMaterial(ModuleMaterial $material)
+    {
+        $content = ModuleMaterial::whereKey($material->id)->value('content');
+        abort_unless($material->type === 'file' && $content, 404);
+
+        // Always a download, never shown in the page: an uploaded file must not run in the app's origin.
+        return response(base64_decode($content), 200, [
+            'Content-Type' => $material->mime_type ?: 'application/octet-stream',
+            'Content-Disposition' => HeaderUtils::makeDisposition(
+                HeaderUtils::DISPOSITION_ATTACHMENT,
+                $material->file_name,
+                preg_replace('/[^A-Za-z0-9._-]+/', '_', Str::ascii($material->file_name)) ?: 'material'
+            ),
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     public function getLessons(Course $course, CourseModule $module)

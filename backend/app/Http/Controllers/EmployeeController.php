@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Employee;
+use App\Models\Recognition;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -82,7 +83,16 @@ class EmployeeController extends Controller
             $relations[] = 'competencies.competency.category';
         }
 
-        return response()->json($employee->load($relations));
+        return response()->json([
+            ...$employee->load($relations)->toArray(),
+            // Badges and recognition are public praise: every colleague may see them.
+            'awards' => Recognition::where('to_employee_id', $employee->id)
+                ->where('status', 'approved')
+                ->with(['badge:id,name,icon', 'category:id,name'])
+                ->latest('recognized_at')
+                ->limit(50)
+                ->get(['id', 'badge_id', 'recognition_category_id', 'title', 'description', 'points', 'recognized_at']),
+        ]);
     }
 
     public function update(Request $request, Employee $employee)

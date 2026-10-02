@@ -135,6 +135,14 @@
 - [x] Phase 8, suggest KPIs and targets: `POST /kpis/suggestions`, "Suggest KPIs" on the KPI tab; numbers from PHP, wording from the model, accepted through the normal KPI form
 - [x] Phase 9, predict the outcome: `KpiForecast` (straight line through the last six values, needs three), "At risk / On course" on each employee's current value, included in the AI note
 - [x] Phase 10, chat about KPIs: `POST /kpis/ask`, "Ask AI" on the KPI tab, Admin only, read only, names never sent to the model
+- [x] Hosted AI not answering (2026-10-02): the Gemini key's free tier allows 20 requests a day and it was used up; the app now says so instead of "busy". A slow call was also cut off by PHP's 30-second limit on the hosted server; the limit is raised for AI calls
+- [ ] Put the Gemini key on a paid plan before the client demo, or the AI features stop after 20 requests a day
+- [x] Course certificates need the course to be over, every lesson done and every session attended; the list of enrolled employees states what is missing
+- [x] Goals page shows the KPIs calculated from goals, with the live team average (or the employee's own value)
+- [x] Badges and recognition categories can be granted to an employee (an approved recognition); they show on the employee's profile and dashboard, and the count on each card opens the list of recipients
+- [x] Modules take learning materials: files by drag and drop (up to 4 MB, stored in the database) and video links; the order field is gone
+- [ ] Material files live in the database (4 MB each); move to object storage if larger files are needed
+- [ ] Video links open in a new tab; they are not played inside the app
 - [ ] The chat sends every active KPI's current values in one prompt (capped at 40 KPIs); move to model tool use if the organisation outgrows that
 - [ ] The forecast treats values as evenly spaced; hand-entered KPIs with irregular dates get a rough trend
 - [ ] AI answers can take 10 to 30 seconds when the model is busy; nothing is queued or streamed

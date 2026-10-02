@@ -177,6 +177,10 @@ class KpiInsightService
         $key = config('services.gemini.key');
         abort_unless($key, 503, 'AI notes are not set up yet: PDMS_GEMINI_API_KEY is missing on the server.');
 
+        // Three tries of up to 30 seconds each outlast PHP's default 30-second limit, which on the
+        // hosted server killed the request mid-call and answered a bare 500.
+        set_time_limit(120);
+
         try {
             $response = Http::withHeaders(['x-goog-api-key' => $key])
                 ->connectTimeout(10)
@@ -204,6 +208,15 @@ class KpiInsightService
             // Google answers an invalid key with 400 API_KEY_INVALID rather than 401.
             $keyRejected = in_array($response->status(), [401, 403]) || str_contains($response->body(), 'API_KEY_INVALID');
             abort_if($keyRejected, 503, 'The AI service rejected the configured API key.');
+            // A used-up quota is not "busy": waiting a minute does not help, so say what it is.
+            // Google: "limit: 20 requests per day on Free Tier). Please retry in 9h22m7s or upgrade your tier".
+            if ($response->status() === 429 && str_contains($response->body(), 'per day')) {
+                preg_match('/retry in ((?:\d+h)?(?:\d+m)?)/', $response->body(), $wait);
+
+                abort(429, 'The AI service has reached the daily request limit of its API key'
+                    .(empty($wait[1]) ? '' : ' and resets in about '.$wait[1])
+                    .'. A paid Gemini plan removes the limit.');
+            }
             abort_if(in_array($response->status(), [429, 503]), 429, 'The AI service is busy. Try again in a minute.');
             abort(502, 'The AI service could not be reached. Try again shortly.');
         }

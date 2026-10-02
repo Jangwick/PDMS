@@ -4,6 +4,7 @@ import MainLayout from '../components/layout/MainLayout'
 import GoalCard from '../components/goals/GoalCard'
 import GoalDetails from '../components/goals/GoalDetails'
 import GoalForm from '../components/goals/GoalForm'
+import GoalKpis from '../components/goals/GoalKpis'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import Pagination from '../components/ui/Pagination'
@@ -91,6 +92,8 @@ export default function Goals() {
   const refreshGoals = () => {
     queryClient.invalidateQueries({ queryKey: ['goals'] })
     queryClient.invalidateQueries({ queryKey: ['goal-details'] })
+    // Goals feed KPIs: the strip above the list shows the new numbers straight away.
+    queryClient.invalidateQueries({ queryKey: ['kpis'] })
   }
 
   const resetForm = () => { setForm(emptyForm); setEditingId(null); setFormError(''); setShowForm(false) }
@@ -151,6 +154,8 @@ export default function Goals() {
         {notice && <div role="status" aria-live="polite" className={`flex items-center gap-2 rounded-lg border p-3 text-sm font-medium ${notice.type === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}><i className={`fa-solid ${notice.type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}`} aria-hidden="true" />{notice.message}</div>}
 
         <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Goal summary"><SummaryCard label="Total goals" value={summary.total ?? 0} icon="fa-bullseye" tone="bg-slate-100 text-slate-700" loading={isLoading} /><SummaryCard label="Active" value={summary.active ?? 0} icon="fa-person-running" tone="bg-blue-50 text-blue-700" loading={isLoading} /><SummaryCard label="Completed" value={summary.completed ?? 0} icon="fa-circle-check" tone="bg-emerald-50 text-emerald-700" loading={isLoading} /><SummaryCard label="Overdue" value={summary.overdue ?? 0} icon="fa-clock" tone="bg-red-50 text-red-700" loading={isLoading} /></section>
+
+        <GoalKpis canManage={canManage} />
 
         <section aria-labelledby="goal-list-heading"><div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between"><div><h2 id="goal-list-heading" className="text-base font-semibold text-slate-900">Goal portfolio</h2><p className="mt-0.5 text-xs text-slate-500">{goals?.total ?? 0} matching goals</p></div><div className={`grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2 ${canManage ? 'xl:max-w-5xl xl:grid-cols-[1.5fr_repeat(3,1fr)_auto]' : 'xl:max-w-3xl xl:grid-cols-[1.5fr_repeat(2,1fr)_auto]'}`}><label className="relative"><span className="sr-only">Search goals</span><i className="fa-solid fa-magnifying-glass absolute left-3 top-3 text-xs text-slate-400" aria-hidden="true" /><input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search goals" className="w-full rounded-lg border border-slate-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-100" /></label><select aria-label="Filter by status" value={filters.status} onChange={(event) => updateFilter('status', event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="">All statuses</option><option value="draft">Draft</option><option value="active">Active</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select>{canManage && <select aria-label="Filter by employee" value={filters.employee_id} onChange={(event) => updateFilter('employee_id', event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="">All employees</option>{employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.user?.name}</option>)}</select>}<select aria-label="Filter by urgency" value={filters.urgency} onChange={(event) => updateFilter('urgency', event.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="">All urgencies</option><option value="low">Low (0–33)</option><option value="medium">Medium (34–66)</option><option value="high">High (67–100)</option></select><button type="button" onClick={clearFilters} className="rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-500 hover:bg-slate-100">Clear</button></div></div>
 

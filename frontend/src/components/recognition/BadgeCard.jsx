@@ -1,4 +1,4 @@
-export default function BadgeCard({ badge, canManage, onEdit, onDelete }) {
+export default function BadgeCard({ badge, canManage, onEdit, onDelete, onGrant, onShowRecipients }) {
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="mb-3 flex items-start justify-between gap-3">
@@ -36,8 +36,16 @@ export default function BadgeCard({ badge, canManage, onEdit, onDelete }) {
           <i className="fa-solid fa-star" aria-hidden="true" />
           {badge.points || 0} pts
         </span>
-        <span className="text-xs text-slate-400">{badge.recognitions_count ?? badge.recognitions?.length ?? 0} awarded</span>
+        {/* Opens the list of everyone who holds this badge. */}
+        <button type="button" onClick={() => onShowRecipients(badge)} className="rounded text-xs font-medium text-brand-blue underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-200">
+          {badge.recognitions_count ?? badge.recognitions?.length ?? 0} awarded
+        </button>
       </div>
+      {canManage && (
+        <button type="button" onClick={() => onGrant(badge)} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+          <i className="fa-solid fa-user-plus" aria-hidden="true" />Grant to an employee
+        </button>
+      )}
     </article>
   )
 }

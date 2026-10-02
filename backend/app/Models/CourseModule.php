@@ -12,6 +12,9 @@ class CourseModule extends Model
         'order_index',
     ];
 
+    /** A module always comes with the list of its materials (never their file contents). */
+    protected $with = ['materials'];
+
     public function course()
     {
         return $this->belongsTo(Course::class);
@@ -20,5 +23,10 @@ class CourseModule extends Model
     public function lessons()
     {
         return $this->hasMany(Lesson::class);
+    }
+
+    public function materials()
+    {
+        return $this->hasMany(ModuleMaterial::class)->select(ModuleMaterial::LISTED)->orderBy('id');
     }
 }

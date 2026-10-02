@@ -4,6 +4,7 @@ import MainLayout from '../components/layout/MainLayout'
 import StatCard from '../components/dashboard/StatCard'
 import BreakdownCard from '../components/dashboard/BreakdownCard'
 import ActivityRow from '../components/dashboard/ActivityRow'
+import AwardList from '../components/recognition/AwardList'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
 
@@ -55,6 +56,13 @@ export default function Dashboard() {
       return data
     },
   })
+
+  // What the signed-in person themselves has been granted.
+  const { data: myAwards } = useQuery({
+    queryKey: ['recognitions', 'mine'],
+    queryFn: async () => (await api.get('/recognitions?mine=1&status=approved&per_page=12')).data,
+  })
+  const awards = myAwards?.data || []
 
   const counts = data?.counts || {}
   const breakdowns = data?.breakdowns || {}
@@ -158,6 +166,19 @@ export default function Dashboard() {
             </div>
           </article>
         </section>
+
+        {awards.length > 0 && (
+          <section aria-labelledby="my-awards-heading" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div>
+                <h2 id="my-awards-heading" className="text-base font-semibold text-slate-900"><i className="fa-solid fa-award mr-2 text-amber-500" aria-hidden="true" />Your badges and recognition</h2>
+                <p className="mt-0.5 text-xs text-slate-500">{myAwards.summary?.total_points ?? 0} points from {myAwards.total ?? awards.length} {(myAwards.total ?? awards.length) === 1 ? 'award' : 'awards'}</p>
+              </div>
+              <Link to="/recognitions" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-blue hover:text-blue-700">All recognition<i className="fa-solid fa-arrow-right" aria-hidden="true" /></Link>
+            </div>
+            <AwardList awards={awards} />
+          </section>
+        )}
 
         <section aria-labelledby="distribution-heading">
           <div className="mb-3">

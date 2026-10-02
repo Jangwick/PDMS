@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Course;
+use App\Models\CourseAttendance;
 use App\Models\CourseModule;
 use App\Models\Department;
 use App\Models\Employee;
@@ -212,7 +213,7 @@ class CourseCertificateTest extends TestCase
         // Completed, but the course is still running.
         $this->as($this->admin)->postJson($certificateUrl)
             ->assertStatus(422)
-            ->assertJsonPath('message', 'This course runs until November 1, 2026. Certificates can be granted after that date.');
+            ->assertJsonPath('message', 'No certificate yet: the course runs until November 1, 2026.');
 
         // On the end date, 10:00 at the office (02:00 UTC): the last session is still running.
         $this->travelTo('2026-11-01 02:00:00');
@@ -231,10 +232,47 @@ class CourseCertificateTest extends TestCase
         $this->as($this->admin)->getJson($rosterUrl)->assertJsonPath('course.has_ended', false);
         $this->as($this->admin)->postJson($certificateUrl)->assertStatus(422);
 
+        // The course is over and every lesson is done, but no session was attended.
         $this->travelTo('2026-11-01 16:30:00');
+        $this->as($this->admin)->postJson($certificateUrl)
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'No certificate yet: attended 0 of 32 sessions.');
+
+        // Present or late on 31 of the 32 days, absent on the last: still one short.
+        $days = collect(range(0, 31))->map(fn (int $offset) => \Illuminate\Support\Carbon::parse('2026-10-01')->addDays($offset)->toDateString());
+        foreach ($days as $index => $day) {
+            CourseAttendance::create(['course_id' => $this->course->id, 'employee_id' => $this->alice->id, 'session_date' => $day, 'status' => $index === 31 ? 'absent' : ($index % 2 ? 'late' : 'present'), 'recorded_by' => $this->admin->id]);
+        }
+        $this->as($this->admin)->getJson($rosterUrl)
+            ->assertJsonPath('sessions_total', 32)
+            ->assertJsonPath('enrollments.0.sessions_attended', 31)
+            ->assertJsonPath('enrollments.0.certificate_blocker', 'attended 31 of 32 sessions.');
+        $this->as($this->admin)->postJson($certificateUrl)->assertStatus(422);
+
+        CourseAttendance::where('session_date', '2026-11-01')->update(['status' => 'present']);
+        $this->as($this->admin)->getJson($rosterUrl)->assertJsonPath('enrollments.0.certificate_blocker', null);
         $this->as($this->admin)->postJson($certificateUrl)->assertOk();
         // The certificate states all 32 daily sessions of two hours, not one of them.
         $this->as($this->alice->user)->getJson($certificateUrl)->assertOk()->assertJsonPath('duration_minutes', 3840);
+    }
+
+    public function test_a_dated_course_without_lessons_is_finished_by_attending_every_session(): void
+    {
+        $this->travelTo('2026-10-03 09:00:00');
+        $course = Course::create(['title' => 'Fire drill', 'description' => '', 'category' => 'Compliance', 'is_published' => true, 'created_by' => $this->admin->id, 'start_date' => '2026-10-02', 'end_date' => '2026-10-02']);
+        $enrollment = Enrollment::create(['employee_id' => $this->bob->id, 'course_id' => $course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
+        $certificateUrl = '/api/learning/enrollments/'.$enrollment->id.'/certificate';
+
+        $this->as($this->admin)->postJson($certificateUrl)
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'No certificate yet: attended 0 of 1 session.');
+
+        CourseAttendance::create(['course_id' => $course->id, 'employee_id' => $this->bob->id, 'session_date' => '2026-10-02', 'status' => 'present', 'recorded_by' => $this->admin->id]);
+        $this->as($this->admin)->getJson('/api/learning/courses/'.$course->id.'/enrollments')->assertJsonPath('enrollments.0.certificate_blocker', null);
+
+        // Granting is what completes a course that has nothing else to complete.
+        $this->as($this->admin)->postJson($certificateUrl)->assertOk()->assertJsonPath('status', 'completed');
+        $this->as($this->bob->user)->getJson($certificateUrl)->assertOk()->assertJsonPath('course_title', 'Fire drill');
     }
 
     private function complete(User $user, Lesson $lesson)

@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Badge;
 use App\Models\Recognition;
+use App\Models\RecognitionCategory;
 use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -20,6 +22,11 @@ class RecognitionController extends Controller
 
         if ($request->filled('to_employee_id')) {
             $listQuery->where('to_employee_id', $request->input('to_employee_id'));
+        }
+
+        // What the caller themselves received, for their dashboard.
+        if ($request->boolean('mine')) {
+            $listQuery->where('to_employee_id', $this->ownEmployeeId($request));
         }
 
         if ($request->filled('status')) {
@@ -64,19 +71,31 @@ class RecognitionController extends Controller
         $this->requireManagerOrHigher($request);
 
         $validated = $request->validate([
-            'from_employee_id' => 'required|exists:employees,id',
+            'from_employee_id' => 'nullable|exists:employees,id',
             'to_employee_id' => 'required|exists:employees,id',
             'recognition_category_id' => 'nullable|exists:recognition_categories,id',
             'badge_id' => 'nullable|exists:badges,id',
-            'title' => 'required|string|max:255',
+            // Granting a badge or a category needs no title of its own: it takes the award's name.
+            'title' => 'nullable|required_without_all:badge_id,recognition_category_id|string|max:255',
             'description' => 'nullable|string',
             'points' => 'nullable|integer|min:0',
             'status' => 'nullable|string|in:pending,approved,rejected',
             'recognized_at' => 'nullable|date',
         ]);
 
-        $validated['status'] = $validated['status'] ?? 'pending';
+        // A grant comes from the Admin making it.
+        $validated['from_employee_id'] ??= $this->ownEmployeeId($request) ?: null;
+        abort_unless($validated['from_employee_id'], 422, 'Your account has no employee profile to give recognition from. Choose who it is from.');
 
+        $award = Badge::find($validated['badge_id'] ?? null) ?? RecognitionCategory::find($validated['recognition_category_id'] ?? null);
+        $validated['title'] ??= $award?->name;
+        $validated['points'] ??= (int) $award?->points;
+        $validated['recognized_at'] ??= now();
+        $validated['status'] = $validated['status'] ?? 'pending';
+        if ($validated['status'] === 'approved') {
+            $validated['approved_by'] = Auth::id();
+            $validated['approved_at'] = now();
+        }
         $recognition = Recognition::create($validated);
         $recognition->load(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver']);
 

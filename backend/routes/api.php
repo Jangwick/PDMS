@@ -132,6 +132,9 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/courses/{course}/modules', [CourseController::class, 'addModule']);
     Route::put('/courses/{course}/modules/{module}', [CourseController::class, 'updateModule']);
     Route::delete('/courses/{course}/modules/{module}', [CourseController::class, 'destroyModule']);
+    Route::post('/courses/{course}/modules/{module}/materials', [CourseController::class, 'addMaterial']);
+    Route::delete('/courses/{course}/modules/{module}/materials/{material}', [CourseController::class, 'destroyMaterial']);
+    Route::get('/learning/materials/{material}/download', [CourseController::class, 'downloadMaterial']);
     Route::get('/courses/{course}/modules/{module}/lessons', [CourseController::class, 'getLessons']);
     Route::post('/courses/{course}/modules/{module}/lessons', [CourseController::class, 'addLesson']);
     Route::put('/courses/{course}/modules/{module}/lessons/{lesson}', [CourseController::class, 'updateLesson']);

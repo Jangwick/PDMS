@@ -54,14 +54,21 @@ class Course extends Model
     }
 
     /**
+     * How many daily sessions the course has: one for every day from its start
+     * date to its end date. A course without dates has none.
+     */
+    public function sessionCount(): int
+    {
+        return $this->start_date && $this->end_date ? (int) $this->start_date->diffInDays($this->end_date) + 1 : 0;
+    }
+
+    /**
      * Every daily session added up, which is what a certificate should state.
      * A course without dates counts as a single session of its stored duration.
      */
     public function totalMinutes(): int
     {
-        $days = $this->start_date && $this->end_date ? (int) $this->start_date->diffInDays($this->end_date) + 1 : 1;
-
-        return (int) $this->duration_minutes * $days;
+        return (int) $this->duration_minutes * max($this->sessionCount(), 1);
     }
 
     /**

@@ -21,6 +21,10 @@ RUN install-php-extensions \
     xml \
     zip
 
+# Learning materials are uploaded through PHP: allow files up to the 4 MB the API accepts
+# (PHP's default is 2 MB; the platform itself refuses request bodies over 4.5 MB).
+RUN printf 'upload_max_filesize=5M\npost_max_size=6M\n' > "$PHP_INI_DIR/conf.d/uploads.ini"
+
 # Copy vendor from composer stage
 COPY --from=dependencies /app/vendor ./vendor
 

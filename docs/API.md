@@ -68,7 +68,7 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | `POST` | `/kpis/suggestions` | Admin: propose automatic KPIs for `department_id` (omit for the whole organisation). Creates nothing. Throttled to 10 per minute. |
 | `POST` | `/kpis/ask` | Admin: answer a `question` (max 500 characters) about the KPIs; optional `history` of up to 8 `{role, content}` turns. Read only, stores nothing. Throttled to 10 per minute. |
 
-**KPI sources.** `POST /kpis` accepts `source`: `manual` (default) or one of `goals.progress`, `goals.completed`, `competency.avg_level`, `learning.courses_completed`, `learning.lessons_completed`, `training.attendance_rate`. A sourced KPI takes its unit from the source, cannot change source or frequency later, and gets one measurement per employee per period (`measured_at` is the period start; the current period's row is the current value), calculated when the module's records change and on the first read of a new period. `GET /kpis` returns the list as `sources`, plus `current_average` and `current_count` on sourced KPIs for an Admin. Non-admins only ever receive their own measurements. The insight endpoint calls the Gemini Interactions API; it returns 503 when `PDMS_GEMINI_API_KEY` is not set or rejected, 429 when the model is busy, 409 when the value changed while the note was being written, and 404 when the employee has no current value. See [ADR-005](ADRs/ADR-005-llm-for-kpi-narrative.md).
+**KPI sources.** `POST /kpis` accepts `source`: `manual` (default) or one of `goals.progress`, `goals.completed`, `competency.avg_level`, `learning.courses_completed`, `learning.lessons_completed`, `training.attendance_rate`. A sourced KPI takes its unit from the source, cannot change source or frequency later, and gets one measurement per employee per period (`measured_at` is the period start; the current period's row is the current value), calculated when the module's records change and on the first read of a new period. `GET /kpis` returns the list as `sources`, plus `current_average` and `current_count` on sourced KPIs for an Admin. Non-admins only ever receive their own measurements. The insight endpoint calls the Gemini Interactions API; it returns 503 when `PDMS_GEMINI_API_KEY` is not set or rejected, 429 when the model is busy, 409 when the value changed while the note was being written, and 404 when the employee has no current value. A 429 whose message says the daily request limit was reached is the Gemini key's own quota (20 requests a day on the free tier), not a busy model. See [ADR-005](ADRs/ADR-005-llm-for-kpi-narrative.md).
 
 **Direction.** A KPI's `direction` is `higher` (default) or `lower`. A `lower` KPI (a cost, a response time) is met by staying at or under its target; sourced KPIs are always `higher`. Changing the target or the direction clears the stored AI notes.
 
@@ -146,7 +146,10 @@ Row-level rules are enforced in the controllers, not in the database: the API co
 | `PUT`  | `/courses/{id}` | Update course |
 | `DELETE` | `/courses/{id}` | Delete course |
 | `GET`  | `/courses/{id}/modules` | List modules |
-| `POST` | `/courses/{id}/modules` | Add module |
+| `POST` | `/courses/{id}/modules` | Add module (`title`; it is placed after the existing ones) |
+| `POST` | `/courses/{id}/modules/{moduleId}/materials` | Admin: add a learning material, either a `file` upload (multipart) or a video `url` |
+| `DELETE` | `/courses/{id}/modules/{moduleId}/materials/{materialId}` | Admin: remove a material |
+| `GET`  | `/learning/materials/{materialId}/download` | Download an uploaded material (any signed-in user) |
 | `GET`  | `/learning/courses` | Available courses |
 | `POST` | `/learning/enroll` | Enroll in a course |
 | `POST` | `/learning/complete-lesson` | Mark lesson complete. Learner or Admin only; the lesson must belong to the enrollment's course. Completing the last lesson completes the course and notifies the learner. |
@@ -155,15 +158,17 @@ Row-level rules are enforced in the controllers, not in the database: the API co
 | `GET`  | `/learning/courses/{id}/enrollments` | Everyone enrolled in a course with lessons completed, progress percent and certificate state (Admin only) |
 | `GET`  | `/learning/courses/{id}/attendance` | The course's attendance sheet: enrolled employees and every mark logged, by session day (Admin only) |
 | `POST` | `/learning/courses/{id}/attendance` | Log or correct one daily session: `session_date` (`Y-m-d`) and `records` of `employee_id` + `status` (`present`, `late`, `absent`, `excused`). Admin only; 422 for a future day, a day outside the course, or an employee who is not enrolled |
-| `POST` | `/learning/enrollments/{id}/certificate` | Grant the certificate (Admin only; 422 until the course is completed) |
+| `POST` | `/learning/enrollments/{id}/certificate` | Grant the certificate (Admin only; 422 with the reason while something is missing) |
 | `DELETE` | `/learning/enrollments/{id}/certificate` | Revoke the certificate (Admin only) |
 | `GET`  | `/learning/enrollments/{id}/certificate` | Certificate data (learner or Admin only; 404 until granted) |
 
 **Course duration.** `duration_minutes` is not entered: whenever a course has a daily time slot it is set to the length of that session on save. A course certificate reports the total over all days.
 
-**Course schedule.** A course may have `start_date`, `end_date` and a daily time slot (`session_start_time`, `session_end_time`, sent as `HH:MM`). There is then a session every day in that range; the days are derived in the frontend (`courseSessionDays`), not stored. Attendance for a session is kept in `course_attendances`, keyed by course, employee and day; it is a record for the summary and does not decide certificates. `has_ended` on every course is true once the last session on the end date is over, or the end date itself when there is no time slot. These are clock times at the office, so they are read in `PDMS_TIMEZONE` (default `Asia/Manila`), not in UTC.
+**Course schedule.** A course may have `start_date`, `end_date` and a daily time slot (`session_start_time`, `session_end_time`, sent as `HH:MM`). There is then a session every day in that range; the days are derived in the frontend (`courseSessionDays`), not stored. Attendance for a session is kept in `course_attendances`, keyed by course, employee and day; full attendance is one of the conditions for the certificate (see Certificates below). `has_ended` on every course is true once the last session on the end date is over, or the end date itself when there is no time slot. These are clock times at the office, so they are read in `PDMS_TIMEZONE` (default `Asia/Manila`), not in UTC.
 
-**Certificates.** Completing a course does not issue a certificate on its own: an Admin grants it from the course's enrolled-employees list, and the learner is notified then. For a course with an end date the grant is refused (422) until `has_ended`; a course without dates can be certified as soon as it is completed. The same list offers a CSV summary of every enrolled employee's progress. There is no certificates table; the grant is stored on the enrollment (`certificate_granted_at`, `certificate_granted_by`). The number is `AN-<year completed>-<enrollment id, 6 digits>` and the date is the first completion, which later lesson re-marks do not change. The branded, printable page is the frontend route `/certificates/{enrollmentId}`. Training certificates are described under Training below.
+**Module materials.** Every module in a course payload carries `materials`: `id`, `type` (`file` or `link`), `title`, `url`, `file_name`, `mime_type`, `size_bytes`. Files may be PDF, Word, PowerPoint, Excel, CSV, text, PNG, JPEG, GIF or ZIP, up to 4 MB (the hosted platform refuses request bodies over 4.5 MB). Their bytes are stored in the `module_materials` table, since the hosted server has no lasting file system, and are only ever sent by the download endpoint, always as an attachment. A link must be an `http` or `https` address.
+
+**Certificates.** Completing a course does not issue a certificate on its own: an Admin grants it from the course's enrolled-employees list, and the learner is notified then. A course with dates asks for three things: its last session is over (`has_ended`), every lesson is completed, and the employee was marked present or late at every daily session; a dated course with no lessons is finished by attending it, and the grant then marks the enrollment completed. A course without dates can be certified as soon as it is completed. `GET /learning/courses/{id}/enrollments` returns `sessions_total` and, per enrollment, `certificate_blocker`: null when the certificate can be granted, otherwise the reason, which is also the 422 message of the grant. The same list offers a CSV summary of every enrolled employee's progress. There is no certificates table; the grant is stored on the enrollment (`certificate_granted_at`, `certificate_granted_by`). The number is `AN-<year completed>-<enrollment id, 6 digits>` and the date is the first completion, which later lesson re-marks do not change. The branded, printable page is the frontend route `/certificates/{enrollmentId}`. Training certificates are described under Training below.
 
 ## Training
 
@@ -211,6 +216,8 @@ Session times are sent as exact instants (ISO 8601 with a zone). Sessions saved 
 | `DELETE` | `/recognitions/{id}` | Delete recognition |
 | `POST` | `/recognitions/{id}/approve` | Approve recognition |
 | `POST` | `/recognitions/{id}/reject` | Reject recognition |
+
+**Granting.** `POST /recognitions` with `status: approved` and a `badge_id` or a `recognition_category_id` grants that award to `to_employee_id` in one step: `title` and `points` default to the award's own, `from_employee_id` to the Admin's employee profile (422 if the account has none), and it is approved on the spot. A badge may be granted without a category. `GET /recognitions?mine=1` lists what the caller received, and `GET /employees/{id}` returns the approved ones as `awards`, which is what the profile and the dashboard show.
 
 ## Succession
 

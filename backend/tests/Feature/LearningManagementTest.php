@@ -11,6 +11,7 @@ use App\Models\JobPosition;
 use App\Models\Lesson;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -85,6 +86,54 @@ class LearningManagementTest extends TestCase
             ->postJson("/api/courses/{$course->id}/modules/{$module->id}/lessons", ['title' => 'Lesson 1'])
             ->assertCreated()
             ->assertJsonPath('title', 'Lesson 1');
+    }
+
+    public function test_admin_adds_files_and_video_links_to_a_module_and_learners_download_them(): void
+    {
+        $course = $this->course('Leadership', true);
+        $this->withToken($this->manager->createToken('api')->plainTextToken);
+
+        // Nobody types a position: each new module goes to the end.
+        $first = $this->postJson("/api/courses/{$course->id}/modules", ['title' => 'Basics'])->assertCreated()->assertJsonPath('order_index', 1)->json('id');
+        $this->postJson("/api/courses/{$course->id}/modules", ['title' => 'Practice'])->assertCreated()->assertJsonPath('order_index', 2);
+        $url = "/api/courses/{$course->id}/modules/{$first}/materials";
+
+        $fileId = $this->post($url, ['file' => UploadedFile::fake()->createWithContent('Safety handbook.pdf', "%PDF-1.4\nhandbook")], ['Accept' => 'application/json'])
+            ->assertCreated()
+            ->assertJsonPath('type', 'file')
+            ->assertJsonPath('title', 'Safety handbook.pdf')
+            ->assertJsonMissingPath('content')
+            ->json('id');
+        $this->postJson($url, ['url' => 'https://www.youtube.com/watch?v=abc123'])
+            ->assertCreated()
+            ->assertJsonPath('type', 'link')
+            ->assertJsonPath('title', 'www.youtube.com');
+
+        // A page the browser would run, a script link and an oversized file are all refused.
+        $this->post($url, ['file' => UploadedFile::fake()->createWithContent('page.html', '<html><script>alert(1)</script></html>')], ['Accept' => 'application/json'])->assertUnprocessable();
+        $this->postJson($url, ['url' => 'javascript:alert(1)'])->assertUnprocessable();
+        $this->post($url, ['file' => UploadedFile::fake()->create('big.pdf', 5000, 'application/pdf')], ['Accept' => 'application/json'])->assertUnprocessable();
+        $this->postJson($url, [])->assertUnprocessable();
+
+        // The course carries the list of materials, never the file contents.
+        $materials = $this->getJson("/api/courses/{$course->id}")->assertOk()->json('modules.0.materials');
+        $this->assertSame(['file', 'link'], array_column($materials, 'type'));
+        $this->assertArrayNotHasKey('content', $materials[0]);
+
+        // An employee can download it but not add or remove one.
+        $this->app['auth']->forgetGuards();
+        $this->withToken($this->owner->user->createToken('api')->plainTextToken);
+        $download = $this->get("/api/learning/materials/{$fileId}/download")->assertOk();
+        $this->assertSame("%PDF-1.4\nhandbook", $download->getContent());
+        $this->assertSame("attachment; filename=Safety_handbook.pdf; filename*=utf-8''Safety%20handbook.pdf", $download->headers->get('Content-Disposition'));
+        $this->assertSame('nosniff', $download->headers->get('X-Content-Type-Options'));
+        $this->postJson($url, ['url' => 'https://example.com/video'])->assertForbidden();
+        $this->deleteJson("{$url}/{$fileId}")->assertForbidden();
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($this->manager->createToken('api')->plainTextToken);
+        $this->deleteJson("{$url}/{$fileId}")->assertOk();
+        $this->getJson("/api/learning/materials/{$fileId}/download")->assertNotFound();
     }
 
     public function test_manager_can_enroll_and_view_enrollments(): void

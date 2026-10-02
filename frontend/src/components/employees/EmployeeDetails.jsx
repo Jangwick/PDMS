@@ -1,3 +1,5 @@
+import AwardList from '../recognition/AwardList'
+
 const statusColors = {
   active: 'bg-emerald-50 text-emerald-700',
   inactive: 'bg-slate-100 text-slate-700',
@@ -46,6 +48,14 @@ export default function EmployeeDetails({ employee, isLoading }) {
         <Detail label="System role" value={roleName} icon="fa-user-shield" />
         <Detail label="Hire date" value={employee.hire_date ? new Date(String(employee.hire_date).slice(0, 10) + 'T00:00:00').toLocaleDateString() : null} icon="fa-calendar-day" />
       </div>
+
+      <section aria-labelledby="awards-heading">
+        <div className="flex items-center justify-between">
+          <h3 id="awards-heading" className="text-sm font-semibold text-slate-900">Badges and recognition</h3>
+          <span className="text-xs font-medium text-slate-400">{employee.awards?.length || 0} received</span>
+        </div>
+        <div className="mt-3"><AwardList awards={employee.awards} empty="No badges or recognition yet." /></div>
+      </section>
 
       <section aria-labelledby="competencies-heading">
         <div className="flex items-center justify-between">

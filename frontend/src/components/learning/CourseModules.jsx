@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ModuleMaterials from './ModuleMaterials'
 // The "Modules & lessons" tab of a course's pop-up: its modules, each of which opens into its lessons.
 export default function CourseModules({ course, canManage, onAddModule, onEditModule, onDeleteModule, onAddLesson, onEditLesson, onDeleteLesson }) {
   const [openModuleId, setOpenModuleId] = useState(null)
@@ -28,6 +29,7 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
       ) : (
         modules.map((module, index) => {
           const lessons = module.lessons || []
+          const materials = module.materials || []
           const isOpen = openModuleId === module.id
 
           return (
@@ -44,7 +46,10 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
                   <span className="min-w-0">
                     <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Module {index + 1}</span>
                     <span className="block truncate text-sm font-semibold text-slate-900">{module.title}</span>
-                    <span className="mt-0.5 block text-xs text-slate-500">{lessons.length} {lessons.length === 1 ? 'lesson' : 'lessons'}</span>
+                    <span className="mt-0.5 block text-xs text-slate-500">
+                      {lessons.length} {lessons.length === 1 ? 'lesson' : 'lessons'}
+                      {materials.length > 0 && ` · ${materials.length} ${materials.length === 1 ? 'material' : 'materials'}`}
+                    </span>
                   </span>
                 </button>
                 {canManage && (
@@ -61,6 +66,13 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
                   </div>
                 )}
               </div>
+
+              {isOpen && materials.length > 0 && (
+                <div className="border-t border-slate-200 bg-slate-50 p-4">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Learning materials</p>
+                  <ModuleMaterials materials={materials} />
+                </div>
+              )}
 
               {!isOpen ? null : lessons.length === 0 ? (
                 <p id={`module-${module.id}-lessons`} className="border-t border-slate-200 p-4 text-center text-xs text-slate-500">No lessons in this module yet.</p>
