@@ -30,6 +30,12 @@ export function formatTimeOnly(value) {
   return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 }
 
+// The end of a session: just the time when it finishes the same day, the full date when it runs over several days.
+export function formatSessionEnd(session) {
+  const sameDay = new Date(session.start_time).toDateString() === new Date(session.end_time).toDateString()
+  return sameDay ? formatTimeOnly(session.end_time) : formatDateTime(session.end_time)
+}
+
 export function toDateTimeLocal(value) {
   if (!value) return ''
   const d = new Date(value)

@@ -1,25 +1,6 @@
-import { useState } from 'react'
-import {
-  positionStatusLabel,
-  positionStatusTone,
-  urgencyLabel,
-  urgencyTone,
-  readinessLabel,
-  readinessTone,
-  successorStatusLabel,
-  successorStatusTone,
-} from '../../lib/succession'
+import { positionStatusLabel, positionStatusTone, urgencyLabel, urgencyTone } from '../../lib/succession'
 
-export default function SuccessionPositionCard({
-  position,
-  canManage,
-  onEdit,
-  onDelete,
-  onAddCandidate,
-  onEditCandidate,
-  onDeleteCandidate,
-}) {
-  const [expanded, setExpanded] = useState(false)
+export default function SuccessionPositionCard({ position, canManage, onView, onEdit, onDelete, onAddCandidate }) {
   const successors = position.successors || []
 
   return (
@@ -60,12 +41,11 @@ export default function SuccessionPositionCard({
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => setExpanded((prev) => !prev)}
-              aria-label={expanded ? 'Hide candidates' : 'View candidates'}
-              title={expanded ? 'Hide candidates' : 'View candidates'}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+              onClick={() => onView(position)}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
-              <i className={`fa-solid ${expanded ? 'fa-chevron-up' : 'fa-chevron-down'}`} aria-hidden="true" />
+              <i className="fa-solid fa-users" aria-hidden="true" />
+              Candidates
             </button>
             {canManage && (
               <>
@@ -101,69 +81,6 @@ export default function SuccessionPositionCard({
           </div>
         </div>
       </div>
-
-      {expanded && (
-        <div className="border-t border-slate-100 bg-slate-50 p-4">
-          {successors.length === 0 ? (
-            <p className="py-4 text-center text-sm text-slate-500">No successor candidates yet.</p>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {successors.map((successor) => (
-                <div key={successor.id} className="rounded-lg border border-slate-200 bg-white p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-blue text-sm font-bold text-white">
-                        {successor.employee?.user?.name?.charAt(0) || '?'}
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-slate-900">{successor.employee?.user?.name || `Employee #${successor.employee_id}`}</p>
-                        <p className="text-xs text-slate-500">{successor.employee?.job_position?.title || '-'}</p>
-                      </div>
-                    </div>
-                    {canManage && (
-                      <button
-                        type="button"
-                        onClick={() => onDeleteCandidate(position, successor)}
-                        aria-label="Remove candidate"
-                        title="Remove candidate"
-                        className="flex h-7 w-7 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
-                      >
-                        <i className="fa-regular fa-trash-can" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${readinessTone(successor.readiness_level)}`}>
-                      {readinessLabel(successor.readiness_level)}
-                    </span>
-                    <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${successorStatusTone(successor.status)}`}>
-                      {successorStatusLabel(successor.status)}
-                    </span>
-                    {successor.match_score > 0 && (
-                      <span className="text-xs font-semibold text-slate-500">Match: {Number(successor.match_score).toFixed(0)}%</span>
-                    )}
-                  </div>
-                  {canManage && (
-                    <div className="mt-3 flex gap-2">
-                      {Object.keys(readinessLevels).map((level) => (
-                        <button
-                          key={level}
-                          type="button"
-                          onClick={() => onEditCandidate(successor, level)}
-                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${successor.readiness_level === level ? readinessTone(level) : 'bg-slate-50 text-slate-600 hover:bg-slate-100'}`}
-                        >
-                          {readinessLabel(level)}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {successor.notes && <p className="mt-2 text-xs text-slate-500">{successor.notes}</p>}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
     </article>
   )
 }

@@ -38,6 +38,10 @@ class AuditLogMiddleware
      */
     public function terminate(Request $request, Response $response): void
     {
+        // handle() never runs when something earlier ends the request (a 404 from route
+        // model binding, an expired token, a throttle), but terminate() still does.
+        AuditContext::set($request);
+
         if ($this->shouldSkip($request->path())) {
             AuditContext::clear();
 

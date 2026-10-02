@@ -32,3 +32,14 @@ export function cycleDateRange(cycle) {
   const end = cycle?.end_date ? new Date(cycle.end_date).toLocaleDateString() : '-'
   return `${start} – ${end}`
 }
+
+// How much of its target a KPI value meets, in percent; null without a target or a value. Mirrors
+// Kpi::attainment() on the server: for a "lower is better" KPI (a cost, a response time) anything at or
+// under the target counts as met.
+export function kpiAttainment(kpi, value) {
+  const target = Number(kpi?.target_value)
+  if (!(target > 0) || value === null || value === undefined) return null
+  const actual = Number(value)
+  if (kpi.direction === 'lower') return actual <= target ? 100 : (target / actual) * 100
+  return (actual / target) * 100
+}

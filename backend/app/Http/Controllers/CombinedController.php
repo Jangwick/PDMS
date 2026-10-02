@@ -18,6 +18,9 @@ class CombinedController extends Controller
      */
     public function recognitionData(Request $request)
     {
+        // Returns every employee's records in one payload, so it is for Admins only.
+        $this->requireManagerOrHigher($request);
+
         $perPage = (int) $request->input('per_page', 20);
         $page = (int) $request->input('page', 1);
 
@@ -44,6 +47,9 @@ class CombinedController extends Controller
      */
     public function competencyData(Request $request)
     {
+        // Returns every employee's records in one payload, so it is for Admins only.
+        $this->requireManagerOrHigher($request);
+
         $perPage = (int) $request->input('per_page', 20);
         $page = (int) $request->input('page', 1);
 
@@ -71,13 +77,16 @@ class CombinedController extends Controller
      */
     public function learningData(Request $request)
     {
+        // Returns every employee's records in one payload, so it is for Admins only.
+        $this->requireManagerOrHigher($request);
+
         $perPage = (int) $request->input('per_page', 20);
         $page = (int) $request->input('page', 1);
 
         $courses = \App\Models\Course::with(['modules.lessons', 'creator'])
             ->paginate($perPage, ['*'], 'page', $page);
 
-        $enrollments = \App\Models\Enrollment::with(['employee.user', 'course', 'lesson.module'])
+        $enrollments = \App\Models\Enrollment::with(['employee.user', 'course'])
             ->paginate($perPage, ['*'], 'enrollment_page', $page);
 
         $employees = Employee::with(['user', 'department', 'jobPosition'])->get();
@@ -96,6 +105,9 @@ class CombinedController extends Controller
      */
     public function performanceData(Request $request)
     {
+        // Returns every employee's records in one payload, so it is for Admins only.
+        $this->requireManagerOrHigher($request);
+
         $perPage = (int) $request->input('per_page', 20);
         $page = (int) $request->input('page', 1);
 

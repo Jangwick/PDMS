@@ -17,6 +17,7 @@ class KpiMeasurement extends Model
     protected $casts = [
         'measured_value' => 'decimal:2',
         'measured_at' => 'datetime',
+        'ai_insight_at' => 'datetime',
     ];
 
     public function kpi()

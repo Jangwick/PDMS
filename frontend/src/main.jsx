@@ -1,12 +1,17 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { QueryClient, QueryClientProvider, keepPreviousData } from '@tanstack/react-query'
+import { MutationCache, QueryClient, QueryClientProvider, keepPreviousData } from '@tanstack/react-query'
 import '@fortawesome/fontawesome-free/css/all.min.css'
 import 'bootstrap-icons/font/bootstrap-icons.css'
 import './index.css'
 import App from './App.jsx'
 
 const queryClient = new QueryClient({
+  // A write on one page changes what other pages show (dashboard counts, employee
+  // pickers), and those would otherwise stay "fresh" for 5 minutes. Mark everything
+  // stale after any successful write so it reloads when next opened. No refetch here:
+  // each page already refetches its own lists, and doing both doubles the requests.
+  mutationCache: new MutationCache({ onSuccess: () => queryClient.invalidateQueries({ refetchType: 'none' }) }),
   defaultOptions: {
     queries: {
       // HR data rarely changes — keep fresh for 5 min to avoid refetch on navigation

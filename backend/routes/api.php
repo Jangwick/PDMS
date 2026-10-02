@@ -96,6 +96,9 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
 
     // Competency profiles
     Route::get('/competency-profiles/employee/{employee}', [CompetencyProfileController::class, 'forEmployee']);
+    Route::get('/competency-profiles/{competencyProfile}/certificate', [CompetencyProfileController::class, 'certificate']);
+    Route::post('/competency-profiles/{competencyProfile}/certificate', [CompetencyProfileController::class, 'grantCertificate']);
+    Route::delete('/competency-profiles/{competencyProfile}/certificate', [CompetencyProfileController::class, 'revokeCertificate']);
     Route::get('/competency-profiles', [CompetencyProfileController::class, 'index'])->middleware('cache.api:60');
     Route::apiResource('competency-profiles', CompetencyProfileController::class)->except(['index']);
 
@@ -106,6 +109,10 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
 
     // KPIs
     Route::post('/kpis/{kpi}/measurements', [KpiController::class, 'addMeasurement']);
+    Route::post('/kpis/{kpi}/recalculate', [KpiController::class, 'recalculate']);
+    Route::post('/kpis/{kpi}/employees/{employee}/insight', [KpiController::class, 'insight'])->middleware('throttle:10,1');
+    Route::post('/kpis/suggestions', [KpiController::class, 'suggest'])->middleware('throttle:10,1');
+    Route::post('/kpis/ask', [KpiController::class, 'ask'])->middleware('throttle:10,1');
     Route::get('/kpis', [KpiController::class, 'index'])->middleware('cache.api:60');
     Route::apiResource('kpis', KpiController::class)->except(['index']);
 
@@ -134,6 +141,12 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
 
     // Learning
     Route::get('/learning/enrollments', [LearningController::class, 'enrollments'])->middleware('cache.api:60');
+    Route::get('/learning/enrollments/{enrollment}/certificate', [LearningController::class, 'certificate']);
+    Route::post('/learning/enrollments/{enrollment}/certificate', [LearningController::class, 'grantCertificate']);
+    Route::delete('/learning/enrollments/{enrollment}/certificate', [LearningController::class, 'revokeCertificate']);
+    Route::get('/learning/courses/{course}/enrollments', [LearningController::class, 'courseRoster']);
+    Route::get('/learning/courses/{course}/attendance', [LearningController::class, 'courseAttendance']);
+    Route::post('/learning/courses/{course}/attendance', [LearningController::class, 'recordCourseAttendance']);
     Route::delete('/learning/enrollments/{enrollment}', [LearningController::class, 'destroyEnrollment']);
     Route::get('/learning/courses', [LearningController::class, 'courses'])->middleware('cache.api:120');
     Route::post('/learning/enroll', [LearningController::class, 'enroll']);
@@ -152,6 +165,10 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::get('/training-sessions/{trainingSession}/attendees', [TrainingSessionController::class, 'getAttendees']);
     Route::post('/training-sessions/{trainingSession}/attendance', [TrainingSessionController::class, 'markAttendance']);
     Route::post('/training-sessions/{trainingSession}/evaluations', [TrainingSessionController::class, 'submitEvaluation']);
+    Route::get('/training-certificates', [TrainingSessionController::class, 'myCertificates']);
+    Route::get('/training-attendance/{attendance}/certificate', [TrainingSessionController::class, 'certificate']);
+    Route::post('/training-attendance/{attendance}/certificate', [TrainingSessionController::class, 'grantCertificate']);
+    Route::delete('/training-attendance/{attendance}/certificate', [TrainingSessionController::class, 'revokeCertificate']);
     Route::apiResource('training-sessions', TrainingSessionController::class);
 
     // Recognitions

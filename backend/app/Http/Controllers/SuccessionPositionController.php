@@ -44,8 +44,8 @@ class SuccessionPositionController extends Controller
         $summary = $this->summary($listQuery);
 
         $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $positions = $listQuery->with(['jobPosition', 'successors.employee.user'])
-            ->withCount('successors')
+        $positions = $listQuery->with(['jobPosition', 'successors' => $this->candidates($request), 'successors.employee.user'])
+            ->withCount(['successors' => $this->candidates($request)])
             ->latest()
             ->paginate($perPage);
 
@@ -76,9 +76,22 @@ class SuccessionPositionController extends Controller
         return response()->json($succession->load(['jobPosition', 'successors.employee']), 201);
     }
 
-    public function show(SuccessionPosition $successionPosition)
+    public function show(Request $request, SuccessionPosition $successionPosition)
     {
-        return response()->json($successionPosition->load(['jobPosition', 'successors.employee.user']));
+        return response()->json($successionPosition->load(['jobPosition', 'successors' => $this->candidates($request), 'successors.employee.user']));
+    }
+
+    /**
+     * Everyone may see which positions are being planned for. Who is being
+     * considered for them is confidential, so only an Admin gets the candidates.
+     */
+    private function candidates(Request $request): \Closure
+    {
+        return function ($query) use ($request) {
+            if (! $this->isAdmin($request)) {
+                $query->whereRaw('1 = 0');
+            }
+        };
     }
 
     public function update(Request $request, SuccessionPosition $successionPosition)

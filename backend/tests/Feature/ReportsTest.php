@@ -30,13 +30,13 @@ class ReportsTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['Employee', 'Manager', 'HR Admin'] as $role) {
+        foreach (['Employee', 'Admin'] as $role) {
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $this->manager = $this->userWithRole('Manager', 'manager@example.com');
+        $this->manager = $this->userWithRole('Admin', 'manager@example.com');
         $this->employee = $this->employee('Employee', 'employee@example.com', 'EMP-001');
 
         Goal::create(['employee_id' => $this->employee->id, 'manager_id' => $this->manager->id, 'created_by' => $this->manager->id, 'title' => 'Goal 1', 'status' => 'active', 'description' => 'Desc', 'due_date' => '2026-12-31']);

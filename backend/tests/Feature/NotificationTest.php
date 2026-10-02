@@ -21,7 +21,7 @@ class NotificationTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['Employee', 'Manager', 'HR Admin'] as $role) {
+        foreach (['Employee', 'Admin'] as $role) {
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
@@ -120,7 +120,7 @@ class NotificationTest extends TestCase
 
     public function test_creating_goal_sends_notification_to_employee(): void
     {
-        $manager = $this->userWithRole('Manager', 'manager@example.com');
+        $manager = $this->userWithRole('Admin', 'manager@example.com');
         $employee = $this->employee('Employee One', 'emp1@example.com');
 
         $this->withToken($manager->createToken('api')->plainTextToken)

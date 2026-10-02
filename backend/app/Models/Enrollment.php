@@ -17,6 +17,7 @@ class Enrollment extends Model
     protected $casts = [
         'enrolled_at' => 'datetime',
         'completed_at' => 'datetime',
+        'certificate_granted_at' => 'datetime',
     ];
 
     public function employee()

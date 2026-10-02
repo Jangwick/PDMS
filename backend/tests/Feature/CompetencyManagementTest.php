@@ -29,13 +29,13 @@ class CompetencyManagementTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['Employee', 'Manager', 'HR Admin'] as $role) {
+        foreach (['Employee', 'Admin'] as $role) {
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $this->manager = $this->userWithRole('Manager', 'manager@example.com');
+        $this->manager = $this->userWithRole('Admin', 'manager@example.com');
         $this->owner = $this->employee('Competency Owner', 'owner@example.com', 'EMP-001');
         $this->otherEmployee = $this->employee('Other Employee', 'other@example.com', 'EMP-002');
         $this->category = CompetencyCategory::create(['name' => 'Technical', 'description' => 'Technical skills']);

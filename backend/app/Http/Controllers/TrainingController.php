@@ -33,7 +33,9 @@ class TrainingController extends Controller
         $summary = $this->summary($listQuery);
 
         $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $trainings = $listQuery->with('sessions')->withCount('sessions')->latest()->paginate($perPage);
+        // The page lists each session's attendees, so they have to come with the sessions.
+        // An employee only gets their own attendance, not their colleagues'.
+        $trainings = $listQuery->with(['sessions.attendances' => $this->ownRows($request), 'sessions.attendances.employee.user'])->withCount('sessions')->latest()->paginate($perPage);
 
         return response()->json([
             ...$trainings->toArray(),
@@ -60,9 +62,9 @@ class TrainingController extends Controller
         return response()->json($training->load('sessions'), 201);
     }
 
-    public function show(Training $training)
+    public function show(Request $request, Training $training)
     {
-        return response()->json($training->load('sessions.attendances.employee'));
+        return response()->json($training->load(['sessions.attendances' => $this->ownRows($request), 'sessions.attendances.employee']));
     }
 
     public function update(Request $request, Training $training)
@@ -103,15 +105,17 @@ class TrainingController extends Controller
         ]);
 
         $validated['training_id'] = $training->id;
+        // An empty capacity field arrives as null; the column means "no limit" as 0.
+        $validated['capacity'] ??= 0;
 
         $session = TrainingSession::create($validated);
 
         return response()->json($session->load('training'), 201);
     }
 
-    public function getSessions(Training $training)
+    public function getSessions(Request $request, Training $training)
     {
-        return response()->json($training->sessions()->with('attendances.employee')->orderBy('start_time')->get());
+        return response()->json($training->sessions()->with(['attendances' => $this->ownRows($request), 'attendances.employee'])->orderBy('start_time')->get());
     }
 
     public function updateSession(Request $request, Training $training, TrainingSession $session)
@@ -124,6 +128,10 @@ class TrainingController extends Controller
             'capacity' => 'nullable|integer|min:0',
             'status' => 'nullable|string|in:scheduled,ongoing,completed,cancelled',
         ]);
+
+        if (array_key_exists('capacity', $validated)) {
+            $validated['capacity'] ??= 0;
+        }
 
         $session->update($validated);
 

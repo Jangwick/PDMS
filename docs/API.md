@@ -62,7 +62,21 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | `GET`  | `/kpis/{id}` | Get KPI |
 | `PUT`  | `/kpis/{id}` | Update KPI |
 | `DELETE` | `/kpis/{id}` | Delete KPI |
-| `POST` | `/kpis/{id}/measurements` | Add KPI measurement |
+| `POST` | `/kpis/{id}/measurements` | Add KPI measurement (manual KPIs only; 422 for a sourced KPI) |
+| `POST` | `/kpis/{id}/recalculate` | Admin: recalculate a sourced KPI for every employee it applies to |
+| `POST` | `/kpis/{id}/employees/{employeeId}/insight` | AI note on that employee's current value. Stored and reused; send `refresh: true` to regenerate. Admin, or the employee themselves. Throttled to 10 per minute. |
+| `POST` | `/kpis/suggestions` | Admin: propose automatic KPIs for `department_id` (omit for the whole organisation). Creates nothing. Throttled to 10 per minute. |
+| `POST` | `/kpis/ask` | Admin: answer a `question` (max 500 characters) about the KPIs; optional `history` of up to 8 `{role, content}` turns. Read only, stores nothing. Throttled to 10 per minute. |
+
+**KPI sources.** `POST /kpis` accepts `source`: `manual` (default) or one of `goals.progress`, `goals.completed`, `competency.avg_level`, `learning.courses_completed`, `learning.lessons_completed`, `training.attendance_rate`. A sourced KPI takes its unit from the source, cannot change source or frequency later, and gets one measurement per employee per period (`measured_at` is the period start; the current period's row is the current value), calculated when the module's records change and on the first read of a new period. `GET /kpis` returns the list as `sources`, plus `current_average` and `current_count` on sourced KPIs for an Admin. Non-admins only ever receive their own measurements. The insight endpoint calls the Gemini Interactions API; it returns 503 when `PDMS_GEMINI_API_KEY` is not set or rejected, 429 when the model is busy, 409 when the value changed while the note was being written, and 404 when the employee has no current value. See [ADR-005](ADRs/ADR-005-llm-for-kpi-narrative.md).
+
+**Direction.** A KPI's `direction` is `higher` (default) or `lower`. A `lower` KPI (a cost, a response time) is met by staying at or under its target; sourced KPIs are always `higher`. Changing the target or the direction clears the stored AI notes.
+
+**Forecast.** `GET /kpis/{id}` returns `forecasts`, keyed by employee id: `periods`, `trend_per_period`, `projected_next`, `projected_percent_of_target` and `at_risk`. It is a straight line through the employee's last six values (`KpiForecast`), so an employee with fewer than three values has none. `at_risk` means the projected value misses the target. The AI note receives the same forecast and words it as "on the current trend".
+
+**Suggestions.** `POST /kpis/suggestions` returns `proposals` for every source the department does not track yet and has records for: `source`, `label`, `module`, `unit`, `current_average`, `employees_measured`, `target_value` (the next step above the average: a multiple of five for percentages, half a level for proficiency), `frequency`, `name` and `rationale`. The numbers are calculated in PHP; the model only writes `name` and `rationale`. When the model is unavailable the proposals still arrive with plain wording, `ai_written: false` and the reason in `ai_message`. The Admin accepts one by saving it through `POST /kpis`.
+
+**Questions.** `POST /kpis/ask` sends the model every active KPI with each employee's current value, attainment and forecast. Employees are sent as references (`Employee#12`); names typed in the question or carried in `history` are swapped for references before sending and swapped back in the `answer`, so no name leaves the server. Errors are the same as for the insight endpoint.
 
 ## Performance reviews & feedback
 
@@ -80,6 +94,21 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | `GET`  | `/feedbacks/{id}` | Get feedback |
 | `PUT`  | `/feedbacks/{id}` | Update feedback |
 | `DELETE` | `/feedbacks/{id}` | Delete feedback |
+
+## Access rules
+
+There are two roles, `Admin` and `Employee`. Every write that changes shared data is Admin only (403 otherwise).
+
+Row-level rules are enforced in the controllers, not in the database: the API connects to PostgreSQL as one privileged role, which bypasses row level security. RLS is enabled on every table with no policies, which only closes Supabase's public Data API. `tests/Feature/EmployeeAccessTest.php` calls every GET route as an employee and fails if any returns another employee's records.
+
+| An employee can read | Rule |
+|---|---|
+| Their own goals, reviews, assessments, enrollments, lesson progress, attendance, evaluations, certificates, KPI values, career plans, notifications, AI analysis | Own rows only; someone else's id answers 403 |
+| Feedback | Only what they wrote or received |
+| Catalogues: courses, trainings and sessions, competencies, departments, job positions, badges, KPIs, the recognition feed, report totals | Shared |
+| Employee directory (`/employees`) | Name, department, position, email; a colleague's assessments are left out |
+| Succession positions | The positions only; the candidates are for Admins |
+| `/successors`, `/combined/*`, `/ai/successor/...`, `/audit-logs`, `/employees/export`, `/learning/courses/{id}/enrollments` | Admin only |
 
 ## Competencies
 
@@ -101,6 +130,11 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | `GET`  | `/competency-profiles/employee/{id}` | Profile for employee |
 | `PUT`  | `/competency-profiles/{id}` | Update profile |
 | `DELETE` | `/competency-profiles/{id}` | Delete profile |
+| `POST` | `/competency-profiles/{id}/certificate` | Grant a certificate of competency (Admin only; 422 below level 4) |
+| `DELETE` | `/competency-profiles/{id}/certificate` | Revoke the certificate (Admin only) |
+| `GET`  | `/competency-profiles/{id}/certificate` | Certificate data (the assessed employee or Admin only; 404 until granted) |
+
+**Certificates of competency.** An Admin may grant one for an assessment at proficiency level 4 (Advanced) or 5 (Expert); it is never automatic. The grant is stored on the assessment (`certified_at`, `certified_by`), the employee is notified, and changing the assessment's level clears it so it has to be granted again. The number is `AN-C-<year certified>-<assessment id, 6 digits>` and the printable page is the frontend route `/certificates/competency/{assessmentId}`.
 
 ## Learning
 
@@ -115,8 +149,21 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | `POST` | `/courses/{id}/modules` | Add module |
 | `GET`  | `/learning/courses` | Available courses |
 | `POST` | `/learning/enroll` | Enroll in a course |
-| `POST` | `/learning/complete-lesson` | Mark lesson complete |
-| `GET`  | `/learning/progress` | Learning progress |
+| `POST` | `/learning/complete-lesson` | Mark lesson complete. Learner or Admin only; the lesson must belong to the enrollment's course. Completing the last lesson completes the course and notifies the learner. |
+| `GET`  | `/learning/progress` | Learning progress (learner or Admin only) |
+| `GET`  | `/learning/enrollments` | Enrollments. Non-admins only receive their own. |
+| `GET`  | `/learning/courses/{id}/enrollments` | Everyone enrolled in a course with lessons completed, progress percent and certificate state (Admin only) |
+| `GET`  | `/learning/courses/{id}/attendance` | The course's attendance sheet: enrolled employees and every mark logged, by session day (Admin only) |
+| `POST` | `/learning/courses/{id}/attendance` | Log or correct one daily session: `session_date` (`Y-m-d`) and `records` of `employee_id` + `status` (`present`, `late`, `absent`, `excused`). Admin only; 422 for a future day, a day outside the course, or an employee who is not enrolled |
+| `POST` | `/learning/enrollments/{id}/certificate` | Grant the certificate (Admin only; 422 until the course is completed) |
+| `DELETE` | `/learning/enrollments/{id}/certificate` | Revoke the certificate (Admin only) |
+| `GET`  | `/learning/enrollments/{id}/certificate` | Certificate data (learner or Admin only; 404 until granted) |
+
+**Course duration.** `duration_minutes` is not entered: whenever a course has a daily time slot it is set to the length of that session on save. A course certificate reports the total over all days.
+
+**Course schedule.** A course may have `start_date`, `end_date` and a daily time slot (`session_start_time`, `session_end_time`, sent as `HH:MM`). There is then a session every day in that range; the days are derived in the frontend (`courseSessionDays`), not stored. Attendance for a session is kept in `course_attendances`, keyed by course, employee and day; it is a record for the summary and does not decide certificates. `has_ended` on every course is true once the last session on the end date is over, or the end date itself when there is no time slot. These are clock times at the office, so they are read in `PDMS_TIMEZONE` (default `Asia/Manila`), not in UTC.
+
+**Certificates.** Completing a course does not issue a certificate on its own: an Admin grants it from the course's enrolled-employees list, and the learner is notified then. For a course with an end date the grant is refused (422) until `has_ended`; a course without dates can be certified as soon as it is completed. The same list offers a CSV summary of every enrolled employee's progress. There is no certificates table; the grant is stored on the enrollment (`certificate_granted_at`, `certificate_granted_by`). The number is `AN-<year completed>-<enrollment id, 6 digits>` and the date is the first completion, which later lesson re-marks do not change. The branded, printable page is the frontend route `/certificates/{enrollmentId}`. Training certificates are described under Training below.
 
 ## Training
 
@@ -135,8 +182,18 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | `PUT`  | `/training-sessions/{id}` | Update session |
 | `DELETE` | `/training-sessions/{id}` | Delete session |
 | `POST` | `/training-sessions/{id}/attendance` | Mark attendance |
+| `GET`  | `/training-certificates` | Training certificates the caller has earned |
+| `GET`  | `/training-attendance/{id}/certificate` | Certificate data for one attendance record (attendee or Admin only; 404 until granted) |
+| `POST` | `/training-attendance/{id}/certificate` | Grant the certificate (Admin only; 422 unless the employee attended and the session has ended) |
+| `DELETE` | `/training-attendance/{id}/certificate` | Revoke the certificate (Admin only) |
 | `GET`  | `/training-sessions/{id}/attendees` | Get attendees |
 | `POST` | `/training-sessions/{id}/evaluations` | Submit evaluation |
+
+**Training certificates.** Never automatic. A session runs from `start_time` to `end_time`, which may be weeks apart. An employee marked `present` or `late` is *eligible* once the session has ended (`has_ended` on every session: the end has passed and it is not cancelled); the Admin then grants the certificate, and the employee is notified. Marking the employee absent or excused afterwards takes the certificate back. The grant is stored on the attendance row (`certificate_granted_at`, `certificate_granted_by`); certificates earned under the old automatic rule were kept as granted. The number is `AN-T-<year of the session>-<attendance id, 6 digits>` and the date is the session's end. The printable page is the frontend route `/certificates/training/{attendanceId}`.
+
+`GET /trainings` returns each session's attendees (an employee only gets their own row), which the Training page shows in its "Sessions & attendees" modal. Once a session has ended the modal shows an attendance summary and a CSV download, built in the browser from that payload.
+
+Session times are sent as exact instants (ISO 8601 with a zone). Sessions saved before 2026-10-02 hold clock times with no zone and display shifted by the viewer's UTC offset.
 
 ## Recognition
 
@@ -173,7 +230,7 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | `PUT`  | `/successors/{id}/readiness` | Update readiness |
 | `DELETE` | `/successors/candidate/{id}` | Remove candidate |
 | `GET`  | `/career-plans` | List career plans |
-| `POST` | `/career-plans` | Create career plan |
+| `POST` | `/career-plans` | Create career plan (Admin). Fields: `employee_id`, `title`, `objectives`, `target_job_position_id`, `status` (`active`, `completed`, `cancelled`), `progress` (0-100) |
 | `GET`  | `/career-plans/{id}` | Get career plan |
 | `PUT`  | `/career-plans/{id}` | Update career plan |
 | `DELETE` | `/career-plans/{id}` | Delete career plan |

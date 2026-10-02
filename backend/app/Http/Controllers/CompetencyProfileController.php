@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Employee;
 use App\Models\EmployeeCompetency;
+use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -73,8 +74,10 @@ class CompetencyProfileController extends Controller
         return response()->json($competency->load(['employee.user', 'competency.category', 'assessor']), 201);
     }
 
-    public function show(EmployeeCompetency $competencyProfile)
+    public function show(Request $request, EmployeeCompetency $competencyProfile)
     {
+        $this->requireAdminOrOwner($request, $competencyProfile->employee_id);
+
         return response()->json($competencyProfile->load(['employee.user', 'competency.category', 'assessor']));
     }
 
@@ -92,6 +95,12 @@ class CompetencyProfileController extends Controller
             $validated['assessed_by'] = Auth::id();
         }
 
+        // A certificate vouches for one assessed level, so a new level needs a new decision.
+        if (isset($validated['proficiency_level']) && (int) $validated['proficiency_level'] !== $competencyProfile->proficiency_level) {
+            $competencyProfile->certified_at = null;
+            $competencyProfile->certified_by = null;
+        }
+
         $competencyProfile->update($validated);
 
         return response()->json($competencyProfile->load(['employee.user', 'competency.category', 'assessor']));
@@ -106,8 +115,78 @@ class CompetencyProfileController extends Controller
         return response()->json(['message' => 'Competency profile entry deleted successfully.']);
     }
 
+    /**
+     * Admin's decision to certify an assessment that is at a certifiable level.
+     */
+    public function grantCertificate(Request $request, EmployeeCompetency $competencyProfile)
+    {
+        $this->requireManagerOrHigher($request);
+        abort_if(
+            $competencyProfile->proficiency_level < EmployeeCompetency::CERTIFIABLE_LEVEL,
+            422,
+            'A certificate of competency needs an assessed level of '.EmployeeCompetency::CERTIFIABLE_LEVEL.' or higher.'
+        );
+
+        // Granting twice keeps the original date and does not notify again.
+        if (! $competencyProfile->certified_at) {
+            $competencyProfile->certified_at = now();
+            $competencyProfile->certified_by = Auth::id();
+            $competencyProfile->save();
+
+            $competencyProfile->load(['employee', 'competency']);
+            app(NotificationService::class)->forEmployee(
+                $competencyProfile->employee,
+                'certificate_earned',
+                'Certificate earned',
+                'You were granted a certificate of competency in '.($competencyProfile->competency?->name ?? 'a competency').'.',
+                ['competency_profile_id' => $competencyProfile->id]
+            );
+        }
+
+        return response()->json($competencyProfile->load(['employee.user', 'competency.category', 'assessor']));
+    }
+
+    public function revokeCertificate(Request $request, EmployeeCompetency $competencyProfile)
+    {
+        $this->requireManagerOrHigher($request);
+
+        $competencyProfile->certified_at = null;
+        $competencyProfile->certified_by = null;
+        $competencyProfile->save();
+
+        return response()->json($competencyProfile->load(['employee.user', 'competency.category', 'assessor']));
+    }
+
+    /**
+     * The certificate of competency, for the certified employee or an Admin.
+     */
+    public function certificate(Request $request, EmployeeCompetency $competencyProfile)
+    {
+        $user = $request->user();
+        abort_unless(
+            $user->hasAnyRole(['Admin']) || (int) $user->employee?->id === (int) $competencyProfile->employee_id,
+            403,
+            'You can only access your own certificates.'
+        );
+        abort_unless($competencyProfile->certified_at, 404, 'No certificate has been granted for this assessment.');
+
+        $competencyProfile->load(['employee.user', 'competency.category', 'certifier']);
+
+        return response()->json([
+            'certificate_number' => sprintf('AN-C-%s-%06d', $competencyProfile->certified_at->format('Y'), $competencyProfile->id),
+            'employee_name' => $competencyProfile->employee?->user?->name,
+            'course_title' => $competencyProfile->competency?->name,
+            'course_category' => $competencyProfile->competency?->category?->name,
+            'proficiency_level' => $competencyProfile->proficiency_level,
+            'certified_by' => $competencyProfile->certifier?->name,
+            'completed_at' => $competencyProfile->certified_at,
+        ]);
+    }
+
     public function forEmployee(Request $request, Employee $employee)
     {
+        $this->requireAdminOrOwner($request, $employee->id);
+
         $competencies = $employee->competencies()->with(['competency.category', 'assessor'])->paginate(20);
 
         return response()->json($competencies);

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import Pagination from '../components/ui/Pagination'
 import TrainingCard from '../components/training/TrainingCard'
+import TrainingSessions from '../components/training/TrainingSessions'
 import TrainingForm from '../components/training/TrainingForm'
 import SessionForm from '../components/training/SessionForm'
 import AttendanceForm from '../components/training/AttendanceForm'
@@ -75,6 +77,7 @@ export default function Training() {
   const [trainingModal, setTrainingModal] = useState(false)
   const [sessionModal, setSessionModal] = useState(false)
   const [attendanceModal, setAttendanceModal] = useState(false)
+  const [viewTrainingId, setViewTrainingId] = useState(null)
 
   const [editingTrainingId, setEditingTrainingId] = useState(null)
   const [editingSessionId, setEditingSessionId] = useState(null)
@@ -124,8 +127,17 @@ export default function Training() {
     queryFn: async () => (await api.get('/employees?per_page=100')).data,
   })
 
+  // Shares the list's key prefix, so refresh() also reloads it when attendance or a session changes.
+  const { data: myCertificates = [] } = useQuery({
+    queryKey: ['trainings', 'my-certificates'],
+    queryFn: async () => (await api.get('/training-certificates')).data,
+    staleTime: 0,
+  })
+
   const employeeList = asList(employeeSelect)
   const trainingList = asList(trainings)
+  // Looked up from the live list so the open modal follows attendance and session changes.
+  const viewedTraining = trainingList.find((training) => training.id === viewTrainingId)
   const summary = trainings?.summary || {}
 
   const showNotice = (message, type = 'success') => {
@@ -199,6 +211,20 @@ export default function Training() {
     onError: (err) => setAttendanceError(apiError(err, 'Failed to mark attendance.')),
   })
 
+  const grantCertificate = useMutation({
+    mutationFn: (attendanceId) => api.post(`/training-attendance/${attendanceId}/certificate`),
+    onSuccess: () => { refresh(); showNotice('Certificate granted.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to grant the certificate.'), 'error'),
+  })
+
+  const revokeCertificate = useMutation({
+    mutationFn: (attendanceId) => api.delete(`/training-attendance/${attendanceId}/certificate`),
+    onSuccess: () => { refresh(); showNotice('Certificate revoked.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to revoke the certificate.'), 'error'),
+  })
+
+  const certificateBusyId = grantCertificate.isPending ? grantCertificate.variables : revokeCertificate.isPending ? revokeCertificate.variables : null
+
   const startTrainingEdit = (training) => {
     setTrainingForm({
       title: training.title,
@@ -235,8 +261,13 @@ export default function Training() {
   const submitSession = (event) => {
     event.preventDefault()
     setSessionError('')
+    // The form holds local clock time. Sending the exact instant keeps 9:00 AM at 9:00 AM
+    // when it is read back, and lets the server know precisely when the session ends.
+    const instant = (value) => (value ? new Date(value).toISOString() : value)
     const payload = {
       ...sessionForm,
+      start_time: instant(sessionForm.start_time),
+      end_time: instant(sessionForm.end_time),
       capacity: sessionForm.capacity ? Number(sessionForm.capacity) : null,
     }
     if (editingSessionId) updateSession.mutate({ trainingId: selectedTrainingId, sessionId: editingSessionId, payload })
@@ -327,6 +358,29 @@ export default function Training() {
           ))}
         </section>
 
+        {myCertificates.length > 0 && (
+          <section aria-labelledby="my-certificates-heading" className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+            <h2 id="my-certificates-heading" className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
+              <i className="fa-solid fa-award" aria-hidden="true" />My training certificates
+            </h2>
+            <ul className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
+              {myCertificates.map((certificate) => (
+                <li key={certificate.attendance_id}>
+                  <Link to={`/certificates/training/${certificate.attendance_id}`} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-white p-3 hover:border-emerald-400">
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-slate-900">{certificate.training_title}</span>
+                      <span className="block text-xs text-slate-500">{new Date(certificate.completed_at).toLocaleDateString()} · {certificate.certificate_number}</span>
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-emerald-700">
+                      View<i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <section aria-labelledby="training-list-heading">
           <div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between">
             <div>
@@ -389,12 +443,10 @@ export default function Training() {
                   key={training.id}
                   training={training}
                   canManage={canManage}
+                  onView={(item) => setViewTrainingId(item.id)}
                   onEdit={startTrainingEdit}
                   onDelete={handleDeleteTraining}
                   onAddSession={handleAddSession}
-                  onEditSession={startSessionEdit}
-                  onDeleteSession={handleDeleteSession}
-                  onAddAttendance={handleAddAttendance}
                 />
               ))}
             </div>
@@ -412,6 +464,23 @@ export default function Training() {
           </div>
         </section>
       </div>
+
+      {/* Rendered before the forms so that a form opened from inside it sits on top. */}
+      <Modal isOpen={!!viewedTraining} onClose={() => setViewTrainingId(null)} title={`${viewedTraining?.title || 'Training'}: sessions and attendees`}>
+        {viewedTraining && (
+          <TrainingSessions
+            training={viewedTraining}
+            canManage={canManage}
+            onAddSession={handleAddSession}
+            onEditSession={startSessionEdit}
+            onDeleteSession={handleDeleteSession}
+            onAddAttendance={handleAddAttendance}
+            onGrantCertificate={(attendance) => grantCertificate.mutate(attendance.id)}
+            onRevokeCertificate={(attendance) => revokeCertificate.mutate(attendance.id)}
+            certificateBusyId={certificateBusyId}
+          />
+        )}
+      </Modal>
 
       <Modal isOpen={trainingModal} onClose={resetTrainingForm} title={editingTrainingId ? 'Edit training' : 'Create training'}>
         <TrainingForm

@@ -26,7 +26,7 @@ class KpiManagementTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['Employee', 'Manager', 'HR Admin', 'System Admin'] as $role) {
+        foreach (['Employee', 'Admin'] as $role) {
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
@@ -39,7 +39,7 @@ class KpiManagementTest extends TestCase
         ]);
 
         $this->manager = User::factory()->create(['email' => 'manager@example.com']);
-        $this->manager->assignRole('Manager');
+        $this->manager->assignRole('Admin');
         $this->employeeUser = User::factory()->create(['email' => 'employee@example.com']);
         $this->employeeUser->assignRole('Employee');
         $this->employee = Employee::create([
@@ -140,6 +140,83 @@ class KpiManagementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('measurements.0.employee.user.name', $this->employeeUser->name)
             ->assertJsonPath('measurements.0.notes', 'Monthly quality review');
+    }
+
+    public function test_sourced_kpi_takes_its_unit_from_the_source_and_lists_sources(): void
+    {
+        $token = $this->manager->createToken('api')->plainTextToken;
+
+        $this->withToken($token)->postJson('/api/kpis', [
+            'name' => 'Goal delivery',
+            'target_value' => 80,
+            'unit' => 'tickets',
+            'frequency' => 'monthly',
+            'source' => 'goals.progress',
+        ])->assertCreated()
+            ->assertJsonPath('source', 'goals.progress')
+            ->assertJsonPath('unit', '%');
+
+        $this->withToken($token)->postJson('/api/kpis', [
+            'name' => 'Plain KPI',
+            'target_value' => 10,
+            'frequency' => 'monthly',
+        ])->assertCreated()->assertJsonPath('source', 'manual');
+
+        $this->withToken($token)->postJson('/api/kpis', [
+            'name' => 'Bad source',
+            'target_value' => 10,
+            'frequency' => 'monthly',
+            'source' => 'payroll.total',
+        ])->assertUnprocessable();
+
+        $this->withToken($token)->getJson('/api/kpis')
+            ->assertOk()
+            ->assertJsonPath('sources.0.key', 'goals.progress')
+            ->assertJsonPath('sources.0.module', 'Goals')
+            ->assertJsonCount(count(Kpi::SOURCES), 'sources');
+    }
+
+    public function test_source_is_fixed_and_sourced_kpi_rejects_manual_measurement(): void
+    {
+        $token = $this->manager->createToken('api')->plainTextToken;
+        $kpi = Kpi::create(['name' => 'Attendance', 'target_value' => 90, 'unit' => '%', 'frequency' => 'monthly', 'source' => 'training.attendance_rate', 'is_active' => true]);
+
+        $this->withToken($token)->putJson('/api/kpis/'.$kpi->id, ['source' => 'goals.progress'])
+            ->assertUnprocessable();
+        $this->withToken($token)->putJson('/api/kpis/'.$kpi->id, ['source' => 'training.attendance_rate', 'target_value' => 95, 'unit' => 'hours'])
+            ->assertOk()
+            ->assertJsonPath('target_value', '95.00')
+            ->assertJsonPath('unit', '%');
+
+        $this->withToken($token)->postJson('/api/kpis/'.$kpi->id.'/measurements', [
+            'employee_id' => $this->employee->id,
+            'measured_value' => 50,
+            'measured_at' => '2026-08-19',
+        ])->assertUnprocessable();
+        $this->assertDatabaseCount('kpi_measurements', 0);
+    }
+
+    public function test_kpi_writes_show_up_in_the_cached_list_immediately(): void
+    {
+        $token = $this->manager->createToken('api')->plainTextToken;
+        $this->withToken($token)->getJson('/api/kpis')->assertOk()->assertJsonPath('total', 0);
+
+        $kpiId = $this->withToken($token)->postJson('/api/kpis', [
+            'name' => 'Fresh KPI',
+            'target_value' => 10,
+            'frequency' => 'monthly',
+        ])->assertCreated()->json('id');
+        $this->withToken($token)->getJson('/api/kpis')->assertOk()->assertJsonPath('total', 1);
+
+        $this->withToken($token)->postJson('/api/kpis/'.$kpiId.'/measurements', [
+            'employee_id' => $this->employee->id,
+            'measured_value' => 7,
+            'measured_at' => '2026-08-19',
+        ])->assertCreated();
+        $this->withToken($token)->getJson('/api/kpis')->assertOk()->assertJsonPath('data.0.latest_measurement.measured_value', '7.00');
+
+        $this->withToken($token)->deleteJson('/api/kpis/'.$kpiId)->assertOk();
+        $this->withToken($token)->getJson('/api/kpis')->assertOk()->assertJsonPath('total', 0);
     }
 
     private function kpi(string $name, Department $department, float $target, bool $active): Kpi

@@ -4,13 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\CareerDevelopmentPlan;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 
 class CareerPlanController extends Controller
 {
     public function index(Request $request)
     {
-        $query = CareerDevelopmentPlan::with(['employee', 'creator']);
+        $query = CareerDevelopmentPlan::with(['employee', 'targetPosition'])->tap($this->ownRows($request));
 
         if ($request->has('employee_id')) {
             $query->where('employee_id', $request->input('employee_id'));
@@ -27,47 +26,25 @@ class CareerPlanController extends Controller
     {
         $this->requireManagerOrHigher($request);
 
-        $validated = $request->validate([
-            'employee_id' => 'required|exists:employees,id',
-            'title' => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'status' => 'nullable|string|in:draft,active,completed,on_hold',
-            'start_date' => 'nullable|date',
-            'target_date' => 'nullable|date',
-            'milestones' => 'nullable|array',
-        ]);
+        $plan = CareerDevelopmentPlan::create($request->validate($this->rules(creating: true)));
 
-        $validated['created_by'] = Auth::id();
-
-        $validated['status'] = $validated['status'] ?? 'draft';
-
-        $plan = CareerDevelopmentPlan::create($validated);
-
-        return response()->json($plan->load(['employee', 'creator']), 201);
+        return response()->json($plan->refresh()->load(['employee', 'targetPosition']), 201);
     }
 
-    public function show(CareerDevelopmentPlan $careerPlan)
+    public function show(Request $request, CareerDevelopmentPlan $careerPlan)
     {
-        return response()->json($careerPlan->load(['employee', 'creator']));
+        $this->requireAdminOrOwner($request, $careerPlan->employee_id);
+
+        return response()->json($careerPlan->load(['employee', 'targetPosition']));
     }
 
     public function update(Request $request, CareerDevelopmentPlan $careerPlan)
     {
         $this->requireManagerOrHigher($request);
 
-        $validated = $request->validate([
-            'employee_id' => 'sometimes|exists:employees,id',
-            'title' => 'sometimes|string|max:255',
-            'description' => 'nullable|string',
-            'status' => 'nullable|string|in:draft,active,completed,on_hold',
-            'start_date' => 'nullable|date',
-            'target_date' => 'nullable|date',
-            'milestones' => 'nullable|array',
-        ]);
+        $careerPlan->update($request->validate($this->rules(creating: false)));
 
-        $careerPlan->update($validated);
-
-        return response()->json($careerPlan->load(['employee', 'creator']));
+        return response()->json($careerPlan->load(['employee', 'targetPosition']));
     }
 
     public function destroy(Request $request, CareerDevelopmentPlan $careerPlan)
@@ -77,5 +54,20 @@ class CareerPlanController extends Controller
         $careerPlan->delete();
 
         return response()->json(['message' => 'Career development plan deleted successfully.']);
+    }
+
+    /** The fields the career_development_plans table actually has. */
+    private function rules(bool $creating): array
+    {
+        $required = $creating ? 'required' : 'sometimes';
+
+        return [
+            'employee_id' => "{$required}|exists:employees,id",
+            'title' => "{$required}|string|max:255",
+            'objectives' => 'nullable|string',
+            'target_job_position_id' => 'nullable|exists:job_positions,id',
+            'status' => 'sometimes|in:active,completed,cancelled',
+            'progress' => 'sometimes|integer|min:0|max:100',
+        ];
     }
 }

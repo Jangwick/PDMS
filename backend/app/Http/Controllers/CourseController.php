@@ -60,6 +60,11 @@ class CourseController extends Controller
             'thumbnail' => 'nullable|string|max:255',
             'duration_minutes' => 'nullable|integer|min:0',
             'is_published' => 'nullable|boolean',
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date|after_or_equal:start_date|required_with:start_date',
+            // A session at the same time every day between the two dates.
+            'session_start_time' => 'nullable|date_format:H:i',
+            'session_end_time' => 'nullable|date_format:H:i|after:session_start_time|required_with:session_start_time',
         ]);
 
         $validated['created_by'] = Auth::id();
@@ -70,9 +75,9 @@ class CourseController extends Controller
         return response()->json($course->load('creator'), 201);
     }
 
-    public function show(Course $course)
+    public function show(Request $request, Course $course)
     {
-        return response()->json($course->load(['modules.lessons', 'creator', 'enrollments.employee']));
+        return response()->json($course->load(['modules.lessons', 'creator', 'enrollments' => $this->ownRows($request), 'enrollments.employee']));
     }
 
     public function update(Request $request, Course $course)
@@ -86,6 +91,11 @@ class CourseController extends Controller
             'thumbnail' => 'nullable|string|max:255',
             'duration_minutes' => 'nullable|integer|min:0',
             'is_published' => 'sometimes|boolean',
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date|after_or_equal:start_date|required_with:start_date',
+            // A session at the same time every day between the two dates.
+            'session_start_time' => 'nullable|date_format:H:i',
+            'session_end_time' => 'nullable|date_format:H:i|after:session_start_time|required_with:session_start_time',
         ]);
 
         $course->update($validated);

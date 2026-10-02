@@ -18,7 +18,16 @@ class EmployeeCompetency extends Model
     protected $casts = [
         'proficiency_level' => 'integer',
         'assessed_at' => 'datetime',
+        'certified_at' => 'datetime',
     ];
+
+    /** Lowest assessed level (of 5) an Admin may certify: Advanced. */
+    public const CERTIFIABLE_LEVEL = 4;
+
+    public function certifier()
+    {
+        return $this->belongsTo(User::class, 'certified_by');
+    }
 
     public function employee()
     {

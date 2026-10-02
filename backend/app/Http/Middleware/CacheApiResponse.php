@@ -11,20 +11,14 @@ use Symfony\Component\HttpFoundation\Response;
  * Caches GET API list responses to avoid redundant database
  * queries when multiple concurrent requests arrive at once.
  *
- * For non-GET requests, clears all cached API responses to
- * ensure stale data is never served after a mutation.
+ * Attached to individual GET routes only. Writes invalidate the
+ * cache through FlushApiCacheOnWrite, which runs on the whole API.
  */
 class CacheApiResponse
 {
     public function handle(Request $request, Closure $next, int $ttl = 60): Response
     {
-        // Non-GET requests: clear all API cache, then proceed
-        if ($request->method() !== 'GET') {
-            try {
-                $this->clearApiCache();
-            } catch (\Throwable $e) {
-                // Cache clearing is non-essential — don't break mutations
-            }
+        if (! $request->isMethod('GET')) {
             return $next($request);
         }
 
@@ -67,10 +61,11 @@ class CacheApiResponse
     }
 
     /**
-     * Clear all cached API responses by incrementing the cache version.
+     * Invalidate every cached API response by moving to a new cache version.
      */
-    protected function clearApiCache(): void
+    public static function flush(): void
     {
-        Cache::increment('api:cache_version');
+        // Not Cache::increment(): the database store ignores an increment of a key that does not exist yet.
+        Cache::forever('api:cache_version', (int) Cache::get('api:cache_version', 0) + 1);
     }
 }

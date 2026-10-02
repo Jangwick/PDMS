@@ -25,15 +25,15 @@ class AuditLogTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['Employee', 'Manager', 'HR Admin', 'System Admin'] as $role) {
+        foreach (['Employee', 'Admin'] as $role) {
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
         $this->systemAdmin = User::factory()->create(['email' => 'system.admin@example.com']);
-        $this->systemAdmin->assignRole('System Admin');
+        $this->systemAdmin->assignRole('Admin');
 
         $this->manager = User::factory()->create(['email' => 'manager@example.com']);
-        $this->manager->assignRole('Manager');
+        $this->manager->assignRole('Admin');
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
@@ -62,7 +62,7 @@ class AuditLogTest extends TestCase
 
     public function test_non_admin_cannot_list_audit_logs(): void
     {
-        $token = $this->manager->createToken('api')->plainTextToken;
+        $token = $this->employee->user->createToken('api')->plainTextToken;
 
         $this->withToken($token)
             ->getJson('/api/audit-logs')
@@ -106,6 +106,20 @@ class AuditLogTest extends TestCase
             'entity_type' => 'employees',
             'action' => 'GET api/employees',
             'status' => 'success',
+        ]);
+    }
+
+    public function test_a_request_stopped_before_the_controller_is_still_audited(): void
+    {
+        $token = $this->systemAdmin->createToken('api')->plainTextToken;
+
+        // The session does not exist, so route model binding answers 404 before the audit middleware's handle().
+        $this->withToken($token)->deleteJson('/api/trainings/1/sessions/999')->assertNotFound();
+
+        $this->assertDatabaseHas('audit_logs', [
+            'user_id' => $this->systemAdmin->id,
+            'method' => 'DELETE',
+            'status' => 'failure',
         ]);
     }
 

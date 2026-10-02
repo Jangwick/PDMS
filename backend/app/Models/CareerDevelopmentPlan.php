@@ -9,18 +9,14 @@ class CareerDevelopmentPlan extends Model
     protected $fillable = [
         'employee_id',
         'title',
-        'description',
+        'objectives',
+        'target_job_position_id',
         'status',
-        'start_date',
-        'target_date',
-        'milestones',
-        'created_by',
+        'progress',
     ];
 
     protected $casts = [
-        'start_date' => 'date',
-        'target_date' => 'date',
-        'milestones' => 'array',
+        'progress' => 'integer',
     ];
 
     public function employee()
@@ -28,8 +24,8 @@ class CareerDevelopmentPlan extends Model
         return $this->belongsTo(Employee::class);
     }
 
-    public function creator()
+    public function targetPosition()
     {
-        return $this->belongsTo(User::class, 'created_by');
+        return $this->belongsTo(JobPosition::class, 'target_job_position_id');
     }
 }

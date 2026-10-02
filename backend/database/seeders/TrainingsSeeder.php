@@ -6,6 +6,7 @@ use App\Models\Attendance;
 use App\Models\Training;
 use App\Models\TrainingSession;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 
 class TrainingsSeeder extends Seeder
 {
@@ -250,6 +251,10 @@ class TrainingsSeeder extends Seeder
 
             foreach ($sessions as $sessionData) {
                 $sessionData['training_id'] = $training->id;
+                // The times above are office clock times; store the instants they mean.
+                foreach (['start_time', 'end_time'] as $field) {
+                    $sessionData[$field] = Carbon::parse($sessionData[$field], config('app.business_timezone'))->utc();
+                }
                 $session = TrainingSession::create($sessionData);
 
                 // Add some attendance for completed sessions

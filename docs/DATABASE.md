@@ -63,6 +63,8 @@ The `endpoint=<endpoint-id>$` prefix in the password is the Neon workaround for 
 - `goal_updates` → `goals`, `employees`
 - `kpis` → `departments`
 - `kpi_measurements` → `kpis`, `employees`
+
+`kpis.source` is `manual` or a module metric key from `Kpi::SOURCES`. For a sourced KPI, `kpi_measurements` holds one calculated row per employee per period (`measured_at` is the period start), written by `KpiCalculator`. `kpis.calculated_at` is the last full calculation; when it is older than the current period start, the next read or change recalculates the KPI for everyone. `kpi_measurements.ai_insight` / `ai_insight_at` store the AI note for that value and are cleared when the value or the KPI's target or direction changes. `kpis.direction` is `higher` or `lower` (met by staying at or under the target). `training_sessions.start_time` / `end_time` and `attendance.check_in` are UTC instants; the seeder converts its office clock times (`PDMS_TIMEZONE`).
 - `performance_reviews` → `performance_cycles`, `employees`, `users` (manager)
 - `review_assessors` → `performance_reviews`, `users`
 - `feedbacks` → `performance_reviews`, `users` (from/to)

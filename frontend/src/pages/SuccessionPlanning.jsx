@@ -5,6 +5,7 @@ import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import Pagination from '../components/ui/Pagination'
 import SuccessionPositionCard from '../components/succession/SuccessionPositionCard'
+import SuccessionCandidates from '../components/succession/SuccessionCandidates'
 import SuccessionPositionForm from '../components/succession/SuccessionPositionForm'
 import SuccessorForm from '../components/succession/SuccessorForm'
 import { useAuthStore } from '../store/authStore'
@@ -72,6 +73,7 @@ export default function SuccessionPlanning() {
   const [successorModal, setSuccessorModal] = useState(false)
   const [editingPositionId, setEditingPositionId] = useState(null)
   const [selectedPosition, setSelectedPosition] = useState(null)
+  const [viewPositionId, setViewPositionId] = useState(null)
 
   const [positionForm, setPositionForm] = useState(initialPositionForm)
   const [successorForm, setSuccessorForm] = useState(initialSuccessorForm)
@@ -122,6 +124,8 @@ export default function SuccessionPlanning() {
   })
 
   const positionList = asList(positions)
+  // Looked up from the live list so the open modal follows candidate changes.
+  const viewedPosition = positionList.find((position) => position.id === viewPositionId)
   const jobPositions = asList(jobPositionsData)
   const employeeList = asList(employeeSelect)
   const summary = positions?.summary || {}
@@ -377,11 +381,10 @@ export default function SuccessionPlanning() {
                   key={position.id}
                   position={position}
                   canManage={canManage}
+                  onView={(viewed) => setViewPositionId(viewed.id)}
                   onEdit={startPositionEdit}
                   onDelete={handleDeletePosition}
                   onAddCandidate={handleAddCandidate}
-                  onEditCandidate={handleEditCandidate}
-                  onDeleteCandidate={handleDeleteSuccessor}
                 />
               ))}
             </div>
@@ -399,6 +402,19 @@ export default function SuccessionPlanning() {
           </div>
         </section>
       </div>
+
+      {/* Rendered before the forms so that a form opened from inside it sits on top. */}
+      <Modal isOpen={!!viewedPosition} onClose={() => setViewPositionId(null)} title={`${viewedPosition?.job_position?.title || 'Position'}: successor candidates`}>
+        {viewedPosition && (
+          <SuccessionCandidates
+            position={viewedPosition}
+            canManage={canManage}
+            onAddCandidate={handleAddCandidate}
+            onEditCandidate={handleEditCandidate}
+            onDeleteCandidate={handleDeleteSuccessor}
+          />
+        )}
+      </Modal>
 
       <Modal isOpen={positionModal} onClose={resetPositionForm} title={editingPositionId ? 'Edit succession position' : 'Create succession position'}>
         <SuccessionPositionForm

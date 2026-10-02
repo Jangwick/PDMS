@@ -11,6 +11,9 @@ export const proficiencyLevels = {
   5: { label: 'Expert', tone: 'bg-emerald-50 text-emerald-600' },
 }
 
+// Lowest level an Admin may certify. Mirrors EmployeeCompetency::CERTIFIABLE_LEVEL on the server.
+export const certifiableLevel = 4
+
 export function proficiencyLabel(level) {
   return proficiencyLevels[level]?.label || `Level ${level}`
 }

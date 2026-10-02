@@ -12,6 +12,7 @@ import {
 import { Pie, Bar } from 'react-chartjs-2'
 import MainLayout from '../components/layout/MainLayout'
 import { api } from '../lib/api'
+import { downloadCsv } from '../lib/csv'
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend)
 
@@ -198,6 +199,39 @@ export default function Reports() {
 
   const lastUpdated = dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString() : '-'
 
+  // Everything on the page, with the filters it was read under, as one sheet.
+  const exportCsv = () => {
+    const chart = (section, items) => items.map((item) => [section, item.name, item.value, ''])
+
+    downloadCsv(`Reports ${new Date().toISOString().slice(0, 10)}.csv`, [
+      ['Section', 'Item', 'Value', 'Date'],
+      ['Filters', 'Department', departmentList.find((dept) => String(dept.id) === departmentId)?.name || 'All departments', ''],
+      ['Filters', 'From', dateFrom || 'Any', ''],
+      ['Filters', 'To', dateTo || 'Any', ''],
+      ...stats.flatMap((stat) => [
+        ['Summary', stat.title, stat.value, ''],
+        ...(stat.subValue !== null ? [['Summary', `${stat.title} (active)`, stat.subValue, '']] : []),
+      ]),
+      ['Highlights', 'Avg. performance score', avgScore, ''],
+      ['Highlights', 'Approved recognitions', counts.approved_recognitions ?? 0, ''],
+      ['Highlights', 'Critical succession positions', counts.succession_positions ?? 0, ''],
+      ...chart('Employees by department', empByDept),
+      ...chart('Recognitions by category', recByCategory),
+      ...chart('Recognitions by status', recByStatusArr),
+      ...chart('Training sessions by status', trainingByStatusArr),
+      ...chart('Courses by publication', coursesByPub),
+      ...chart('Course enrollment status', enrollmentStats),
+      ...chart('Succession readiness', successionReadiness),
+      ...chart('Performance score distribution', perfDist),
+      ...activities.map((item) => [
+        'Recent activity',
+        `${typeLabels[item.type] || item.type}: ${item.description}`,
+        item.employee || '',
+        item.created_at ? new Date(item.created_at).toLocaleString() : '',
+      ]),
+    ])
+  }
+
   const errorMessage = (errorObj) => errorObj?.response?.data?.message || 'Please try again.'
 
   return (
@@ -209,8 +243,17 @@ export default function Reports() {
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Reports & Analytics</h1>
             <p className="mt-1 text-sm text-slate-500">Organization-wide overview, trends, and insights.</p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <p className="text-xs text-slate-500">Last updated: {lastUpdated}</p>
+            <button
+              type="button"
+              onClick={exportCsv}
+              disabled={dashLoading || chartsLoading || dashError || chartsError}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <i className="fa-solid fa-file-arrow-down" aria-hidden="true" />
+              Export CSV
+            </button>
             <button
               type="button"
               onClick={() => { refreshAll(); refetchDashboard(); refetchCharts() }}

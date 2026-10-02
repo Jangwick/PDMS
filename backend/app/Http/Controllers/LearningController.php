@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Attendance;
 use App\Models\Course;
+use App\Models\CourseAttendance;
 use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\Progress;
 use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 
 class LearningController extends Controller
@@ -19,6 +22,11 @@ class LearningController extends Controller
     public function enrollments(Request $request)
     {
         $listQuery = Enrollment::with(['employee.user', 'course']);
+
+        // Employees only see their own enrollments (0 matches nothing without an employee profile).
+        if (! $request->user()->hasAnyRole(['Admin'])) {
+            $listQuery->where('employee_id', (int) $request->user()->employee?->id);
+        }
 
         if ($request->filled('employee_id')) {
             $listQuery->where('employee_id', $request->input('employee_id'));
@@ -126,9 +134,19 @@ class LearningController extends Controller
             'lesson_id' => 'required|exists:lessons,id',
         ]);
 
+        $enrollment = Enrollment::findOrFail($validated['enrollment_id']);
+        $this->authorizeEnrollment($request, $enrollment);
+        abort_if($enrollment->status === 'dropped', 422, 'This enrollment has been dropped.');
+
+        // Completing lessons earns a certificate, so only this course's lessons count.
+        $belongsToCourse = Lesson::whereKey($validated['lesson_id'])
+            ->whereHas('module', fn (Builder $module) => $module->where('course_id', $enrollment->course_id))
+            ->exists();
+        abort_unless($belongsToCourse, 422, 'That lesson is not part of this course.');
+
         $progress = Progress::updateOrCreate(
             [
-                'enrollment_id' => $validated['enrollment_id'],
+                'enrollment_id' => $enrollment->id,
                 'lesson_id' => $validated['lesson_id'],
             ],
             [
@@ -137,7 +155,9 @@ class LearningController extends Controller
             ]
         );
 
-        $enrollment = Enrollment::find($validated['enrollment_id']);
+        if ($enrollment->status === 'enrolled') {
+            $enrollment->update(['status' => 'in_progress']);
+        }
         $this->maybeCompleteCourse($enrollment);
 
         return response()->json($progress->load(['enrollment', 'lesson']), 201);
@@ -154,6 +174,7 @@ class LearningController extends Controller
 
         $enrollment = Enrollment::with(['employee', 'course.modules.lessons', 'progress.lesson'])
             ->find($request->input('enrollment_id'));
+        $this->authorizeEnrollment($request, $enrollment);
 
         $course = $enrollment->course;
         $totalLessons = $course->modules->flatMap->lessons->count();
@@ -178,12 +199,224 @@ class LearningController extends Controller
 
         $completed = $enrollment->progress()->where('is_completed', true)->count();
 
-        if ($completed >= $total) {
+        // Only the first completion counts: the completion date is the certificate date.
+        if ($completed >= $total && $enrollment->status !== 'completed') {
             $enrollment->update([
                 'status' => 'completed',
                 'completed_at' => now(),
             ]);
+
+            app(NotificationService::class)->forEmployee(
+                $enrollment->employee,
+                'course_completed',
+                'Course completed',
+                "You completed {$course->title}. Your certificate will be available once an Admin grants it.",
+                ['enrollment_id' => $enrollment->id, 'course_id' => $course->id]
+            );
         }
+    }
+
+    /**
+     * Everyone enrolled in a course with their progress, for the Admin deciding on certificates.
+     */
+    public function courseRoster(Request $request, Course $course)
+    {
+        $this->requireManagerOrHigher($request);
+
+        $totalLessons = Lesson::whereHas('module', fn (Builder $module) => $module->where('course_id', $course->id))->count();
+        $enrollments = $course->enrollments()->with('employee.user')->orderBy('enrolled_at')->get();
+        $completedLessons = Progress::whereIn('enrollment_id', $enrollments->pluck('id'))
+            ->where('is_completed', true)
+            ->groupBy('enrollment_id')
+            ->selectRaw('enrollment_id, count(*) as total')
+            ->pluck('total', 'enrollment_id');
+        $attendance = CourseAttendance::where('course_id', $course->id)->get(['employee_id', 'session_date', 'status']);
+        $attended = $attendance->whereIn('status', Attendance::ATTENDED)->countBy('employee_id');
+
+        return response()->json([
+            // How many of the course's daily sessions have had attendance logged.
+            'sessions_logged' => $attendance->unique('session_date')->count(),
+            // Through toArray() so the dates come out as plain Y-m-d, like everywhere else.
+            'course' => collect($course->toArray())->only(['id', 'title', 'category', 'start_date', 'end_date', 'session_start_time', 'session_end_time', 'has_ended']),
+            'total_lessons' => $totalLessons,
+            'enrollments' => $enrollments->map(function (Enrollment $enrollment) use ($completedLessons, $totalLessons, $attended) {
+                $completed = (int) $completedLessons->get($enrollment->id, 0);
+
+                return [
+                    'id' => $enrollment->id,
+                    'employee_id' => $enrollment->employee_id,
+                    'employee_name' => $enrollment->employee?->user?->name,
+                    'status' => $enrollment->status,
+                    'enrolled_at' => $enrollment->enrolled_at,
+                    'completed_at' => $enrollment->completed_at,
+                    'completed_lessons' => $completed,
+                    // A completed enrollment is 100% even if it was completed without lesson records.
+                    'progress_percent' => $enrollment->status === 'completed'
+                        ? 100
+                        : ($totalLessons > 0 ? (int) round(min($completed / $totalLessons, 1) * 100) : 0),
+                    'certificate_granted_at' => $enrollment->certificate_granted_at,
+                    'sessions_attended' => (int) $attended->get($enrollment->employee_id, 0),
+                ];
+            }),
+        ]);
+    }
+
+    /**
+     * The attendance sheet of a course: who is enrolled and what has been logged for each daily session.
+     */
+    public function courseAttendance(Request $request, Course $course)
+    {
+        $this->requireManagerOrHigher($request);
+
+        return response()->json([
+            'employees' => $course->enrollments()
+                ->where('status', '!=', 'dropped')
+                ->with('employee.user')
+                ->get()
+                ->map(fn (Enrollment $enrollment) => [
+                    'employee_id' => $enrollment->employee_id,
+                    'name' => $enrollment->employee?->user?->name ?? 'Employee #'.$enrollment->employee_id,
+                ])
+                ->sortBy('name')
+                ->values(),
+            'records' => CourseAttendance::where('course_id', $course->id)
+                ->get(['employee_id', 'session_date', 'status'])
+                // Postgres hands a date back as Y-m-d, SQLite as it was stored; keep the day only.
+                ->map(fn (CourseAttendance $record) => [
+                    'employee_id' => $record->employee_id,
+                    'session_date' => substr((string) $record->session_date, 0, 10),
+                    'status' => $record->status,
+                ]),
+        ]);
+    }
+
+    /**
+     * Log (or correct) the attendance of one daily session. Sending a session again replaces what was there.
+     */
+    public function recordCourseAttendance(Request $request, Course $course)
+    {
+        $this->requireManagerOrHigher($request);
+
+        $validated = $request->validate([
+            'session_date' => 'required|date_format:Y-m-d',
+            'records' => 'required|array|min:1',
+            'records.*.employee_id' => 'required|integer|distinct',
+            'records.*.status' => 'required|string|in:'.implode(',', CourseAttendance::STATUSES),
+        ]);
+
+        $date = $validated['session_date'];
+        abort_unless($course->start_date && $course->end_date, 422, 'Set the course dates before logging attendance.');
+        abort_unless(
+            $date >= $course->start_date->format('Y-m-d') && $date <= $course->end_date->format('Y-m-d'),
+            422,
+            'That date is not one of this course\'s sessions.'
+        );
+        // "Today" at the office, not on the server's UTC clock.
+        abort_if(
+            $date > Carbon::now(config('app.business_timezone'))->format('Y-m-d'),
+            422,
+            'Attendance can be logged on the day of the session or afterwards.'
+        );
+
+        $enrolled = $course->enrollments()->where('status', '!=', 'dropped')->pluck('employee_id');
+        $employeeIds = collect($validated['records'])->pluck('employee_id');
+        abort_unless($employeeIds->diff($enrolled)->isEmpty(), 422, 'Only employees enrolled in this course can be marked.');
+
+        foreach ($validated['records'] as $record) {
+            CourseAttendance::updateOrCreate(
+                ['course_id' => $course->id, 'employee_id' => $record['employee_id'], 'session_date' => $date],
+                ['status' => $record['status'], 'recorded_by' => $request->user()->id]
+            );
+        }
+
+        return response()->json(['session_date' => $date, 'recorded' => count($validated['records'])]);
+    }
+
+    /**
+     * Admin's decision to certify an employee who has completed the course.
+     */
+    public function grantCertificate(Request $request, Enrollment $enrollment)
+    {
+        $this->requireManagerOrHigher($request);
+        abort_unless(
+            $enrollment->status === 'completed' && $enrollment->completed_at,
+            422,
+            'A certificate can only be granted once the course is completed.'
+        );
+        $course = $enrollment->course;
+        abort_if(
+            $course?->end_date && ! $course->has_ended,
+            422,
+            'This course runs until '.$course?->end_date?->format('F j, Y').'. Certificates can be granted after that date.'
+        );
+
+        // Granting twice keeps the original date and does not notify again.
+        if (! $enrollment->certificate_granted_at) {
+            $enrollment->certificate_granted_at = now();
+            $enrollment->certificate_granted_by = $request->user()->id;
+            $enrollment->save();
+
+            $enrollment->load(['employee', 'course']);
+            app(NotificationService::class)->forEmployee(
+                $enrollment->employee,
+                'certificate_earned',
+                'Certificate earned',
+                'You were granted a certificate for '.($enrollment->course?->title ?? 'a course').'.',
+                ['enrollment_id' => $enrollment->id, 'course_id' => $enrollment->course_id]
+            );
+        }
+
+        return response()->json($enrollment);
+    }
+
+    public function revokeCertificate(Request $request, Enrollment $enrollment)
+    {
+        $this->requireManagerOrHigher($request);
+
+        $enrollment->certificate_granted_at = null;
+        $enrollment->certificate_granted_by = null;
+        $enrollment->save();
+
+        return response()->json($enrollment);
+    }
+
+    /**
+     * The certificate for a completed course, once an Admin has granted it.
+     */
+    public function certificate(Request $request, Enrollment $enrollment)
+    {
+        $this->authorizeEnrollment($request, $enrollment);
+        abort_unless(
+            $enrollment->certificate_granted_at && $enrollment->completed_at,
+            404,
+            'No certificate has been granted for this course yet.'
+        );
+
+        $enrollment->load(['employee.user', 'course']);
+
+        // The number is derived from the enrollment, so it never changes.
+        return response()->json([
+            'certificate_number' => sprintf('AN-%s-%06d', $enrollment->completed_at->format('Y'), $enrollment->id),
+            'employee_name' => $enrollment->employee?->user?->name,
+            'course_title' => $enrollment->course?->title,
+            'course_category' => $enrollment->course?->category,
+            'duration_minutes' => $enrollment->course?->totalMinutes(),
+            'completed_at' => $enrollment->completed_at,
+        ]);
+    }
+
+    /**
+     * Admins act on any enrollment; everyone else only on their own.
+     */
+    private function authorizeEnrollment(Request $request, Enrollment $enrollment): void
+    {
+        $user = $request->user();
+
+        abort_unless(
+            $user->hasAnyRole(['Admin']) || (int) $user->employee?->id === (int) $enrollment->employee_id,
+            403,
+            'You can only access your own enrollments.'
+        );
     }
 
     private function summary(Builder $query): array

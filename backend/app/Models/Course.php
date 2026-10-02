@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class Course extends Model
 {
@@ -14,12 +15,72 @@ class Course extends Model
         'duration_minutes',
         'is_published',
         'created_by',
+        'start_date',
+        'end_date',
+        'session_start_time',
+        'session_end_time',
     ];
 
     protected $casts = [
         'duration_minutes' => 'integer',
         'is_published' => 'boolean',
+        // Plain dates, so a time zone can never move them to the day before.
+        'start_date' => 'date:Y-m-d',
+        'end_date' => 'date:Y-m-d',
     ];
+
+    protected $appends = ['has_ended'];
+
+    protected static function booted(): void
+    {
+        // Nobody types the duration in: it is the length of the daily session.
+        static::saving(function (Course $course) {
+            if ($minutes = $course->dailyMinutes()) {
+                $course->duration_minutes = $minutes;
+            }
+        });
+    }
+
+    /**
+     * Length of the daily session in minutes, or null when the course has no time slot.
+     */
+    public function dailyMinutes(): ?int
+    {
+        if (! $this->session_start_time || ! $this->session_end_time) {
+            return null;
+        }
+
+        return (int) Carbon::parse($this->session_start_time)->diffInMinutes(Carbon::parse($this->session_end_time));
+    }
+
+    /**
+     * Every daily session added up, which is what a certificate should state.
+     * A course without dates counts as a single session of its stored duration.
+     */
+    public function totalMinutes(): int
+    {
+        $days = $this->start_date && $this->end_date ? (int) $this->start_date->diffInDays($this->end_date) + 1 : 1;
+
+        return (int) $this->duration_minutes * $days;
+    }
+
+    /**
+     * The course has reached its end: the last daily session on the end date is over, or
+     * the end date itself is over when no time slot is set. A course without dates never "ends".
+     *
+     * Course dates and times are clock times at the office, so they are read in the
+     * business time zone rather than the server's UTC.
+     */
+    public function getHasEndedAttribute(): bool
+    {
+        if (! $this->end_date) {
+            return false;
+        }
+
+        $lastMoment = $this->end_date->format('Y-m-d').' '.($this->session_end_time ?: '23:59:59');
+
+        return Carbon::parse($lastMoment, config('app.business_timezone'))->isPast();
+    }
 
     public function creator()
     {

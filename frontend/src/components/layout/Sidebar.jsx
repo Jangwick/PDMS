@@ -6,15 +6,16 @@ import { prefetchRoute } from '../../lib/prefetch'
 
 const baseNavItems = [
   { name: 'Dashboard', path: '/dashboard', icon: 'fa-border-all' },
-  { name: 'Employees', path: '/employees', icon: 'fa-users' },
-  { name: 'Goals', path: '/goals', icon: 'fa-bullseye' },
-  { name: 'Performance Management', path: '/performance', icon: 'fa-chart-line' },
   { name: 'Competency Management', path: '/competencies', icon: 'fa-layer-group' },
   { name: 'Learning Management', path: '/learning', icon: 'fa-book-open' },
   { name: 'Training Management', path: '/training', icon: 'fa-chalkboard-user' },
+  { name: 'Goals', path: '/goals', icon: 'fa-bullseye' },
+  { name: 'Performance Management', path: '/performance', icon: 'fa-chart-line' },
   { name: 'Succession Planning', path: '/succession', icon: 'fa-sitemap' },
   { name: 'Social Recognition', path: '/recognitions', icon: 'fa-award' },
   { name: 'Reports', path: '/reports', icon: 'fa-chart-pie' },
+  // Not part of the module flow above, so it sits after it with Audit Logs.
+  { name: 'Employees', path: '/employees', icon: 'fa-users' },
 ]
 
 export default function Sidebar({ isOpen, onClose }) {
@@ -84,7 +85,8 @@ export default function Sidebar({ isOpen, onClose }) {
       >
         <div className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-slate-700 px-4 md:px-6">
           <div className="flex min-w-0 items-center gap-2">
-            <img src="/logo.png" alt="Archon Nell" className="h-10 w-auto shrink-0 brightness-110 drop-shadow-[0_1px_2px_rgba(255,255,255,0.35)]" />
+            {/* The dark-background version of the logo: its navy and black lettering is white here. */}
+            <img src="/logo-dark.png" alt="Archon Nell Incorporated" className="h-14 w-auto shrink-0" />
           </div>
           <button
             type="button"

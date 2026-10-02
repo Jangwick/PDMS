@@ -20,6 +20,17 @@ class TrainingSession extends Model
         'capacity' => 'integer',
     ];
 
+    protected $appends = ['has_ended'];
+
+    /**
+     * The session's end has passed and it was not cancelled. Sent with every session so
+     * the page and the server agree on when certificates can be granted.
+     */
+    public function getHasEndedAttribute(): bool
+    {
+        return $this->status !== 'cancelled' && (bool) $this->end_time?->isPast();
+    }
+
     public function training()
     {
         return $this->belongsTo(Training::class);

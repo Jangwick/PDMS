@@ -62,9 +62,9 @@ class CompetencyController extends Controller
         return response()->json($competency->load('category'), 201);
     }
 
-    public function show(Competency $competency)
+    public function show(Request $request, Competency $competency)
     {
-        return response()->json($competency->load(['category', 'employeeCompetencies.employee']));
+        return response()->json($competency->load(['category', 'employeeCompetencies' => $this->ownRows($request), 'employeeCompetencies.employee']));
     }
 
     public function update(Request $request, Competency $competency)

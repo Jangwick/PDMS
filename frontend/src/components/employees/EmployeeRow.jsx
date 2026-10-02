@@ -9,17 +9,12 @@ function roleName(employee) {
   return typeof role === 'string' ? role : role?.name || 'Employee'
 }
 
-export default function EmployeeRow({ emp, canManage, selected, onSelect, onView, onEdit, onDelete }) {
+export default function EmployeeRow({ emp, onView }) {
   const initials = emp.user?.name?.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase() || 'NA'
 
   return (
-    <tr className={`transition-colors hover:bg-slate-50 ${selected ? 'bg-blue-50/60' : ''}`}>
-      {canManage && (
-        <td className="py-3.5 pl-4 pr-2">
-          <input type="checkbox" checked={selected} onChange={() => onSelect(emp.id)} aria-label={`Select ${emp.user?.name || emp.employee_code}`} className="h-4 w-4 rounded border-slate-300 text-brand-blue focus:ring-blue-300" />
-        </td>
-      )}
-      <td className="py-3.5 pr-4">
+    <tr className="transition-colors hover:bg-slate-50">
+      <td className="py-3.5 pl-4 pr-4">
         <button type="button" onClick={() => onView(emp)} className="flex items-center gap-3 text-left focus:outline-none focus:ring-2 focus:ring-blue-300">
           <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-brand-dark text-xs font-bold text-white">{initials}</span>
           <span className="min-w-0">
@@ -43,12 +38,6 @@ export default function EmployeeRow({ emp, canManage, selected, onSelect, onView
       <td className="py-3.5 pr-4">
         <div className="flex items-center justify-end gap-1">
           <button type="button" onClick={() => onView(emp)} title="View employee" aria-label={`View ${emp.user?.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300"><i className="fa-regular fa-eye" aria-hidden="true" /></button>
-          {canManage && (
-            <>
-              <button type="button" onClick={() => onEdit(emp)} title="Edit employee" aria-label={`Edit ${emp.user?.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-blue transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-300"><i className="fa-regular fa-pen-to-square" aria-hidden="true" /></button>
-              <button type="button" onClick={() => onDelete(emp)} title="Delete employee" aria-label={`Delete ${emp.user?.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-300"><i className="fa-regular fa-trash-can" aria-hidden="true" /></button>
-            </>
-          )}
         </div>
       </td>
     </tr>

@@ -58,6 +58,7 @@ class PerformanceCycleController extends Controller
     {
         return response()->json($performanceCycle->load([
             'creator',
+            'reviews' => $this->ownRows($request),
             'reviews.employee.user',
             'reviews.manager',
         ]));

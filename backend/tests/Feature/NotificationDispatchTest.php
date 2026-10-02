@@ -29,13 +29,13 @@ class NotificationDispatchTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['Employee', 'Manager', 'HR Admin'] as $role) {
+        foreach (['Employee', 'Admin'] as $role) {
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $this->manager = $this->userWithRole('Manager', 'manager@example.com');
+        $this->manager = $this->userWithRole('Admin', 'manager@example.com');
     }
 
     public function test_creating_performance_review_sends_notification_to_employee(): void

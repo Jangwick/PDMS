@@ -10,8 +10,16 @@ function Field({ label, htmlFor, hint, children }) {
   )
 }
 
-export default function KpiForm({ form, setForm, departments, error, editing, pending, onSubmit, onCancel }) {
+export default function KpiForm({ form, setForm, departments, sources = [], error, editing, pending, onSubmit, onCancel }) {
   const update = (field) => (event) => setForm({ ...form, [field]: event.target.value })
+  const modules = [...new Set(sources.map((source) => source.module))]
+  const selectedSource = sources.find((source) => source.key === form.source)
+  // An automatic source measures in its own unit, so the unit follows the source.
+  const updateSource = (event) => {
+    const source = sources.find((item) => item.key === event.target.value)
+    // Every automatic source is a share or a level, where more is always better.
+    setForm({ ...form, source: event.target.value, unit: source ? source.unit : '', direction: source ? 'higher' : form.direction })
+  }
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
@@ -24,12 +32,36 @@ export default function KpiForm({ form, setForm, departments, error, editing, pe
       <Field label="KPI name" htmlFor="kpi-name" hint="Use a clear, measurable outcome.">
         <input id="kpi-name" required maxLength={255} value={form.name} onChange={update('name')} placeholder="E.g. Customer satisfaction score" className={fieldClass} />
       </Field>
+      <Field
+        label="Data source"
+        htmlFor="kpi-source"
+        hint={editing
+          ? 'The data source cannot be changed after the KPI is created.'
+          : selectedSource
+            ? `Calculated for each employee from their ${selectedSource.module} records. No one enters values by hand.`
+            : 'Values are recorded by hand. Pick a module to have them calculated automatically.'}
+      >
+        <select id="kpi-source" value={form.source} onChange={updateSource} disabled={editing} className={`${fieldClass} disabled:bg-slate-100 disabled:text-slate-500`}>
+          <option value="manual">Manual entry</option>
+          {modules.map((module) => (
+            <optgroup key={module} label={module}>
+              {sources.filter((source) => source.module === module).map((source) => <option key={source.key} value={source.key}>{source.label}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </Field>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Target value" htmlFor="kpi-target">
           <input id="kpi-target" required min="0" step="0.01" type="number" value={form.target_value} onChange={update('target_value')} placeholder="95" className={fieldClass} />
         </Field>
+        <Field label="Better when" htmlFor="kpi-direction" hint={form.direction === 'lower' ? 'Met by staying at or under the target, like a cost or a response time.' : undefined}>
+          <select id="kpi-direction" value={form.direction} onChange={update('direction')} disabled={!!selectedSource} className={`${fieldClass} disabled:bg-slate-100 disabled:text-slate-500`}>
+            <option value="higher">Higher is better</option>
+            <option value="lower">Lower is better</option>
+          </select>
+        </Field>
         <Field label="Unit" htmlFor="kpi-unit">
-          <input id="kpi-unit" maxLength={50} value={form.unit} onChange={update('unit')} placeholder="%, hours, tickets" className={fieldClass} />
+          <input id="kpi-unit" maxLength={50} value={form.unit} onChange={update('unit')} disabled={!!selectedSource} placeholder="%, hours, tickets" className={`${fieldClass} disabled:bg-slate-100 disabled:text-slate-500`} />
         </Field>
         <Field label="Department" htmlFor="kpi-department">
           <select id="kpi-department" value={form.department_id} onChange={update('department_id')} className={fieldClass}>
@@ -37,8 +69,8 @@ export default function KpiForm({ form, setForm, departments, error, editing, pe
             {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
           </select>
         </Field>
-        <Field label="Measurement frequency" htmlFor="kpi-frequency">
-          <select id="kpi-frequency" value={form.frequency} onChange={update('frequency')} className={fieldClass}>
+        <Field label="Measurement frequency" htmlFor="kpi-frequency" hint={selectedSource ? (editing ? 'Fixed for an automatic KPI: it sets the periods of its history.' : 'Sets how often a new history period starts. It cannot be changed later.') : undefined}>
+          <select id="kpi-frequency" value={form.frequency} onChange={update('frequency')} disabled={editing && !!selectedSource} className={`${fieldClass} disabled:bg-slate-100 disabled:text-slate-500`}>
             {['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].map((frequency) => <option key={frequency} value={frequency}>{frequency[0].toUpperCase() + frequency.slice(1)}</option>)}
           </select>
         </Field>

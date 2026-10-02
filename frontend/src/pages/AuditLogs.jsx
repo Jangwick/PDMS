@@ -1,6 +1,7 @@
-import { Fragment, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
+import Modal from '../components/ui/Modal'
 import Pagination from '../components/ui/Pagination'
 import { api } from '../lib/api'
 const statusColors = {
@@ -38,6 +39,25 @@ function toPairs(object) {
   return Object.entries(object).map(([key, value]) => ({ key, value }))
 }
 
+function ValueList({ title, values, empty }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-3">
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</p>
+      {values ? (
+        <ul className="space-y-1 text-xs text-slate-600">
+          {toPairs(values).map(({ key, value }) => (
+            <li key={key} className="break-words">
+              <span className="font-medium text-slate-800">{key}:</span> {typeof value === 'object' ? JSON.stringify(value) : String(value ?? '-')}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-slate-400">{empty}</p>
+      )}
+    </div>
+  )
+}
+
 export default function AuditLogs() {
   const [filters, setFilters] = useState({
     search: '',
@@ -49,7 +69,7 @@ export default function AuditLogs() {
     date_to: '',
   })
   const [page, setPage] = useState(1)
-  const [expanded, setExpanded] = useState(null)
+  const [selectedLog, setSelectedLog] = useState(null)
 
   const params = useMemo(() => buildQueryParams(filters, page), [filters, page])
 
@@ -249,79 +269,39 @@ export default function AuditLogs() {
                   </tr>
                 ) : (
                   logs.map((log) => (
-                    <Fragment key={log.id}>
-                      <tr
-                        onClick={() => setExpanded(expanded === log.id ? null : log.id)}
-                        className="cursor-pointer hover:bg-slate-50"
-                      >
-                        <td className="px-4 py-3 text-slate-500">
-                          {log.created_at ? new Date(log.created_at).toLocaleString() : '-'}
-                        </td>
-                        <td className="px-4 py-3 text-slate-700">
-                          {log.user ? log.user.name : <span className="text-slate-400">System</span>}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`inline-flex rounded px-2 py-0.5 text-xs font-semibold ${actionColors[log.action] || 'bg-slate-100 text-slate-600'}`}>
-                            {log.action}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-slate-600">
-                          {log.entity_type}
-                          {log.entity_id ? ` #${log.entity_id}` : ''}
-                        </td>
-                        <td className="px-4 py-3 text-slate-600 max-w-xs truncate" title={log.description}>
-                          {log.description || '-'}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className={`inline-flex rounded border px-2 py-0.5 text-xs font-semibold ${statusColors[log.status] || 'bg-slate-100 text-slate-600'}`}>
-                            {log.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-slate-500">{log.ip_address || '-'}</td>
-                      </tr>
-                      {expanded === log.id && (
-                        <tr className="bg-slate-50">
-                          <td colSpan="7" className="px-4 py-4">
-                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                              <div className="rounded-lg border border-slate-200 bg-white p-3">
-                                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Old values</p>
-                                {log.old_values ? (
-                                  <ul className="space-y-1 text-xs text-slate-600">
-                                    {toPairs(log.old_values).map(({ key, value }) => (
-                                      <li key={key} className="break-words">
-                                        <span className="font-medium text-slate-800">{key}:</span> {typeof value === 'object' ? JSON.stringify(value) : String(value ?? '-')}
-                                      </li>
-                                    ))}
-                                  </ul>
-                                ) : (
-                                  <p className="text-xs text-slate-400">No old values.</p>
-                                )}
-                              </div>
-                              <div className="rounded-lg border border-slate-200 bg-white p-3">
-                                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">New values</p>
-                                {log.new_values ? (
-                                  <ul className="space-y-1 text-xs text-slate-600">
-                                    {toPairs(log.new_values).map(({ key, value }) => (
-                                      <li key={key} className="break-words">
-                                        <span className="font-medium text-slate-800">{key}:</span> {typeof value === 'object' ? JSON.stringify(value) : String(value ?? '-')}
-                                      </li>
-                                    ))}
-                                  </ul>
-                                ) : (
-                                  <p className="text-xs text-slate-400">No new values.</p>
-                                )}
-                              </div>
-                            </div>
-                            {log.metadata && Object.keys(log.metadata).length > 0 && (
-                              <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
-                                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Metadata</p>
-                                <pre className="overflow-x-auto text-xs text-slate-600">{JSON.stringify(log.metadata, null, 2)}</pre>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
+                    <tr
+                      key={log.id}
+                      onClick={() => setSelectedLog(log)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') setSelectedLog(log) }}
+                      tabIndex={0}
+                      title="View details"
+                      className="cursor-pointer hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
+                    >
+                      <td className="px-4 py-3 text-slate-500">
+                        {log.created_at ? new Date(log.created_at).toLocaleString() : '-'}
+                      </td>
+                      <td className="px-4 py-3 text-slate-700">
+                        {log.user ? log.user.name : <span className="text-slate-400">System</span>}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex rounded px-2 py-0.5 text-xs font-semibold ${actionColors[log.action] || 'bg-slate-100 text-slate-600'}`}>
+                          {log.action}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {log.entity_type}
+                        {log.entity_id ? ` #${log.entity_id}` : ''}
+                      </td>
+                      <td className="px-4 py-3 text-slate-600 max-w-xs truncate" title={log.description}>
+                        {log.description || '-'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`inline-flex rounded border px-2 py-0.5 text-xs font-semibold ${statusColors[log.status] || 'bg-slate-100 text-slate-600'}`}>
+                          {log.status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-slate-500">{log.ip_address || '-'}</td>
+                    </tr>
                   ))
                 )}
               </tbody>
@@ -339,6 +319,58 @@ export default function AuditLogs() {
           )}
         </section>
       </div>
+
+      <Modal isOpen={!!selectedLog} onClose={() => setSelectedLog(null)} title={`Audit log #${selectedLog?.id ?? ''}`}>
+        {selectedLog && (
+          <div className="space-y-4">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">Time</dt>
+                <dd className="mt-0.5 text-slate-800">{selectedLog.created_at ? new Date(selectedLog.created_at).toLocaleString() : '-'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">User</dt>
+                <dd className="mt-0.5 text-slate-800">{selectedLog.user ? selectedLog.user.name : 'System'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">Action</dt>
+                <dd className="mt-0.5">
+                  <span className={`inline-flex rounded px-2 py-0.5 text-xs font-semibold ${actionColors[selectedLog.action] || 'bg-slate-100 text-slate-600'}`}>{selectedLog.action}</span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">Status</dt>
+                <dd className="mt-0.5">
+                  <span className={`inline-flex rounded border px-2 py-0.5 text-xs font-semibold ${statusColors[selectedLog.status] || 'bg-slate-100 text-slate-600'}`}>{selectedLog.status}</span>
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">Entity</dt>
+                <dd className="mt-0.5 break-words text-slate-800">{selectedLog.entity_type}{selectedLog.entity_id ? ` #${selectedLog.entity_id}` : ''}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">IP address</dt>
+                <dd className="mt-0.5 text-slate-800">{selectedLog.ip_address || '-'}</dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">Description</dt>
+                <dd className="mt-0.5 break-words text-slate-800">{selectedLog.description || '-'}</dd>
+              </div>
+            </dl>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <ValueList title="Old values" values={selectedLog.old_values} empty="No old values." />
+              <ValueList title="New values" values={selectedLog.new_values} empty="No new values." />
+            </div>
+            {selectedLog.metadata && Object.keys(selectedLog.metadata).length > 0 && (
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Metadata</p>
+                <pre className="overflow-x-auto text-xs text-slate-600">{JSON.stringify(selectedLog.metadata, null, 2)}</pre>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
     </MainLayout>
   )
 }

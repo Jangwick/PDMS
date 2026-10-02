@@ -1,0 +1,96 @@
+import { useState } from 'react'
+// The "Modules & lessons" tab of a course's pop-up: its modules, each of which opens into its lessons.
+export default function CourseModules({ course, canManage, onAddModule, onEditModule, onDeleteModule, onAddLesson, onEditLesson, onDeleteLesson }) {
+  const [openModuleId, setOpenModuleId] = useState(null)
+  const modules = course.modules || []
+  const lessonCount = modules.reduce((total, module) => total + (module.lessons?.length || 0), 0)
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-500">
+          <i className="fa-solid fa-cubes mr-1.5" aria-hidden="true" />{modules.length} {modules.length === 1 ? 'module' : 'modules'}
+          <span className="mx-2 text-slate-300">|</span>
+          <i className="fa-regular fa-circle-play mr-1.5" aria-hidden="true" />{lessonCount} {lessonCount === 1 ? 'lesson' : 'lessons'}
+        </p>
+        {canManage && (
+          <button type="button" onClick={() => onAddModule(course)} className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800">
+            <i className="fa-solid fa-plus" aria-hidden="true" />Add module
+          </button>
+        )}
+      </div>
+
+      {modules.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center">
+          <i className="fa-solid fa-cubes text-2xl text-slate-300" aria-hidden="true" />
+          <p className="mt-2 text-sm font-semibold text-slate-700">No modules yet</p>
+        </div>
+      ) : (
+        modules.map((module, index) => {
+          const lessons = module.lessons || []
+          const isOpen = openModuleId === module.id
+
+          return (
+            <section key={module.id} className="overflow-hidden rounded-xl border border-slate-200 bg-white" aria-label={`Module: ${module.title}`}>
+              <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <button
+                  type="button"
+                  onClick={() => setOpenModuleId(isOpen ? null : module.id)}
+                  aria-expanded={isOpen}
+                  aria-controls={`module-${module.id}-lessons`}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-200"
+                >
+                  <i className={`fa-solid ${isOpen ? 'fa-chevron-up' : 'fa-chevron-down'} w-4 text-xs text-slate-400`} aria-hidden="true" />
+                  <span className="min-w-0">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-400">Module {index + 1}</span>
+                    <span className="block truncate text-sm font-semibold text-slate-900">{module.title}</span>
+                    <span className="mt-0.5 block text-xs text-slate-500">{lessons.length} {lessons.length === 1 ? 'lesson' : 'lessons'}</span>
+                  </span>
+                </button>
+                {canManage && (
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button type="button" onClick={() => onAddLesson(course, module)} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
+                      <i className="fa-solid fa-plus" aria-hidden="true" />Add lesson
+                    </button>
+                    <button type="button" onClick={() => onEditModule(course, module)} aria-label={`Edit module ${module.title}`} title="Edit module" className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-blue hover:bg-blue-50">
+                      <i className="fa-regular fa-pen-to-square" aria-hidden="true" />
+                    </button>
+                    <button type="button" onClick={() => onDeleteModule(course, module)} aria-label={`Delete module ${module.title}`} title="Delete module" className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50">
+                      <i className="fa-regular fa-trash-can" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {!isOpen ? null : lessons.length === 0 ? (
+                <p id={`module-${module.id}-lessons`} className="border-t border-slate-200 p-4 text-center text-xs text-slate-500">No lessons in this module yet.</p>
+              ) : (
+                <ol id={`module-${module.id}-lessons`} className="divide-y divide-slate-100 border-t border-slate-200">
+                  {lessons.map((lesson, lessonIndex) => (
+                    <li key={lesson.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                      <div className="flex min-w-0 items-center gap-3 text-sm text-slate-800">
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">{lessonIndex + 1}</span>
+                        <span className="truncate font-medium">{lesson.title}</span>
+                        {lesson.duration_minutes > 0 && <span className="shrink-0 text-xs text-slate-500">{lesson.duration_minutes} min</span>}
+                      </div>
+                      {canManage && (
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button type="button" onClick={() => onEditLesson(course, module, lesson)} aria-label={`Edit lesson ${lesson.title}`} title="Edit lesson" className="flex h-7 w-7 items-center justify-center rounded-lg text-brand-blue hover:bg-blue-50">
+                            <i className="fa-regular fa-pen-to-square" aria-hidden="true" />
+                          </button>
+                          <button type="button" onClick={() => onDeleteLesson(course, module, lesson)} aria-label={`Delete lesson ${lesson.title}`} title="Delete lesson" className="flex h-7 w-7 items-center justify-center rounded-lg text-red-600 hover:bg-red-50">
+                            <i className="fa-regular fa-trash-can" aria-hidden="true" />
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          )
+        })
+      )}
+    </div>
+  )
+}

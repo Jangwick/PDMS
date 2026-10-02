@@ -73,14 +73,16 @@ class EmployeeController extends Controller
         return response()->json($employee->load(['user.roles', 'department', 'jobPosition']), 201);
     }
 
-    public function show(Employee $employee)
+    public function show(Request $request, Employee $employee)
     {
-        return response()->json($employee->load([
-            'user.roles',
-            'department',
-            'jobPosition',
-            'competencies.competency.category',
-        ]));
+        $relations = ['user.roles', 'department', 'jobPosition'];
+
+        // A colleague's profile is directory information; assessments are for the employee and Admins.
+        if ($this->isAdmin($request) || $employee->id === $this->ownEmployeeId($request)) {
+            $relations[] = 'competencies.competency.category';
+        }
+
+        return response()->json($employee->load($relations));
     }
 
     public function update(Request $request, Employee $employee)

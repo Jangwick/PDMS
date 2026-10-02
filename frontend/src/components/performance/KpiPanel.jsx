@@ -3,14 +3,16 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import ConfirmDialog from '../ui/ConfirmDialog'
 import Modal from '../ui/Modal'
 import Pagination from '../ui/Pagination'
+import KpiAssistant from './KpiAssistant'
 import KpiCard from './KpiCard'
 import KpiDetails from './KpiDetails'
 import KpiForm from './KpiForm'
 import KpiMeasurementForm from './KpiMeasurementForm'
+import KpiSuggestions from './KpiSuggestions'
 import { api } from '../../lib/api'
 
 const emptyFilters = { department_id: '', is_active: '', frequency: '' }
-const emptyKpiForm = { name: '', description: '', department_id: '', target_value: '', unit: '', frequency: 'monthly', is_active: true }
+const emptyKpiForm = { name: '', description: '', department_id: '', target_value: '', direction: 'higher', unit: '', frequency: 'monthly', source: 'manual', is_active: true }
 const emptyMeasurementForm = { kpiId: null, kpiName: '', employee_id: '', measured_value: '', measured_at: '', notes: '' }
 
 function asList(value) {
@@ -51,6 +53,11 @@ export default function KpiPanel({ employees, canManage }) {
   const [detailId, setDetailId] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [notice, setNotice] = useState(null)
+  const [explainError, setExplainError] = useState(null)
+  const [suggestOpen, setSuggestOpen] = useState(false)
+  const [assistantOpen, setAssistantOpen] = useState(false)
+  // Kept here so the conversation is still there when the pop-up is opened again.
+  const [assistantMessages, setAssistantMessages] = useState([])
 
   useEffect(() => {
     const timeout = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 350)
@@ -70,6 +77,8 @@ export default function KpiPanel({ employees, canManage }) {
     queryKey: ['kpis', page, search, filters],
     queryFn: async () => (await api.get(`/kpis?${params}`)).data,
     placeholderData: keepPreviousData,
+    // Automatic KPIs change whenever a goal, course or attendance record does.
+    staleTime: 0,
   })
 
   const { data: departmentPayload } = useQuery({
@@ -81,10 +90,13 @@ export default function KpiPanel({ employees, canManage }) {
     queryKey: ['kpi-details', detailId],
     queryFn: async () => (await api.get(`/kpis/${detailId}`)).data,
     enabled: detailId !== null,
+    staleTime: 0,
   })
 
   const departments = asList(departmentPayload)
   const summary = kpis?.summary || {}
+  const sources = kpis?.sources || []
+  const sourceOf = (kpi) => sources.find((source) => source.key === kpi?.source)
   const list = kpis?.data || []
 
   const showNotice = (message, type = 'success') => {
@@ -118,10 +130,29 @@ export default function KpiPanel({ employees, canManage }) {
     onError: (err) => setMeasurementError(apiError(err, 'Failed to record measurement.')),
   })
 
+  const recalculate = useMutation({
+    mutationFn: (id) => api.post(`/kpis/${id}/recalculate`),
+    onSuccess: () => { refresh(); refreshDetail(); showNotice('KPI recalculated from the latest records.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to recalculate KPI.'), 'error'),
+  })
+  const explain = useMutation({
+    mutationFn: ({ kpiId, employeeId, refresh: regenerate }) => api.post(`/kpis/${kpiId}/employees/${employeeId}/insight`, { refresh: regenerate }),
+    onMutate: () => setExplainError(null),
+    onSuccess: () => refreshDetail(),
+    // Keyed by measurement so a late failure can only ever show on the row it belongs to.
+    onError: (err, { measurementId }) => setExplainError({ measurementId, message: apiError(err, 'Could not get an AI note. Try again.') }),
+  })
+
   const startCreate = () => { closeForm(); setFormOpen(true) }
   const startEdit = (kpi) => {
-    setForm({ name: kpi.name, description: kpi.description || '', department_id: kpi.department_id || '', target_value: kpi.target_value, unit: kpi.unit || '', frequency: kpi.frequency || 'monthly', is_active: kpi.is_active })
+    setForm({ name: kpi.name, description: kpi.description || '', department_id: kpi.department_id || '', target_value: kpi.target_value, direction: kpi.direction || 'higher', unit: kpi.unit || '', frequency: kpi.frequency || 'monthly', source: kpi.source || 'manual', is_active: kpi.is_active })
     setEditingId(kpi.id); setFormError(''); setFormOpen(true); setDetailId(null)
+  }
+  // A suggestion only fills in the normal form: the Admin can still change anything before saving.
+  const acceptProposal = (proposal, departmentId) => {
+    setSuggestOpen(false)
+    setForm({ ...emptyKpiForm, name: proposal.name, description: proposal.rationale, department_id: departmentId, target_value: proposal.target_value, unit: proposal.unit, frequency: proposal.frequency, source: proposal.source })
+    setEditingId(null); setFormError(''); setFormOpen(true)
   }
   const startMeasurement = (kpi) => {
     setMeasurementForm({ ...emptyMeasurementForm, kpiId: kpi.id, kpiName: kpi.name, measured_at: new Date().toISOString().slice(0, 10) })
@@ -150,7 +181,13 @@ export default function KpiPanel({ employees, canManage }) {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div><h2 className="text-lg font-semibold text-slate-900">KPI portfolio</h2><p className="mt-0.5 text-sm text-slate-500">Define targets, record results, and monitor progress.</p></div>
-        {canManage && <button type="button" onClick={startCreate} className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"><i className="fa-solid fa-plus" aria-hidden="true" />Create KPI</button>}
+        {canManage && (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setAssistantOpen(true)} className="inline-flex items-center justify-center gap-2 rounded-lg border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-700 hover:bg-violet-50"><i className="fa-solid fa-comments" aria-hidden="true" />Ask AI</button>
+            <button type="button" onClick={() => setSuggestOpen(true)} className="inline-flex items-center justify-center gap-2 rounded-lg border border-violet-200 bg-white px-4 py-2.5 text-sm font-semibold text-violet-700 hover:bg-violet-50"><i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true" />Suggest KPIs</button>
+            <button type="button" onClick={startCreate} className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"><i className="fa-solid fa-plus" aria-hidden="true" />Create KPI</button>
+          </div>
+        )}
       </div>
 
       {notice && <div role="status" className={`flex items-center gap-2 rounded-lg border p-3 text-sm font-medium ${notice.type === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}><i className={`fa-solid ${notice.type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}`} aria-hidden="true" />{notice.message}</div>}
@@ -176,15 +213,31 @@ export default function KpiPanel({ employees, canManage }) {
       ) : list.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400"><i className="fa-solid fa-gauge-high" aria-hidden="true" /></span><h3 className="mt-3 font-semibold text-slate-800">No KPIs found</h3><p className="mt-1 text-sm text-slate-500">Adjust the filters or create a KPI to begin tracking performance.</p>{canManage && <button type="button" onClick={startCreate} className="mt-4 rounded-lg bg-brand-blue px-4 py-2 text-sm font-semibold text-white">Create KPI</button>}</div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{list.map((kpi) => <KpiCard key={kpi.id} kpi={kpi} canManage={canManage} onView={(item) => setDetailId(item.id)} onMeasure={startMeasurement} onEdit={startEdit} onDelete={setDeleteTarget} />)}</div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{list.map((kpi) => <KpiCard key={kpi.id} kpi={kpi} source={sourceOf(kpi)} canManage={canManage} onView={(item) => setDetailId(item.id)} onMeasure={startMeasurement} onEdit={startEdit} onDelete={setDeleteTarget} />)}</div>
       )}
 
       {isFetching && !isLoading && <p className="text-xs font-medium text-slate-400">Refreshing KPIs...</p>}
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><Pagination currentPage={kpis?.current_page || 1} lastPage={kpis?.last_page || 1} total={kpis?.total || 0} from={kpis?.from || 0} to={kpis?.to || 0} onPageChange={setPage} /></div>
 
-      <Modal isOpen={formOpen} onClose={closeForm} title={editingId ? 'Edit KPI' : 'Create KPI'}><KpiForm form={form} setForm={setForm} departments={departments} error={formError} editing={!!editingId} pending={createKpi.isPending || updateKpi.isPending} onSubmit={submitKpi} onCancel={closeForm} /></Modal>
+      <Modal isOpen={formOpen} onClose={closeForm} title={editingId ? 'Edit KPI' : 'Create KPI'}><KpiForm form={form} setForm={setForm} departments={departments} sources={sources} error={formError} editing={!!editingId} pending={createKpi.isPending || updateKpi.isPending} onSubmit={submitKpi} onCancel={closeForm} /></Modal>
+      <Modal isOpen={suggestOpen} onClose={() => setSuggestOpen(false)} title="Suggest KPIs"><KpiSuggestions departments={departments} onAccept={acceptProposal} /></Modal>
+      <Modal isOpen={assistantOpen} onClose={() => setAssistantOpen(false)} title="Ask about your KPIs"><KpiAssistant messages={assistantMessages} setMessages={setAssistantMessages} /></Modal>
       <Modal isOpen={!!measurementForm.kpiId} onClose={closeMeasurement} title="Record measurement"><KpiMeasurementForm form={measurementForm} setForm={setMeasurementForm} employees={employees} error={measurementError} pending={addMeasurement.isPending} onSubmit={submitMeasurement} onCancel={closeMeasurement} /></Modal>
-      <Modal isOpen={detailId !== null} onClose={() => setDetailId(null)} title="KPI details"><KpiDetails kpi={detail} loading={detailLoading} canManage={canManage} onMeasure={(item) => { setDetailId(null); startMeasurement(item) }} onEdit={startEdit} /></Modal>
+      <Modal isOpen={detailId !== null} onClose={() => { setDetailId(null); setExplainError(null) }} title="KPI details">
+        <KpiDetails
+          kpi={detail}
+          source={sourceOf(detail)}
+          loading={detailLoading}
+          canManage={canManage}
+          onMeasure={(item) => { setDetailId(null); startMeasurement(item) }}
+          onEdit={startEdit}
+          onRecalculate={(item) => recalculate.mutate(item.id)}
+          recalculating={recalculate.isPending && recalculate.variables === detail?.id}
+          onExplain={(item, measurement, regenerate) => explain.mutate({ kpiId: item.id, employeeId: measurement.employee_id, measurementId: measurement.id, refresh: regenerate })}
+          explainingMeasurementId={explain.isPending ? explain.variables?.measurementId ?? null : null}
+          explainError={explainError}
+        />
+      </Modal>
       <ConfirmDialog isOpen={!!deleteTarget} onClose={() => setDeleteTarget(null)} onConfirm={() => deleteKpi.mutate(deleteTarget.id)} title="Delete KPI" message={`Delete “${deleteTarget?.name || ''}” and all of its measurement history? This action cannot be undone.`} confirmLabel="Delete KPI" />
     </div>
   )

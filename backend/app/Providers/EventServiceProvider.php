@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Attendance;
 use App\Models\AuditLog;
 use App\Models\Badge;
 use App\Models\CareerDevelopmentPlan;
@@ -39,6 +40,7 @@ use App\Models\Training;
 use App\Models\TrainingSession;
 use App\Models\User;
 use App\Observers\AuditLogObserver;
+use App\Observers\KpiSourceObserver;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 
 class EventServiceProvider extends ServiceProvider
@@ -87,6 +89,26 @@ class EventServiceProvider extends ServiceProvider
 
         foreach ($models as $model) {
             $model::observe(AuditLogObserver::class);
+        }
+
+        $kpiSources = [
+            Attendance::class,
+            Competency::class,
+            Course::class,
+            CourseModule::class,
+            Employee::class,
+            EmployeeCompetency::class,
+            Enrollment::class,
+            Goal::class,
+            GoalUpdate::class,
+            Lesson::class,
+            Progress::class,
+            Training::class,
+            TrainingSession::class,
+        ];
+
+        foreach ($kpiSources as $model) {
+            $model::observe(KpiSourceObserver::class);
         }
     }
 }

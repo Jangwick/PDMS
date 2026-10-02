@@ -11,6 +11,8 @@ class SuccessorController extends Controller
 {
     public function index(Request $request)
     {
+        $this->requireManagerOrHigher($request);
+
         $listQuery = SuccessorPool::query();
 
         if ($request->filled('succession_position_id')) {
@@ -71,8 +73,10 @@ class SuccessorController extends Controller
         return response()->json($successor->load(['successionPosition.jobPosition', 'employee.user', 'addedBy']), 201);
     }
 
-    public function show(SuccessorPool $successor)
+    public function show(Request $request, SuccessorPool $successor)
     {
+        $this->requireManagerOrHigher($request);
+
         return response()->json($successor->load(['successionPosition.jobPosition', 'employee.user', 'addedBy']));
     }
 

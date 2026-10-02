@@ -272,6 +272,18 @@ export default function CompetencyManagement() {
     onError: (err) => showNotice(apiError(err, 'Failed to delete assessment.'), 'error'),
   })
 
+  const grantCertificate = useMutation({
+    mutationFn: (id) => api.post(`/competency-profiles/${id}/certificate`),
+    onSuccess: () => { refreshProfiles(); showNotice('Certificate of competency granted.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to grant the certificate.'), 'error'),
+  })
+
+  const revokeCertificate = useMutation({
+    mutationFn: (id) => api.delete(`/competency-profiles/${id}/certificate`),
+    onSuccess: () => { refreshProfiles(); showNotice('Certificate revoked.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to revoke the certificate.'), 'error'),
+  })
+
   const startCompetencyEdit = (comp) => {
     setCompetencyForm({
       competency_category_id: comp.competency_category_id,
@@ -349,11 +361,18 @@ export default function CompetencyManagement() {
     name: profile.employee?.user?.name || `Employee #${profile.employee_id}`,
   })
 
+  const handleRevokeCertificate = (profile) => setDeleteTarget({
+    type: 'certificate',
+    id: profile.id,
+    name: profile.employee?.user?.name || `Employee #${profile.employee_id}`,
+  })
+
   const confirmDelete = () => {
     if (!deleteTarget) return
     if (deleteTarget.type === 'competency') deleteCompetency.mutate(deleteTarget.id)
     else if (deleteTarget.type === 'category') deleteCategory.mutate(deleteTarget.id)
     else if (deleteTarget.type === 'profile') deleteProfile.mutate(deleteTarget.id)
+    else if (deleteTarget.type === 'certificate') revokeCertificate.mutate(deleteTarget.id)
     setDeleteTarget(null)
   }
 
@@ -637,6 +656,9 @@ export default function CompetencyManagement() {
                   canManage={canManage}
                   onEdit={startProfileEdit}
                   onDelete={handleDeleteProfile}
+                  onGrant={(item) => grantCertificate.mutate(item.id)}
+                  onRevoke={handleRevokeCertificate}
+                  granting={grantCertificate.isPending && grantCertificate.variables === profile.id}
                 />
               ))}
             </div>
@@ -700,15 +722,17 @@ export default function CompetencyManagement() {
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
-        title="Confirm Delete"
+        title={deleteTarget?.type === 'certificate' ? 'Revoke certificate' : 'Confirm Delete'}
         message={
           deleteTarget?.type === 'competency'
             ? `Delete competency "${deleteTarget?.name || ''}"?`
             : deleteTarget?.type === 'category'
             ? `Delete category "${deleteTarget?.name || ''}"?`
+            : deleteTarget?.type === 'certificate'
+            ? `Revoke the certificate of competency granted to ${deleteTarget?.name || 'this employee'}? They will no longer be able to open it.`
             : `Delete assessment for ${deleteTarget?.name || 'this employee'}?`
         }
-        confirmLabel="Delete"
+        confirmLabel={deleteTarget?.type === 'certificate' ? 'Revoke' : 'Delete'}
         cancelLabel="Cancel"
         variant="danger"
       />

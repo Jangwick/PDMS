@@ -1,4 +1,4 @@
-import { courseCategories } from '../../lib/learning'
+import { courseCategories, courseSessionDays, formatDuration, minutesBetween } from '../../lib/learning'
 
 const fieldClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
 
@@ -16,6 +16,8 @@ function Field({ label, htmlFor, children }) {
 export default function CourseForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel }) {
   const update = (field) => (event) =>
     setForm({ ...form, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
+  const dailyMinutes = minutesBetween(form.session_start_time, form.session_end_time)
+  const sessionDays = courseSessionDays(form).length
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
@@ -38,30 +40,16 @@ export default function CourseForm({ form, setForm, formError, editingId, isPend
         />
       </Field>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Category" htmlFor="course-category">
-          <select id="course-category" value={form.category} onChange={update('category')} className={fieldClass}>
-            <option value="">Select category</option>
-            {courseCategories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
-        </Field>
-
-        <Field label="Duration (minutes)" htmlFor="course-duration">
-          <input
-            id="course-duration"
-            type="number"
-            min="0"
-            value={form.duration_minutes}
-            onChange={update('duration_minutes')}
-            placeholder="Total course duration"
-            className={fieldClass}
-          />
-        </Field>
-      </div>
+      <Field label="Category" htmlFor="course-category">
+        <select id="course-category" value={form.category} onChange={update('category')} className={fieldClass}>
+          <option value="">Select category</option>
+          {courseCategories.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
+        </select>
+      </Field>
 
       <Field label="Description" htmlFor="course-description">
         <textarea
@@ -73,6 +61,35 @@ export default function CourseForm({ form, setForm, formError, editingId, isPend
           className={fieldClass}
         />
       </Field>
+
+      <fieldset className="rounded-lg border border-slate-200 p-4">
+        <legend className="px-1 text-xs font-semibold text-slate-700">Schedule</legend>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Start date" htmlFor="course-start">
+            <input id="course-start" type="date" value={form.start_date} onChange={update('start_date')} className={fieldClass} />
+          </Field>
+          <Field label="End date" htmlFor="course-end">
+            <input id="course-end" type="date" min={form.start_date || undefined} required={!!form.start_date} value={form.end_date} onChange={update('end_date')} className={fieldClass} />
+          </Field>
+          <Field label="Daily session from" htmlFor="course-session-start">
+            <input id="course-session-start" type="time" value={form.session_start_time} onChange={update('session_start_time')} className={fieldClass} />
+          </Field>
+          <Field label="Daily session to" htmlFor="course-session-end">
+            <input id="course-session-end" type="time" min={form.session_start_time || undefined} required={!!form.session_start_time} value={form.session_end_time} onChange={update('session_end_time')} className={fieldClass} />
+          </Field>
+        </div>
+        {/* The duration is not typed in: it follows from the daily session times. */}
+        <p className="mt-3 text-sm text-slate-700" aria-live="polite">
+          <i className="fa-solid fa-clock mr-2 text-slate-400" aria-hidden="true" />
+          <span className="font-semibold">Duration: </span>
+          {dailyMinutes
+            ? `${formatDuration(dailyMinutes)} a day${sessionDays > 1 ? `, ${formatDuration(dailyMinutes * sessionDays)} over ${sessionDays} days` : ''}`
+            : 'set the daily session times and it is worked out for you'}
+        </p>
+        <p className="mt-2 text-xs text-slate-500">
+          A session is scheduled automatically for every day from the start date to the end date, at this time. Certificates can be granted once the last session is over.
+        </p>
+      </fieldset>
 
       <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
         <input

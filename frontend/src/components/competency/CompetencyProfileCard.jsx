@@ -1,6 +1,7 @@
-import { proficiencyLabel, proficiencyTone } from '../../lib/competencies'
+import { Link } from 'react-router-dom'
+import { certifiableLevel, proficiencyLabel, proficiencyTone } from '../../lib/competencies'
 
-export default function CompetencyProfileCard({ profile, canManage, onEdit, onDelete }) {
+export default function CompetencyProfileCard({ profile, canManage, onEdit, onDelete, onGrant, onRevoke, granting }) {
   const level = profile.proficiency_level ?? 0
 
   return (
@@ -58,6 +59,26 @@ export default function CompetencyProfileCard({ profile, canManage, onEdit, onDe
           Assessed by <strong className="text-slate-600">{profile.assessor?.name || '-'}</strong>
           {profile.assessed_at && ` · ${new Date(profile.assessed_at).toLocaleDateString()}`}
         </p>
+
+        {/* An Admin decides whether a competent assessment earns a certificate. */}
+        {profile.certified_at ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Link to={`/certificates/competency/${profile.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">
+              <i className="fa-solid fa-award" aria-hidden="true" />Certificate
+            </Link>
+            <span className="text-xs text-slate-500">Certified {new Date(profile.certified_at).toLocaleDateString()}</span>
+            {canManage && (
+              <button type="button" onClick={() => onRevoke(profile)} className="ml-auto rounded-lg px-2 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50">Revoke</button>
+            )}
+          </div>
+        ) : canManage && level >= certifiableLevel ? (
+          <button type="button" onClick={() => onGrant(profile)} disabled={granting} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60">
+            <i className={`fa-solid ${granting ? 'fa-circle-notch animate-spin' : 'fa-award'}`} aria-hidden="true" />
+            {granting ? 'Granting...' : 'Grant certificate'}
+          </button>
+        ) : canManage ? (
+          <p className="mt-3 text-xs text-slate-400">A certificate can be granted from {proficiencyLabel(certifiableLevel)} level.</p>
+        ) : null}
       </div>
     </article>
   )

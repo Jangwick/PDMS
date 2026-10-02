@@ -31,6 +31,8 @@ class DatabaseSeeder extends Seeder
             SuccessionSeeder::class,
             RecognitionsSeeder::class,
             NotificationsSeeder::class,
+            // Seeding runs without model events, so this also calculates the sourced KPIs.
+            KpiDemoSeeder::class,
         ]);
     }
 }

@@ -65,6 +65,12 @@ return [
     |
     */
 
+    /*
+    | The office's time zone. Course dates and daily session times are clock
+    | times there, so "has this course ended?" is answered in this zone.
+    */
+    'business_timezone' => env('PDMS_TIMEZONE', 'Asia/Manila'),
+
     'timezone' => 'UTC',
 
     /*

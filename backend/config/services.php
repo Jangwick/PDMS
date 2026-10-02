@@ -28,6 +28,12 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // PDMS_ prefix so a machine-wide GEMINI_API_KEY cannot override the one in .env.
+    'gemini' => [
+        'key' => env('PDMS_GEMINI_API_KEY'),
+        'model' => env('PDMS_GEMINI_MODEL', 'gemini-3.8-flash'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

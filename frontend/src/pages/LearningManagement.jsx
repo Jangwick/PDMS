@@ -6,6 +6,8 @@ import ConfirmDialog from '../components/ui/ConfirmDialog'
 import Pagination from '../components/ui/Pagination'
 import CourseCard from '../components/learning/CourseCard'
 import EnrollmentCard from '../components/learning/EnrollmentCard'
+import CourseProgress from '../components/learning/CourseProgress'
+import CourseCertificates from '../components/learning/CourseCertificates'
 import CourseForm from '../components/learning/CourseForm'
 import ModuleForm from '../components/learning/ModuleForm'
 import LessonForm from '../components/learning/LessonForm'
@@ -47,8 +49,11 @@ const initialCourseForm = {
   title: '',
   description: '',
   category: '',
-  duration_minutes: '',
   is_published: false,
+  start_date: '',
+  end_date: '',
+  session_start_time: '',
+  session_end_time: '',
 }
 
 const initialModuleForm = {
@@ -93,6 +98,8 @@ export default function LearningManagement() {
   const [moduleModal, setModuleModal] = useState(false)
   const [lessonModal, setLessonModal] = useState(false)
   const [enrollmentModal, setEnrollmentModal] = useState(false)
+  const [openEnrollment, setOpenEnrollment] = useState(null)
+  const [certificateCourse, setCertificateCourse] = useState(null)
 
   const [editingCourseId, setEditingCourseId] = useState(null)
   const [editingModuleId, setEditingModuleId] = useState(null)
@@ -293,8 +300,12 @@ export default function LearningManagement() {
       title: course.title,
       description: course.description || '',
       category: course.category || '',
-      duration_minutes: course.duration_minutes || '',
       is_published: course.is_published,
+      start_date: course.start_date || '',
+      end_date: course.end_date || '',
+      // The server stores HH:MM:SS; the time input works in HH:MM.
+      session_start_time: (course.session_start_time || '').slice(0, 5),
+      session_end_time: (course.session_end_time || '').slice(0, 5),
     })
     setEditingCourseId(course.id)
     setCourseError('')
@@ -329,7 +340,11 @@ export default function LearningManagement() {
     setCourseError('')
     const payload = {
       ...courseForm,
-      duration_minutes: courseForm.duration_minutes ? Number(courseForm.duration_minutes) : 0,
+      // No duration here: the server takes it from the daily session times.
+      start_date: courseForm.start_date || null,
+      end_date: courseForm.end_date || null,
+      session_start_time: courseForm.session_start_time || null,
+      session_end_time: courseForm.session_end_time || null,
     }
     if (editingCourseId) updateCourse.mutate({ id: editingCourseId, payload })
     else createCourse.mutate(payload)
@@ -484,7 +499,7 @@ export default function LearningManagement() {
                 activeTab === tab ? 'border-brand-blue text-brand-blue' : 'border-transparent text-slate-500 hover:text-slate-700'
               }`}
             >
-              {tab === 'courses' ? 'Courses' : 'Enrollments'}
+              {tab === 'courses' ? 'Courses' : canManage ? 'Enrollments' : 'My courses'}
             </button>
           ))}
         </div>
@@ -571,6 +586,7 @@ export default function LearningManagement() {
                     key={course.id}
                     course={course}
                     canManage={canManage}
+                    onCertificates={setCertificateCourse}
                     onEdit={startCourseEdit}
                     onDelete={handleDeleteCourse}
                     onAddModule={handleAddModule}
@@ -690,7 +706,7 @@ export default function LearningManagement() {
             ) : (
               <div className="space-y-3">
                 {enrollmentList.map((enrollment) => (
-                  <EnrollmentCard key={enrollment.id} enrollment={enrollment} onRemove={handleDeleteEnrollment} />
+                  <EnrollmentCard key={enrollment.id} enrollment={enrollment} canManage={canManage} onOpen={setOpenEnrollment} onCertificates={setCertificateCourse} onRemove={handleDeleteEnrollment} />
                 ))}
               </div>
             )}
@@ -743,6 +759,14 @@ export default function LearningManagement() {
           onSubmit={submitLesson}
           onCancel={resetLessonForm}
         />
+      </Modal>
+
+      <Modal isOpen={!!certificateCourse} onClose={() => setCertificateCourse(null)} title={`${certificateCourse?.title || 'Course'}: enrolled employees`}>
+        {certificateCourse && <CourseCertificates courseId={certificateCourse.id} />}
+      </Modal>
+
+      <Modal isOpen={!!openEnrollment} onClose={() => setOpenEnrollment(null)} title={openEnrollment?.course?.title || 'Course'}>
+        {openEnrollment && <CourseProgress enrollmentId={openEnrollment.id} />}
       </Modal>
 
       <Modal isOpen={enrollmentModal} onClose={resetEnrollmentForm} title="Enroll employee">

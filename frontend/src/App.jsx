@@ -16,6 +16,7 @@ const Goals = lazy(() => import('./pages/Goals'))
 const Training = lazy(() => import('./pages/Training'))
 const CompetencyManagement = lazy(() => import('./pages/CompetencyManagement'))
 const LearningManagement = lazy(() => import('./pages/LearningManagement'))
+const Certificate = lazy(() => import('./pages/Certificate'))
 const SuccessionPlanning = lazy(() => import('./pages/SuccessionPlanning'))
 const SocialRecognition = lazy(() => import('./pages/SocialRecognition'))
 const Reports = lazy(() => import('./pages/Reports'))
@@ -122,6 +123,33 @@ function App() {
             element={
               <ProtectedRoute>
                 <LearningManagement />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/certificates/:id"
+            element={
+              <ProtectedRoute>
+                <Certificate kind="course" />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/certificates/competency/:id"
+            element={
+              <ProtectedRoute>
+                <Certificate kind="competency" />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/certificates/training/:id"
+            element={
+              <ProtectedRoute>
+                <Certificate kind="training" />
               </ProtectedRoute>
             }
           />

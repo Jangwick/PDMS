@@ -16,7 +16,7 @@ function Detail({ label, value, icon }) {
   )
 }
 
-export default function EmployeeDetails({ employee, isLoading, canManage, onEdit }) {
+export default function EmployeeDetails({ employee, isLoading }) {
   if (isLoading || !employee) {
     return <div className="space-y-3" aria-label="Loading employee details">{Array.from({ length: 5 }, (_, index) => <div key={index} className="h-16 animate-pulse rounded-lg bg-slate-100" />)}</div>
   }
@@ -38,7 +38,6 @@ export default function EmployeeDetails({ employee, isLoading, canManage, onEdit
             <span className={`rounded-full px-2.5 py-1 font-semibold capitalize ${statusColors[employee.status]}`}>{employee.status}</span>
           </div>
         </div>
-        {canManage && <button type="button" onClick={() => onEdit(employee)} className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold transition hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-blue-300"><i className="fa-regular fa-pen-to-square" aria-hidden="true" />Edit</button>}
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

@@ -23,7 +23,7 @@ class EmployeeManagementTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['Employee', 'Manager', 'HR Admin'] as $role) {
+        foreach (['Employee', 'Admin'] as $role) {
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
@@ -68,7 +68,7 @@ class EmployeeManagementTest extends TestCase
 
     public function test_hr_admin_can_bulk_update_employee_statuses(): void
     {
-        $admin = $this->userWithRole('HR Admin', 'admin@example.com');
+        $admin = $this->userWithRole('Admin', 'admin@example.com');
         $first = $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001', $this->engineering, $this->engineer, 'active');
         $second = $this->employee('Bob Sales', 'bob@example.com', 'EMP-002', $this->sales, $this->salesRep, 'active');
 
@@ -86,7 +86,7 @@ class EmployeeManagementTest extends TestCase
 
     public function test_deleting_employee_also_removes_linked_user_account(): void
     {
-        $admin = $this->userWithRole('HR Admin', 'admin@example.com');
+        $admin = $this->userWithRole('Admin', 'admin@example.com');
         $employee = $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001', $this->engineering, $this->engineer, 'active');
         $userId = $employee->user_id;
 
@@ -100,7 +100,7 @@ class EmployeeManagementTest extends TestCase
 
     public function test_csv_export_respects_employee_filters(): void
     {
-        $admin = $this->userWithRole('HR Admin', 'admin@example.com');
+        $admin = $this->userWithRole('Admin', 'admin@example.com');
         $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001', $this->engineering, $this->engineer, 'active');
         $this->employee('=2+2', 'formula@example.com', 'EMP-003', $this->engineering, $this->engineer, 'active');
         $this->employee('Bob Sales', 'bob@example.com', 'EMP-002', $this->sales, $this->salesRep, 'inactive');

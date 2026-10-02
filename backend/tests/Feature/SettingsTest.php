@@ -18,7 +18,7 @@ class SettingsTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['Employee', 'Manager'] as $role) {
+        foreach (['Employee', 'Admin'] as $role) {
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
