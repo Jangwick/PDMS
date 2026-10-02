@@ -42,6 +42,7 @@ npm run build
 ## Auth
 
 - Sanctum token auth
+- Failed sign-ins lock the email that was typed: five free, then 5 minutes, 10 minutes, 24 hours (`LoginLockout`). Lift a lock with `php artisan pdms:unlock <email>`
 - Optional emailed sign-in code (`PDMS_LOGIN_OTP`: `off`, `bound` or `all`; needs `MAIL_*`). Locally it is `bound`, and `system.admin@example.com` has a verification email attached, so that account needs the code; the other demo accounts sign in with the password alone. Attach or detach with `php artisan pdms:otp-email`
 - Spatie laravel-permission for RBAC
 - Demo accounts (password: `password`):

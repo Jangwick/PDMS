@@ -5,6 +5,12 @@ import { api } from '../lib/api'
 
 const inputClass = 'w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue/50 transition-all'
 
+// "4:59" under an hour, "23 h 59 min" above it.
+function formatWait(seconds) {
+  if (seconds >= 3600) return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
 export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -18,6 +24,8 @@ export default function Login() {
   const [notice, setNotice] = useState('')
   // Seconds until another code may be requested.
   const [resendIn, setResendIn] = useState(0)
+  // Seconds until sign-in is unlocked again after too many failed attempts.
+  const [lockedFor, setLockedFor] = useState(0)
   const navigate = useNavigate()
   const { login } = useAuthStore()
 
@@ -26,6 +34,19 @@ export default function Login() {
     const timer = setTimeout(() => setResendIn(resendIn - 1), 1000)
     return () => clearTimeout(timer)
   }, [resendIn])
+
+  useEffect(() => {
+    if (lockedFor <= 0) return undefined
+    const timer = setTimeout(() => setLockedFor(lockedFor - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [lockedFor])
+
+  // The server answers a locked sign-in with how long it lasts.
+  const noteLock = (err) => {
+    const seconds = Number(err.response?.data?.retry_after) || 0
+    if (seconds > 0) setLockedFor(seconds)
+    return seconds > 0
+  }
 
   const finish = ({ user, token }) => {
     login(user, token, user.roles || [], user.permissions || [])
@@ -63,6 +84,7 @@ export default function Login() {
         finish(data)
       }
     } catch (err) {
+      noteLock(err)
       setError(err.response?.data?.message || 'Invalid email or password.')
     } finally {
       setIsLoading(false)
@@ -81,7 +103,8 @@ export default function Login() {
     } catch (err) {
       const message = err.response?.data?.message || 'The code could not be checked. Please try again.'
       // 410: the sign-in expired or ran out of tries, so it starts over from the password.
-      if (err.response?.status === 410) backToPassword(message)
+      // A lock ends it too.
+      if (err.response?.status === 410 || noteLock(err)) backToPassword(message)
       else {
         setError(message)
         setCode('')
@@ -195,7 +218,8 @@ export default function Login() {
                   type="email"
                   autoComplete="username"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  // The lock belongs to the email that was typed; another account may still sign in.
+                  onChange={(e) => { setEmail(e.target.value); setLockedFor(0) }}
                   placeholder="you@company.com"
                   className={inputClass}
                 />
@@ -248,10 +272,15 @@ export default function Login() {
 
             <button
               type="submit"
-              disabled={isLoading}
+              disabled={isLoading || lockedFor > 0}
               className="w-full bg-brand-dark hover:bg-slate-800 text-white py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
             >
-              {isLoading ? (
+              {lockedFor > 0 ? (
+                <>
+                  <i className="fa-solid fa-lock" aria-hidden="true"></i>
+                  Locked. Try again in {formatWait(lockedFor)}
+                </>
+              ) : isLoading ? (
                 <>
                   <i className="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i>
                   Signing in...

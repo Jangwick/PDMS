@@ -14,6 +14,8 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | `POST` | `/login/otp/resend` | Email a fresh code for a waiting sign-in (`challenge`). 429 within 60 seconds of the last one |
 | `GET`  | `/health` | Health check |
 
+**Lockout.** Failed sign-in attempts are counted per sign-in email (lower case, whether or not an account uses it). The first five cost nothing; the sixth locks sign-in for 5 minutes, the seventh for 10 and the eighth and every later one for 24 hours. A locked email is answered 429 with `retry_after` in seconds and a `Retry-After` header, even with the right password, and tries during a lock do not count. A wrong emailed code counts as a failed attempt. The count starts over after a completed sign-in or 24 hours without a failed attempt (`login_lockouts`). `php artisan pdms:unlock <sign-in email>` lifts a lock.
+
 **Sign-in codes.** `PDMS_LOGIN_OTP` decides who needs one: `off` (default) nobody, `bound` the accounts that have a verification email attached (`users.otp_email`), `all` everyone, with the code going to the attached email or else to the sign-in email. Attaching an email changes neither the sign-in email nor the password: `php artisan pdms:otp-email <sign-in email> <where codes go>` (leave the second out to detach). For such an account `POST /login` answers `{otp_required, challenge, sent_to, expires_in}` and no token; the code is valid for 10 minutes and works once. Only hashes of the challenge and the code are stored (`login_challenges`). If the email cannot be sent the sign-in answers 502 and nothing is kept. Sending needs a real mailer (`MAIL_*`).
 
 ## Auth

@@ -6,6 +6,7 @@ use App\Http\Resources\UserResource;
 use App\Mail\LoginCodeMail;
 use App\Models\AuditLog;
 use App\Models\LoginChallenge;
+use App\Models\LoginLockout;
 use App\Models\User;
 use App\Support\AuditContext;
 use Illuminate\Http\Request;
@@ -55,6 +56,11 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
+        // A locked email is refused before the password is even looked at, right or wrong.
+        if ($seconds = LoginLockout::secondsLeft($validated['email'])) {
+            return $this->lockedResponse($seconds);
+        }
+
         // Eager-load roles and permissions to avoid N+1 queries
         // Each extra query is ~200ms round trip to Supabase Singapore
         $user = User::where('email', $validated['email'])
@@ -66,7 +72,7 @@ class AuthController extends Controller
                 'email' => $validated['email'],
             ]);
 
-            return response()->json(['message' => 'The provided credentials are incorrect.'], 401);
+            return $this->failedAttempt($validated['email'], 'The provided credentials are incorrect.', 401);
         }
 
         // The password is right. Where a code is required, it is the code that signs the user in.
@@ -97,6 +103,15 @@ class AuthController extends Controller
             $challenge->increment('attempts');
             $left = LoginChallenge::MAX_ATTEMPTS - $challenge->attempts;
             $this->logAuthEvent($challenge->user, 'failed_login', 'failure', 'Wrong sign-in code');
+
+            // A wrong code is a failed sign-in attempt like a wrong password, and can lock the account.
+            $lockout = LoginLockout::recordFailure($challenge->user->email);
+            if ($lockout->locked_until) {
+                $challenge->delete();
+                $this->logAuthEvent($challenge->user, 'account_locked', 'failure', 'Sign-in locked after '.$lockout->failed_attempts.' failed attempts');
+
+                return $this->lockedResponse(LoginLockout::secondsLeft($challenge->user->email));
+            }
 
             if ($left <= 0) {
                 $challenge->delete();
@@ -144,8 +159,44 @@ class AuthController extends Controller
         return response()->json(['sent_to' => $this->mask($destination), 'expires_in' => LoginChallenge::MINUTES * 60]);
     }
 
+    /**
+     * Count a failed sign-in attempt for this email and answer it: the usual refusal, with a warning
+     * on the last free attempt, or the lock this attempt has just caused.
+     */
+    private function failedAttempt(string $email, string $message, int $status)
+    {
+        $lockout = LoginLockout::recordFailure($email);
+
+        if ($lockout->locked_until) {
+            $this->logAuthEvent(null, 'account_locked', 'failure', 'Sign-in locked after '.$lockout->failed_attempts.' failed attempts for '.$email, ['email' => $email]);
+
+            return $this->lockedResponse(LoginLockout::secondsLeft($email));
+        }
+
+        if ($lockout->failed_attempts === LoginLockout::FREE_ATTEMPTS) {
+            $message .= ' One more failed attempt will lock sign-in for '.LoginLockout::LOCK_MINUTES[LoginLockout::FREE_ATTEMPTS + 1].' minutes.';
+        }
+
+        return response()->json(['message' => $message], $status);
+    }
+
+    private function lockedResponse(int $seconds)
+    {
+        $wait = $seconds >= 3600
+            ? (int) ceil($seconds / 3600).' '.(ceil($seconds / 3600) == 1 ? 'hour' : 'hours')
+            : (int) ceil($seconds / 60).' '.(ceil($seconds / 60) == 1 ? 'minute' : 'minutes');
+
+        return response()->json([
+            'message' => "Too many failed sign-in attempts. Sign-in is locked for {$wait}.",
+            'retry_after' => $seconds,
+        ], 429)->header('Retry-After', (string) $seconds);
+    }
+
     private function signIn(User $user)
     {
+        // A completed sign-in wipes the count of failed attempts.
+        LoginLockout::clear($user->email);
+
         $token = $user->createToken('api')->plainTextToken;
 
         $this->logAuthEvent($user, 'login', 'success', 'Logged in');

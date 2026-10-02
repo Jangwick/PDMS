@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\LoginLockout;
 use App\Models\User;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -32,3 +33,12 @@ Artisan::command('pdms:otp-email {login : The sign-in email of the account} {ema
 
     return 0;
 })->purpose('Attach or detach the email an account receives its sign-in codes at');
+
+// php artisan pdms:unlock admin@example.com
+Artisan::command('pdms:unlock {email : The sign-in email to unlock}', function () {
+    $locked = LoginLockout::secondsLeft($this->argument('email')) > 0;
+    LoginLockout::clear($this->argument('email'));
+    $this->info($this->argument('email').($locked ? ' is unlocked.' : ' was not locked.').' Its failed sign-in attempts are back to zero.');
+
+    return 0;
+})->purpose('Lift a sign-in lock and reset the failed attempts of a sign-in email');
