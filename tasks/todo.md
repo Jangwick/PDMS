@@ -145,6 +145,8 @@
 - [x] Modules take learning materials: files by drag and drop (up to 4 MB, stored in the database) and video links; the order field is gone
 - [x] Goals (2026-10-03): urgency is a Low / Medium / High choice; a goal can name the other employees involved and be broken into tasks given to them, and ticking tasks sets the goal's progress
 - [x] Emailed sign-in code (2026-10-03): `PDMS_LOGIN_OTP=bound` locally, codes sent through Gmail; the System Admin account has the owner's Gmail attached and keeps its sign-in email and password
+- [x] Job positions are the company's own 18 (2026-10-03), listed in its order; the 15 old ones were renamed in place so employees kept their position, 3 were added
+- [ ] Departments, demo KPIs, courses and succession notes still describe the earlier software-company set
 - [x] Sign-in lockout (2026-10-03): five free failed attempts, then 5 minutes, 10 minutes and 24 hours; `php artisan pdms:unlock <email>` lifts it
 - [ ] Anyone who knows an account's email can lock it for a day by failing eight times on purpose; unlocking is a command, there is no Admin screen for it
 - [ ] Sign-in codes on the hosted site: add `MAIL_*` and `PDMS_LOGIN_OTP=bound` in Vercel, then redeploy (until then the hosted site signs in with the password alone)

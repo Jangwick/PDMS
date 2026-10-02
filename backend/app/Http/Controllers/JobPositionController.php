@@ -19,7 +19,10 @@ class JobPositionController extends Controller
             $query->where('is_active', $request->input('is_active'));
         }
 
-        return response()->json($query->paginate(20));
+        // In the company's own order; the list used to come back in whatever order the database kept the rows.
+        $query->orderBy('sort_order')->orderBy('title');
+
+        return response()->json($query->paginate(min(max((int) $request->input('per_page', 20), 1), 100)));
     }
 
     public function store(Request $request)

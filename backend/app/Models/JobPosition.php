@@ -13,6 +13,7 @@ class JobPosition extends Model
         'description',
         'level',
         'is_active',
+        'sort_order',
     ];
 
     public function department()
