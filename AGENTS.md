@@ -42,6 +42,7 @@ npm run build
 ## Auth
 
 - Sanctum token auth
+- Optional emailed sign-in code (`PDMS_LOGIN_OTP`: `off`, `bound` or `all`; needs `MAIL_*`). Locally it is `bound`, and `system.admin@example.com` has a verification email attached, so that account needs the code; the other demo accounts sign in with the password alone. Attach or detach with `php artisan pdms:otp-email`
 - Spatie laravel-permission for RBAC
 - Demo accounts (password: `password`):
   - `hr.admin@example.com` (HR Admin)

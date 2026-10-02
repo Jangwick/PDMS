@@ -3,14 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Http\Resources\UserResource;
+use App\Mail\LoginCodeMail;
 use App\Models\AuditLog;
+use App\Models\LoginChallenge;
 use App\Models\User;
 use App\Support\AuditContext;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class AuthController extends Controller
 {
@@ -64,6 +69,83 @@ class AuthController extends Controller
             return response()->json(['message' => 'The provided credentials are incorrect.'], 401);
         }
 
+        // The password is right. Where a code is required, it is the code that signs the user in.
+        if ($destination = $this->otpDestination($user)) {
+            return $this->startChallenge($user, $destination);
+        }
+
+        return $this->signIn($user);
+    }
+
+    /**
+     * The second step of a sign-in: the code that was emailed. A wrong code can be retried (422);
+     * an expired or used-up sign-in has to start again from the password (410).
+     */
+    public function verifyOtp(Request $request)
+    {
+        $validated = $request->validate([
+            'challenge' => 'required|string|size:64',
+            'code' => 'required|digits:6',
+        ]);
+
+        $challenge = $this->pendingChallenge($validated['challenge']);
+        if (! $challenge) {
+            return response()->json(['message' => 'This sign-in has expired. Enter your email and password again.'], 410);
+        }
+
+        if (! Hash::check($validated['code'], $challenge->code_hash)) {
+            $challenge->increment('attempts');
+            $left = LoginChallenge::MAX_ATTEMPTS - $challenge->attempts;
+            $this->logAuthEvent($challenge->user, 'failed_login', 'failure', 'Wrong sign-in code');
+
+            if ($left <= 0) {
+                $challenge->delete();
+
+                return response()->json(['message' => 'Too many wrong codes. Enter your email and password again.'], 410);
+            }
+
+            return response()->json(['message' => 'That code is not correct. '.$left.' '.($left === 1 ? 'try' : 'tries').' left.'], 422);
+        }
+
+        $user = User::with(['roles.permissions', 'permissions'])->findOrFail($challenge->user_id);
+        // A code works once.
+        $challenge->delete();
+
+        return $this->signIn($user);
+    }
+
+    /**
+     * Send a fresh code for a sign-in that is still waiting. The earlier code stops working.
+     */
+    public function resendOtp(Request $request)
+    {
+        $validated = $request->validate(['challenge' => 'required|string|size:64']);
+
+        $challenge = $this->pendingChallenge($validated['challenge']);
+        if (! $challenge) {
+            return response()->json(['message' => 'This sign-in has expired. Enter your email and password again.'], 410);
+        }
+
+        $wait = LoginChallenge::RESEND_AFTER - (int) $challenge->last_sent_at->diffInSeconds(now());
+        if ($wait > 0) {
+            return response()->json(['message' => "Wait {$wait} seconds before asking for another code."], 429);
+        }
+
+        $destination = $this->otpDestination($challenge->user);
+        abort_unless($destination, 410, 'This sign-in has expired. Enter your email and password again.');
+
+        $code = $this->newCode();
+        $challenge->update(['code_hash' => Hash::make($code), 'expires_at' => now()->addMinutes(LoginChallenge::MINUTES), 'last_sent_at' => now()]);
+
+        if (! $this->sendCode($challenge->user, $destination, $code)) {
+            return response()->json(['message' => 'The sign-in code could not be sent. Try again in a moment.'], 502);
+        }
+
+        return response()->json(['sent_to' => $this->mask($destination), 'expires_in' => LoginChallenge::MINUTES * 60]);
+    }
+
+    private function signIn(User $user)
+    {
         $token = $user->createToken('api')->plainTextToken;
 
         $this->logAuthEvent($user, 'login', 'success', 'Logged in');
@@ -72,6 +154,93 @@ class AuthController extends Controller
             'user' => new UserResource($user),
             'token' => $token,
         ]);
+    }
+
+    /**
+     * Where this account's sign-in code goes, or null when it signs in with the password alone.
+     */
+    private function otpDestination(User $user): ?string
+    {
+        return match (config('app.login_otp')) {
+            'all' => $user->otp_email ?: $user->email,
+            'bound' => $user->otp_email ?: null,
+            default => null,
+        };
+    }
+
+    /**
+     * Park the sign-in until the emailed code comes back. The browser gets an opaque token for
+     * it, never an access token.
+     */
+    private function startChallenge(User $user, string $destination)
+    {
+        // One waiting sign-in per account, and no stale ones lying around.
+        LoginChallenge::where('user_id', $user->id)->orWhere('expires_at', '<', now())->delete();
+
+        $token = Str::random(64);
+        $code = $this->newCode();
+        $challenge = LoginChallenge::create([
+            'user_id' => $user->id,
+            'token_hash' => hash('sha256', $token),
+            'code_hash' => Hash::make($code),
+            'expires_at' => now()->addMinutes(LoginChallenge::MINUTES),
+            'last_sent_at' => now(),
+        ]);
+
+        if (! $this->sendCode($user, $destination, $code)) {
+            $challenge->delete();
+
+            return response()->json(['message' => 'The sign-in code could not be sent. Try again in a moment.'], 502);
+        }
+
+        return response()->json([
+            'otp_required' => true,
+            'challenge' => $token,
+            'sent_to' => $this->mask($destination),
+            'expires_in' => LoginChallenge::MINUTES * 60,
+        ]);
+    }
+
+    private function pendingChallenge(string $token): ?LoginChallenge
+    {
+        $challenge = LoginChallenge::with('user')->where('token_hash', hash('sha256', $token))->first();
+
+        if ($challenge && $challenge->expires_at->isPast()) {
+            $challenge->delete();
+
+            return null;
+        }
+
+        return $challenge;
+    }
+
+    private function newCode(): string
+    {
+        return str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    }
+
+    private function sendCode(User $user, string $destination, string $code): bool
+    {
+        try {
+            Mail::to($destination)->send(new LoginCodeMail($code, LoginChallenge::MINUTES));
+        } catch (Throwable $exception) {
+            report($exception);
+            $this->logAuthEvent($user, 'otp_sent', 'failure', 'Sign-in code could not be sent');
+
+            return false;
+        }
+
+        $this->logAuthEvent($user, 'otp_sent', 'success', 'Sign-in code sent');
+
+        return true;
+    }
+
+    /** "jo****@gmail.com": enough to recognise the mailbox, not enough to learn it. */
+    private function mask(string $email): string
+    {
+        [$name, $domain] = explode('@', $email, 2) + [1 => ''];
+
+        return substr($name, 0, 2).str_repeat('*', max(strlen($name) - 2, 2)).'@'.$domain;
     }
 
     public function logout(Request $request)

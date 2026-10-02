@@ -50,6 +50,8 @@ Route::get('/health', function () {
 
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
+Route::post('/login/otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:10,1');
+Route::post('/login/otp/resend', [AuthController::class, 'resendOtp'])->middleware('throttle:5,1');
 
 Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);

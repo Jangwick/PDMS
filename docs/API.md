@@ -9,8 +9,12 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | Method | Path | Description |
 |---|---|---|
 | `POST` | `/register` | Register a new user |
-| `POST` | `/login` | Authenticate and receive a token |
+| `POST` | `/login` | Authenticate and receive a token, or `otp_required` with a `challenge` when the account needs an emailed code |
+| `POST` | `/login/otp` | Complete the sign-in: `challenge` and the 6-digit `code`. Returns the user and token. 422 for a wrong code, 410 once the sign-in has expired or used its five tries |
+| `POST` | `/login/otp/resend` | Email a fresh code for a waiting sign-in (`challenge`). 429 within 60 seconds of the last one |
 | `GET`  | `/health` | Health check |
+
+**Sign-in codes.** `PDMS_LOGIN_OTP` decides who needs one: `off` (default) nobody, `bound` the accounts that have a verification email attached (`users.otp_email`), `all` everyone, with the code going to the attached email or else to the sign-in email. Attaching an email changes neither the sign-in email nor the password: `php artisan pdms:otp-email <sign-in email> <where codes go>` (leave the second out to detach). For such an account `POST /login` answers `{otp_required, challenge, sent_to, expires_in}` and no token; the code is valid for 10 minutes and works once. Only hashes of the challenge and the code are stored (`login_challenges`). If the email cannot be sent the sign-in answers 502 and nothing is kept. Sending needs a real mailer (`MAIL_*`).
 
 ## Auth
 

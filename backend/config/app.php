@@ -71,6 +71,15 @@ return [
     */
     'business_timezone' => env('PDMS_TIMEZONE', 'Asia/Manila'),
 
+    /*
+    | The emailed code that completes a sign-in. "off": password only. "bound":
+    | accounts that have a verification email attached (users.otp_email) must
+    | also enter a code sent there. "all": every account, the code going to the
+    | attached email or else to the sign-in email. Needs a working mailer, so
+    | it stays off until MAIL_* is set up.
+    */
+    'login_otp' => env('PDMS_LOGIN_OTP', 'off'),
+
     'timezone' => 'UTC',
 
     /*
