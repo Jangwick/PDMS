@@ -268,19 +268,6 @@ export default function Login() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-sm">
-              <label className="flex items-center gap-2 text-slate-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="rounded border-slate-300 text-brand-blue focus:ring-brand-blue"
-                />
-                Remember me
-              </label>
-              <a href="#" className="text-brand-blue hover:underline font-medium">
-                Forgot password?
-              </a>
-            </div>
-
             <button
               type="submit"
               disabled={isLoading || lockedFor > 0}
