@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { earliestDate } from '../../lib/dates'
 import { positionStatuses, urgencyLevels } from '../../lib/succession'
 
 const fieldClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
@@ -25,6 +27,8 @@ export default function SuccessionPositionForm({
 }) {
   const update = (field) => (event) =>
     setForm({ ...form, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
+  // The values the form opened with: a record whose date has already passed may keep it.
+  const [opened] = useState(form)
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
@@ -78,6 +82,7 @@ export default function SuccessionPositionForm({
           <input
             id="position-target"
             type="date"
+            min={earliestDate(opened.target_date)}
             value={form.target_date}
             onChange={update('target_date')}
             className={fieldClass}

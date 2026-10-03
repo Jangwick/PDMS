@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { earliestDate, laterDate } from '../../lib/dates'
 import { courseCategories, courseSessionDays, formatDuration, minutesBetween } from '../../lib/learning'
 
 const fieldClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
@@ -18,6 +20,8 @@ export default function CourseForm({ form, setForm, formError, editingId, isPend
     setForm({ ...form, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
   const dailyMinutes = minutesBetween(form.session_start_time, form.session_end_time)
   const sessionDays = courseSessionDays(form).length
+  // The values the form opened with: a record whose date has already passed may keep it.
+  const [opened] = useState(form)
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
@@ -66,10 +70,10 @@ export default function CourseForm({ form, setForm, formError, editingId, isPend
         <legend className="px-1 text-xs font-semibold text-slate-700">Schedule</legend>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Start date" htmlFor="course-start">
-            <input id="course-start" type="date" value={form.start_date} onChange={update('start_date')} className={fieldClass} />
+            <input id="course-start" type="date" min={earliestDate(opened.start_date)} value={form.start_date} onChange={update('start_date')} className={fieldClass} />
           </Field>
           <Field label="End date" htmlFor="course-end">
-            <input id="course-end" type="date" min={form.start_date || undefined} required={!!form.start_date} value={form.end_date} onChange={update('end_date')} className={fieldClass} />
+            <input id="course-end" type="date" min={laterDate(form.start_date, earliestDate(opened.end_date))} required={!!form.start_date} value={form.end_date} onChange={update('end_date')} className={fieldClass} />
           </Field>
           <Field label="Daily session from" htmlFor="course-session-start">
             <input id="course-session-start" type="time" value={form.session_start_time} onChange={update('session_start_time')} className={fieldClass} />

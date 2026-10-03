@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { earliestDate, laterDate, todayDate } from '../../lib/dates'
 import { sessionStatuses } from '../../lib/trainings'
 
 const fieldClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
@@ -15,6 +17,10 @@ function Field({ label, htmlFor, children }) {
 
 export default function SessionForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel }) {
   const update = (field) => (event) => setForm({ ...form, [field]: event.target.value })
+  // The values the form opened with: a record whose date has already passed may keep it.
+  const [opened] = useState(form)
+  // Past days are blocked; earlier today is not, so a session that already began today can be entered.
+  const startOfToday = `${todayDate()}T00:00`
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
@@ -31,6 +37,7 @@ export default function SessionForm({ form, setForm, formError, editingId, isPen
             id="session-start"
             type="datetime-local"
             required
+            min={earliestDate(opened.start_time, startOfToday)}
             value={form.start_time}
             onChange={update('start_time')}
             className={fieldClass}
@@ -42,6 +49,7 @@ export default function SessionForm({ form, setForm, formError, editingId, isPen
             id="session-end"
             type="datetime-local"
             required
+            min={laterDate(form.start_time, earliestDate(opened.end_time, startOfToday))}
             value={form.end_time}
             onChange={update('end_time')}
             className={fieldClass}

@@ -55,7 +55,7 @@ export default function PerformanceCycleForm({
           <input id="cycle-start-date" required type="date" value={form.start_date} onChange={update('start_date')} className={fieldClass} />
         </Field>
         <Field label="End date" htmlFor="cycle-end-date">
-          <input id="cycle-end-date" required type="date" value={form.end_date} onChange={update('end_date')} className={fieldClass} />
+          <input id="cycle-end-date" required type="date" min={form.start_date || undefined} value={form.end_date} onChange={update('end_date')} className={fieldClass} />
         </Field>
       </div>
 
