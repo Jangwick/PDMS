@@ -62,7 +62,7 @@ npm run build
 - Laravel 12, PHP 8.2, PostgreSQL/Neon
 - Sanctum, Spatie permission
 - React 19, Vite, Tailwind CSS 3, FontAwesome
-- TanStack Query, Zustand, Axios, Recharts
+- TanStack Query, Zustand, Axios, Chart.js (react-chartjs-2)
 
 ## Notes
 
@@ -245,6 +245,7 @@ Browser → Vercel CDN
 
 ## Documentation
 
+- [Design system](docs/DESIGN.md) and [tech stack](docs/TECH-STACK.md), for building other systems that look and work the same
 - [Architecture](../docs/ARCHITECTURE.md)
 - [API reference](../docs/API.md)
 - [Database guide](../docs/DATABASE.md)

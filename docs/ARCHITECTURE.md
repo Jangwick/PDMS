@@ -70,7 +70,7 @@ backend/database/
 - **TanStack Query** for server-state caching
 - **Zustand** for global auth store
 - **Axios** for API calls
-- **Recharts** for charts
+- **Chart.js** (with react-chartjs-2) for charts
 
 ### Directory organization
 
