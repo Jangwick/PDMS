@@ -97,6 +97,12 @@ export function formatFileSize(bytes) {
 
 // Files are served behind the sign-in, so a plain link cannot fetch them: read the file with the
 // API client and hand it to the browser as a download.
+// Pull the video id out of youtube.com/watch?v=, youtu.be/, embed/ or shorts/ links.
+export function youtubeId(url) {
+  const match = url?.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/))([\w-]{6,})/)
+  return match?.[1] ?? null
+}
+
 export async function downloadMaterial(material) {
   const response = await api.get(`/learning/materials/${material.id}/download`, { responseType: 'blob' })
   const url = URL.createObjectURL(response.data)

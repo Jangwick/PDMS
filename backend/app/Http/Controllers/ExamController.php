@@ -68,6 +68,10 @@ class ExamController extends Controller
         if ($request->filled('course_id')) {
             $query->where('examinable_type', Course::class)->where('examinable_id', $request->input('course_id'));
         }
+        if ($request->integer('requires_course')) {
+            // The "which exam does finishing this course unlock" lookup.
+            $query->where('prerequisite_course_id', $request->integer('requires_course'));
+        }
 
         $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
         $exams = $query->latest()->paginate($perPage);

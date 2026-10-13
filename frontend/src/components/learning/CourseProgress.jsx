@@ -1,12 +1,17 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../../lib/api'
 import ModuleMaterials from './ModuleMaterials'
+import VideoEmbed, { TakeExamLink } from './VideoEmbed'
+import { youtubeId } from '../../lib/learning'
 
 const byOrder = (a, b) => (a.order_index ?? 0) - (b.order_index ?? 0) || a.id - b.id
 
 export default function CourseProgress({ enrollmentId }) {
   const queryClient = useQueryClient()
+  // Lessons whose embedded video played to the end — gates "Mark complete".
+  const [watchedVideos, setWatchedVideos] = useState(new Set())
   const { data, isLoading, error } = useQuery({
     queryKey: ['learning-progress', enrollmentId],
     queryFn: async () => (await api.get(`/learning/progress?enrollment_id=${enrollmentId}`)).data,
@@ -30,6 +35,7 @@ export default function CourseProgress({ enrollmentId }) {
   }
 
   const { enrollment } = data
+  const courseId = enrollment.course?.id
   const modules = [...(enrollment.course?.modules || [])].sort(byOrder)
   const completedLessons = new Set((enrollment.progress || []).filter((item) => item.is_completed).map((item) => item.lesson_id))
   const isCompleted = enrollment.status === 'completed'
@@ -83,11 +89,15 @@ export default function CourseProgress({ enrollmentId }) {
         modules.map((module) => (
           <section key={module.id} aria-label={module.title}>
             <h3 className="text-sm font-semibold text-slate-900">{module.title}</h3>
-            {module.materials?.length > 0 && <div className="mt-2"><ModuleMaterials materials={module.materials} /></div>}
+            {module.materials?.length > 0 && <div className="mt-2"><ModuleMaterials materials={module.materials} courseId={courseId} /></div>}
             <ul className={`mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 ${module.lessons?.length ? '' : 'hidden'}`}>
               {[...(module.lessons || [])].sort(byOrder).map((lesson) => {
                 const done = completedLessons.has(lesson.id)
                 const pending = complete.isPending && complete.variables === lesson.id
+                // An embedded video must be watched to the end before the
+                // lesson can be marked complete.
+                const mustWatch = Boolean(youtubeId(lesson.video_url)) && !done
+                const watched = watchedVideos.has(lesson.id)
 
                 return (
                   <li key={lesson.id} className="p-3">
@@ -102,8 +112,8 @@ export default function CourseProgress({ enrollmentId }) {
                       {done ? (
                         <span className="shrink-0 text-xs font-semibold text-emerald-600">Completed</span>
                       ) : (
-                        <button type="button" onClick={() => complete.mutate(lesson.id)} disabled={complete.isPending || enrollment.status === 'dropped'} className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">
-                          {pending ? 'Saving...' : 'Mark complete'}
+                        <button type="button" onClick={() => complete.mutate(lesson.id)} disabled={complete.isPending || enrollment.status === 'dropped' || (mustWatch && !watched)} title={mustWatch && !watched ? 'Watch the video to the end first' : undefined} className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">
+                          {pending ? 'Saving...' : mustWatch && !watched ? 'Watch the video first' : 'Mark complete'}
                         </button>
                       )}
                     </div>
@@ -111,9 +121,12 @@ export default function CourseProgress({ enrollmentId }) {
                       <details className="mt-2 pl-7">
                         <summary className="cursor-pointer text-xs font-semibold text-brand-blue">Lesson material</summary>
                         {lesson.content && <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">{lesson.content}</p>}
-                        {lesson.video_url && <a href={lesson.video_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-blue hover:underline"><i className="fa-solid fa-circle-play" aria-hidden="true" />Watch the video</a>}
+                        {lesson.video_url && (youtubeId(lesson.video_url)
+                          ? <VideoEmbed url={lesson.video_url} onEnded={() => setWatchedVideos((set) => new Set(set).add(lesson.id))} />
+                          : <a href={lesson.video_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-blue hover:underline"><i className="fa-solid fa-circle-play" aria-hidden="true" />Watch the video</a>)}
                       </details>
                     )}
+                    {(done || watched) && <div className="mt-2 pl-7"><TakeExamLink courseId={courseId} /></div>}
                   </li>
                 )
               })}

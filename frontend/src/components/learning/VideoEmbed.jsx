@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../../lib/api'
+import { asList } from '../../lib/exams'
+import { youtubeId } from '../../lib/learning'
+
+// The IFrame API loads once; callbacks queue behind the first registration.
+const ytCallbacks = []
+function whenYouTubeReady(callback) {
+  if (window.YT?.Player) return callback()
+  ytCallbacks.push(callback)
+  if (!document.querySelector('script[src*="iframe_api"]')) {
+    window.onYouTubeIframeAPIReady = () => { while (ytCallbacks.length) ytCallbacks.shift()() }
+    const tag = document.createElement('script')
+    tag.src = 'https://www.youtube.com/iframe_api'
+    document.head.appendChild(tag)
+  }
+}
+
+/**
+ * Plays a YouTube video inline. Controls and keyboard are off so the employee
+ * cannot seek past the content; pausing still works by clicking the frame.
+ * Ponytail: YouTube gives no real "no seek" flag — this is the closest the
+ * player allows without hiding the video itself.
+ */
+export default function VideoEmbed({ url, onEnded }) {
+  const id = youtubeId(url)
+  const holder = useRef(null)
+  const [watched, setWatched] = useState(false)
+  const endedRef = useRef(onEnded)
+  endedRef.current = onEnded
+
+  useEffect(() => {
+    if (!id || !holder.current) return undefined
+    let player
+    whenYouTubeReady(() => {
+      player = new window.YT.Player(holder.current, {
+        videoId: id,
+        playerVars: { controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, playsinline: 1 },
+        events: {
+          onStateChange: (event) => {
+            if (event.data === window.YT.PlayerState.ENDED) {
+              setWatched(true)
+              endedRef.current?.()
+            }
+          },
+        },
+      })
+    })
+    return () => player?.destroy()
+  }, [id])
+
+  if (!id) return null
+
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="aspect-video w-full overflow-hidden rounded-lg border border-slate-200 bg-black">
+        <div ref={holder} className="h-full w-full" title="Training video" />
+      </div>
+      {watched ? (
+        <p className="text-xs font-semibold text-emerald-600"><i className="fa-solid fa-circle-check mr-1" aria-hidden="true" />Video finished</p>
+      ) : (
+        <p className="text-xs text-slate-500">Watch the video in full — you cannot skip ahead.</p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * "Take the exam" shown after a video/lesson is finished: resolves the training
+ * exam gated on this course, links straight to it when one is published and
+ * takeable, otherwise sends the employee to Training Management.
+ */
+export function TakeExamLink({ courseId, className = '' }) {
+  const { data } = useQuery({
+    queryKey: ['exams', 'for-course', courseId],
+    queryFn: async () => (await api.get(`/exams?requires_course=${courseId}&archived=0`)).data,
+    staleTime: 30_000,
+    enabled: Boolean(courseId),
+  })
+  const exam = asList(data)[0]
+
+  return (
+    <Link
+      to={exam ? `/exams/${exam.id}/take` : '/training'}
+      className={`inline-flex items-center gap-2 rounded-lg bg-brand-blue px-3 py-2 text-xs font-semibold text-white hover:bg-blue-900 ${className}`}
+    >
+      <i className="fa-solid fa-pen-to-square" aria-hidden="true" />
+      {exam ? 'Take the exam' : 'Go to Training Management'}
+    </Link>
+  )
+}

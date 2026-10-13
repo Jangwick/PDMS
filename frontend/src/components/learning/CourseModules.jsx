@@ -107,7 +107,7 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
               {isOpen && materials.length > 0 && (
                 <div className="border-t border-slate-200 bg-slate-50 p-4">
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Learning materials</p>
-                  <ModuleMaterials materials={materials} />
+                  <ModuleMaterials materials={materials} courseId={course.id} />
                 </div>
               )}
 
