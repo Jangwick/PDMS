@@ -21,6 +21,7 @@ const Certificate = lazy(() => import('./pages/Certificate'))
 const SuccessionPlanning = lazy(() => import('./pages/SuccessionPlanning'))
 const SocialRecognition = lazy(() => import('./pages/SocialRecognition'))
 const Reports = lazy(() => import('./pages/Reports'))
+const AiModels = lazy(() => import('./pages/AiModels'))
 const AuditLogs = lazy(() => import('./pages/AuditLogs'))
 const Users = lazy(() => import('./pages/Users'))
 const Settings = lazy(() => import('./pages/Settings'))
@@ -210,6 +211,15 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['Admin']}>
                 <AuditLogs />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/ai-models"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AiModels />
               </ProtectedRoute>
             }
           />

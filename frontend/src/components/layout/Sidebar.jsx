@@ -14,6 +14,9 @@ const baseNavItems = [
   { name: 'Succession Planning', path: '/succession', icon: 'fa-sitemap' },
   { name: 'Social Recognition', path: '/recognitions', icon: 'fa-award' },
   { name: 'Reports', path: '/reports', icon: 'fa-chart-pie' },
+  // Admin-only: the model accuracy page sits next to Reports, filtered out
+  // below for everyone else.
+  { name: 'AI Models', path: '/ai-models', icon: 'fa-brain', adminOnly: true },
   // Not part of the module flow above, so it sits after it with Audit Logs.
   { name: 'Employees', path: '/employees', icon: 'fa-users' },
 ]
@@ -65,7 +68,7 @@ export default function Sidebar({ isOpen, onClose }) {
       ]
     : allRoles.includes('Admin')
       ? [...baseNavItems, { name: 'Users', path: '/users', icon: 'fa-user-shield' }, { name: 'Audit Logs', path: '/audit-logs', icon: 'fa-shield-halved' }]
-      : baseNavItems
+      : baseNavItems.filter((item) => !item.adminOnly)
 
   const handleHover = (path) => {
     // Debounce prefetch so quick mouse movement across the sidebar

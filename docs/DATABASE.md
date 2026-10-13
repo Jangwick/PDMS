@@ -52,6 +52,7 @@ The `endpoint=<endpoint-id>$` prefix in the password is the Neon workaround for 
 | Recognition | `recognition_categories`, `badges`, `recognitions`, `points` |
 | Succession | `succession_positions`, `successor_pools`, `career_development_plans` |
 | Vacancies & HR2 | `position_qualifications`, `workforce_records`, `integration_clients` |
+| Machine learning | `ml_predictions` |
 | AI | `ai_scores`, `recommendations` |
 | System | `notifications`, `audit_logs` |
 
@@ -94,6 +95,7 @@ The `endpoint=<endpoint-id>$` prefix in the password is the Neon workaround for 
 - `workforce_records` → `employees` — monthly HR2 figures (presence/lateness/leave/overtime/disciplinary), `source` hr2_api|csv_import|manual|demo, dedup unique `(employee_id, period_start, period_end, source)`, `raw` keeps the submitted row
 - `integration_clients` — external systems' credentials: `token_hash` (never the token), `abilities` JSON, `is_active`, `last_used_at`
 - `successor_pools` also carries `basis` JSON (the calculated readiness breakdown), `basis_calculated_at`, `override_reason`
+- `ml_predictions` → nullable `employees` — every surfaced ML suggestion: `model` (m1|m2), `model_version`, `predicted_label`, `probabilities`/`top_features` JSON, `followed` (null until the Admin's decision can be compared)
 - `succession_positions` → `job_positions`
 - `successor_pools` → `succession_positions`, `employees`
 - `career_development_plans` → `employees`, `job_positions`

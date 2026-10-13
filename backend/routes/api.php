@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AiEngineController;
+use App\Http\Controllers\AiModelController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BadgeController;
@@ -344,6 +345,10 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     // AI engine
     Route::get('/ai/analyze/{employee}', [AiEngineController::class, 'analyze']);
     Route::get('/ai/successor/{employee}/{successionPosition}', [AiEngineController::class, 'successor']);
+
+    // AI models (Phase 6): committed model metrics + the prediction log. Admin-gated in the controller.
+    Route::get('/ai-models', [AiModelController::class, 'index']);
+    Route::get('/ai-models/predictions', [AiModelController::class, 'predictions']);
 
     // Reports
     Route::get('/reports/dashboard', [ReportController::class, 'dashboard'])->middleware('cache.api:60');

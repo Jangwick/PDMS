@@ -1,0 +1,14 @@
+{
+    "m1": {
+        "active": "m1-v1",
+        "versions": [
+            "m1-v1"
+        ]
+    },
+    "m2": {
+        "active": "m2-v1",
+        "versions": [
+            "m2-v1"
+        ]
+    }
+}

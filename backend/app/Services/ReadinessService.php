@@ -4,8 +4,13 @@ namespace App\Services;
 
 use App\Models\Employee;
 use App\Models\JobPosition;
+use App\Models\MlPrediction;
 use App\Models\SuccessionPosition;
 use App\Models\WorkforceRecord;
+use App\Services\Ml\FeatureBuilder;
+use App\Services\Ml\MlDriver;
+use App\Services\Ml\MlPredictor;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Panel item 11: a successor candidate's readiness basis — a 0–100 score with
@@ -54,9 +59,12 @@ class ReadinessService
             + $tenure['score'] * self::W_TENURE) / 100
         );
 
-        return [
+        $ruleLevel = $score >= 80 ? 'ready' : ($score >= 60 ? 'high_potential' : 'not_ready');
+        $ml = $this->mlReadiness($employee);
+
+        $basis = [
             'score' => min($score, 100),
-            'level' => $score >= 80 ? 'ready' : ($score >= 60 ? 'high_potential' : 'not_ready'),
+            'level' => $ml['level'] ?? $ruleLevel,
             'partial' => $workforce['score'] === null,
             'coverage' => $workforce['score'] === null ? self::W_FIT + self::W_PERFORMANCE + self::W_TENURE : 100,
             'components' => [
@@ -71,6 +79,58 @@ class ReadinessService
             ],
             'calculated_at' => now()->toIso8601String(),
         ];
+
+        // When the m1 model answered, keep the rule suggestion alongside so the
+        // Admin can compare the two before deciding.
+        if ($ml !== null) {
+            $basis['rule_level'] = $ruleLevel;
+            $basis['ml'] = $ml;
+        }
+
+        return $basis;
+    }
+
+    /**
+     * Phase 6 m1: when the ml driver is active and the readiness model is
+     * committed, its prediction becomes the suggested level (the thresholds
+     * remain visible as rule_level). Every suggestion is logged to
+     * ml_predictions so the AI Models page can show whether admins follow it.
+     * Any failure falls back to the rules — ML never breaks readiness.
+     */
+    private function mlReadiness(Employee $employee): ?array
+    {
+        if (! MlDriver::usesMl('m1')) {
+            return null;
+        }
+
+        try {
+            $features = app(FeatureBuilder::class)->forEmployee($employee, now());
+            $prediction = MlPredictor::predict('m1', $features);
+
+            MlPrediction::create([
+                'employee_id' => $employee->id,
+                'model' => 'm1',
+                'model_version' => $prediction['model_version'],
+                'predicted_label' => $prediction['label'],
+                'probabilities' => $prediction['probabilities'],
+                'top_features' => $prediction['top_features'],
+            ]);
+
+            return [
+                'level' => $prediction['label'],
+                'probabilities' => $prediction['probabilities'],
+                'model_version' => $prediction['model_version'],
+                'accuracy' => $prediction['accuracy'],
+                'top_features' => $prediction['top_features'],
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('m1 readiness prediction failed — keeping the rule level.', [
+                'employee_id' => $employee->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
     }
 
     /**

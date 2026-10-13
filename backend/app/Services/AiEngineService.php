@@ -4,8 +4,13 @@ namespace App\Services;
 
 use App\Models\AiScore;
 use App\Models\Employee;
+use App\Models\MlPrediction;
 use App\Models\Recommendation;
+use App\Services\Ml\FeatureBuilder;
+use App\Services\Ml\MlDriver;
+use App\Services\Ml\MlPredictor;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
 
 class AiEngineService
 {
@@ -23,8 +28,20 @@ class AiEngineService
         $this->storeAiScore($employee, 'competency', $competencyScore, ['employee_competencies']);
         $this->storeAiScore($employee, 'engagement', $engagementScore, ['recognitions', 'training', 'goal_progress']);
 
+        $driver = MlDriver::driver();
+        $ml = $driver === 'ml' ? $this->mlBand($employee) : null;
+
+        // A likely needs_attention cycle outranks the list's natural order —
+        // surface the actionable items (training/course) first. PHP 8 sorts are
+        // stable, so everything else keeps its relative order.
+        if ($ml !== null && $ml['attention_risk']) {
+            usort($recommendations, fn ($a, $b) => (in_array($b->type, ['training', 'course'], true) ? 1 : 0)
+                <=> (in_array($a->type, ['training', 'course'], true) ? 1 : 0));
+        }
+
         return [
             'employee_id' => $employee->id,
+            'driver' => $driver,
             'scores' => [
                 'performance' => round($performanceScore, 2),
                 'competency' => round($competencyScore, 2),
@@ -34,7 +51,50 @@ class AiEngineService
             'strengths' => $strengths,
             'skill_gaps' => $skillGaps,
             'recommendations' => $recommendations,
+            ...($ml !== null ? ['ml' => $ml] : []),
         ];
+    }
+
+    /**
+     * Phase 6 m2: predict the employee's next performance band. The suggestion
+     * is logged to ml_predictions and returned with its version + held-out
+     * accuracy; it flags development attention, it never stores a decision.
+     * Any failure degrades silently to the rules-only analysis.
+     */
+    protected function mlBand(Employee $employee): ?array
+    {
+        if (! MlDriver::usesMl('m2')) {
+            return null;
+        }
+
+        try {
+            $features = app(FeatureBuilder::class)->forEmployee($employee, now());
+            $prediction = MlPredictor::predict('m2', $features);
+
+            MlPrediction::create([
+                'employee_id' => $employee->id,
+                'model' => 'm2',
+                'model_version' => $prediction['model_version'],
+                'predicted_label' => $prediction['label'],
+                'probabilities' => $prediction['probabilities'],
+                'top_features' => $prediction['top_features'],
+            ]);
+
+            return [
+                'band' => $prediction['label'],
+                'probabilities' => $prediction['probabilities'],
+                'model_version' => $prediction['model_version'],
+                'accuracy' => $prediction['accuracy'],
+                'attention_risk' => $prediction['label'] === 'needs_attention',
+            ];
+        } catch (\Throwable $e) {
+            Log::warning('m2 band prediction failed — analysis continues without it.', [
+                'employee_id' => $employee->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
     }
 
     protected function calculatePerformanceScore(Employee $employee): float

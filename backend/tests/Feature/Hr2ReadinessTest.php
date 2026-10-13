@@ -38,6 +38,11 @@ class Hr2ReadinessTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
+        // These tests assert the rule engine's numbers; the ML suggestion
+        // path is covered by MlPipelineTest (committed models would flip
+        // the suggested level here when the driver auto-resolves to 'ml').
+        config(['ai.driver' => 'rules']);
+
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineering Manager', 'code' => 'ENG-MGR']);
         $this->admin = $this->userWithRole('Admin', 'admin@example.com');

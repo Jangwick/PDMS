@@ -369,6 +369,8 @@ One engine for trainings and courses: an exam's `examinable` is a `training` or 
 | `POST` | `/career-plans/{id}/archive` | Archive career plan (Admin; body may carry `reason`) |
 | `POST` | `/career-plans/{id}/restore` | Restore career plan (Admin only) |
 
+When `PDMS_AI_DRIVER` resolves `ml` and a committed M1 model exists, the basis also carries `rule_level` plus an `ml` block — `{level, probabilities, model_version, accuracy, top_features}` — and the suggested `level` is the model's class. Every ML suggestion is logged to `ml_predictions`; when the Admin then stores a level, `followed` records whether the decision matched.
+
 **Readiness basis.** `recalculate-readiness` stores a transparent `basis` JSON on the pool row (`basis_calculated_at` alongside): `score` 0–100 from four weighted parts — competency fit vs the position's qualifications 40 % (`PositionFitService`), performance 25 % (goal progress + KPI attainment via `AiEngineService`, 50 when unassessed), workforce reliability 20 % (last 12 months of `workforce_records`: attendance rate 60 % of the part, tardiness 25 %, unexcused absences 15 %) and tenure/experience vs the requirement 15 % — plus the suggested `level` (≥ 80 `ready`, 60–79 `high_potential`, else `not_ready`). With no HR2 records the workforce part scores null, `partial` is true and `coverage` reports 80. An Admin choosing a different level stores `override_reason` and the row shows as overridden until the level matches the suggestion again.
 
 ## Integrations (HR2)
@@ -389,7 +391,10 @@ One engine for trainings and courses: an exam's `examinable` is a `training` or 
 
 | Method | Path | Description |
 |---|---|---|
-| `GET`  | `/ai/analyze/{employee}` | Analyze employee performance |
+| `GET`  | `/ai-models` | Trained-model metrics: version, dataset, split/CV/seed, accuracy, macro P/R/F1, per-class report, confusion matrix, feature importances (Admin) |
+| `GET`  | `/ai-models/predictions` | Paginated `ml_predictions` log + `followed_rate` — how often the stored decision matched the suggestion (Admin) |
+|---|---|---|
+| `GET`  | `/ai/analyze/{employee}` | Analyze employee performance (response carries `driver`; when it resolves `ml`, an `ml` block adds the predicted next-cycle band, probabilities, model version, held-out accuracy and `attention_risk`) |
 | `GET`  | `/ai/successor/{employee}/{successionPosition}` | Score successor fit |
 
 ## Notifications

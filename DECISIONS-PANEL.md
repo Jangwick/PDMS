@@ -97,3 +97,15 @@ Decisions made while building the panel revisions (`docs/prompts/panel-revisions
 42. **Succession urgency derives from `vacant_since` age, not a stored field.** >90 days critical, >30 high, else medium — computed when "Add as successor" creates the position, so the urgency always reflects how long the seat has been open.
 
 43. **Readiness override requires a reason only when the pick differs.** `updateReadiness` demands `override_reason` for `level != basis.level` and clears the reason when the level matches the suggestion again — the pill shows "(overridden)" only while the two differ.
+
+## Phase 6 — Machine learning with datasets and an accuracy basis
+
+44. **rubix/ml 2.6.1, pure PHP** — installed and verified on PHP 8.2.12 locally; needs no extensions so it runs unchanged on `dunglas/frankenphp:1-php8.4-alpine` (Dockerfile.vercel). No Python service. See `docs/ADRs/ADR-006-machine-learning-models.md` (partially supersedes ADR-004's "future MLAiDriver" promise).
+
+45. **Models and datasets are committed artifacts.** `ml/datasets/*.csv` + `ml/models/*.rbx`/metrics are in git; the hosted app predicts without ever training (`pdms:ml-train` is a local-only workflow, `docs/MACHINE-LEARNING.md`). A thesis prototype cannot depend on the server having a writable training pipeline.
+
+46. **Real data is labelled honest, not padded.** `pdms:ml-dataset` wrote 46 real rows and left `readiness_level` blank where no decision existed yet — the panel can see exactly how much is real vs synthetic (`source` column). `synthetic-v1.csv` (3000 rows, seed 42) is generated from rules written down in `DATA-DICTIONARY.md`, never presented as company data.
+
+47. **Algorithm is chosen by cross-validated macro F1, not by name.** `pdms:ml-train` CV's Random Forest vs logistic regression (OvR + normalized — bare LogReg is binary-only) on the train split; RF won both models (m1: 0.787 acc / 0.774 F1; m2: 0.742 / 0.745). Held-out metrics are committed next to each `.rbx` and shown on the AI Models page.
+
+48. **ML suggests, the rule engine and the Admin decide.** Driver resolves `ml` only when a committed model exists (`PDMS_AI_DRIVER` overrides either way); readiness keeps `rule_level` alongside `basis.ml`, and every surfaced prediction lands in `ml_predictions` so the "was it followed" rate is measurable on the page.

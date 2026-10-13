@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\HandlesArchive;
+use App\Models\MlPrediction;
 use App\Models\SuccessionPosition;
 use App\Models\SuccessorPool;
 use App\Services\ReadinessService;
@@ -157,6 +158,22 @@ class SuccessorController extends Controller
         }
 
         $successor->update($validated);
+
+        // Phase 6: when the basis carried an m1 suggestion, record on the
+        // latest logged prediction whether the stored level followed it (the
+        // follow rate feeds the AI Models page).
+        if (isset($successor->basis['ml'])) {
+            $prediction = MlPrediction::where('employee_id', $successor->employee_id)
+                ->where('model', 'm1')
+                ->latest('id')
+                ->first();
+
+            if ($prediction !== null) {
+                $prediction->update([
+                    'followed' => $successor->readiness_level === $prediction->predicted_label,
+                ]);
+            }
+        }
 
         return response()->json($successor->load(['successionPosition.jobPosition', 'employee.user', 'addedBy']));
     }
