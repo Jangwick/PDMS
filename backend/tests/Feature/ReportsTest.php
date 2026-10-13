@@ -102,6 +102,30 @@ class ReportsTest extends TestCase
         $this->assertTrue(collect($activities)->contains(fn ($a) => $a['title'] === 'Course enrolled' && $a['description'] === 'Leadership 101'));
     }
 
+    public function test_employee_dashboard_counts_are_their_own(): void
+    {
+        // Someone else's records must not inflate the employee's snapshot.
+        $other = $this->employee('Other Person', 'other@pdms.ph', 'EMP-002');
+        Goal::create(['employee_id' => $other->id, 'manager_id' => $this->manager->id, 'created_by' => $this->manager->id, 'title' => 'Not yours', 'status' => 'active']);
+        PerformanceReview::create(['performance_cycle_id' => PerformanceCycle::first()->id, 'employee_id' => $other->id, 'manager_id' => $this->manager->id, 'status' => 'completed', 'overall_score' => 40]);
+
+        $response = $this->withToken($this->employee->user->createToken('api')->plainTextToken)
+            ->getJson('/api/reports/dashboard')
+            ->assertOk()
+            // The org-wide keys are gone; only self-scoped keys come back.
+            ->assertJsonMissingPath('counts.employees')
+            ->assertJsonMissingPath('counts.vacant_positions')
+            ->assertJsonPath('counts.goals', 1)
+            ->assertJsonPath('counts.active_goals', 1)
+            ->assertJsonPath('counts.performance_reviews', 1)
+            ->assertJsonPath('counts.completed_reviews', 1)
+            ->assertJsonPath('counts.enrollments', 1)
+            ->assertJsonPath('counts.recognitions', 1);
+
+        // Their own score, not the blended org average of 88.5 and 40.
+        $this->assertSame(88.5, (float) $response->json('avg_performance_score'));
+    }
+
     public function test_dashboard_filters_by_department(): void
     {
         Department::create(['name' => 'Sales', 'code' => 'SAL']);

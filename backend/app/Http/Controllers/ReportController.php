@@ -27,13 +27,16 @@ class ReportController extends Controller
         $dateFrom = $request->filled('date_from') ? $request->input('date_from') : null;
         $dateTo = $request->filled('date_to') ? $request->input('date_to') : null;
 
-        $counts = $this->getCounts($departmentId, $dateFrom, $dateTo);
-        $breakdowns = $this->getBreakdowns($departmentId, $dateFrom, $dateTo);
-        $avgScore = $this->getAveragePerformanceScore($departmentId, $dateFrom, $dateTo);
-        // An employee's feed is their own story; everyone else sees the org's.
+        // An employee's dashboard is their own story: counts, breakdowns and
+        // score are scoped to their record, not the organization's.
         $employeeOnly = ! $request->user()?->hasAnyRole(['Admin', 'Trainer']);
-        $recentActivities = $this->getRecentActivities($departmentId, $dateFrom, $dateTo, 10,
-            $employeeOnly ? $request->user()->employee?->id : null);
+        $employeeId = $employeeOnly ? $request->user()->employee?->id : null;
+
+        $self = $employeeId ? $this->employeeStats($employeeId) : null;
+        $counts = $self['counts'] ?? $this->getCounts($departmentId, $dateFrom, $dateTo);
+        $breakdowns = $self['breakdowns'] ?? $this->getBreakdowns($departmentId, $dateFrom, $dateTo);
+        $avgScore = $self['avg'] ?? $this->getAveragePerformanceScore($departmentId, $dateFrom, $dateTo);
+        $recentActivities = $this->getRecentActivities($departmentId, $dateFrom, $dateTo, 10, $employeeId);
 
         return response()->json([
             'counts' => $counts,
@@ -299,6 +302,72 @@ class ReportController extends Controller
             ['name' => '25-50 (Below average)', 'value' => (int) $stats->bucket_2],
             ['name' => '50-75 (Good)', 'value' => (int) $stats->bucket_3],
             ['name' => '75-100 (Excellent)', 'value' => (int) $stats->bucket_4],
+        ];
+    }
+
+    /**
+     * One employee's snapshot: their goals (owned or assigned), reviews,
+     * recognitions received, enrollments and attended sessions. Same response
+     * shape as the org payload so the frontend only swaps labels.
+     */
+    private function employeeStats(int $employeeId): array
+    {
+        $goalStatuses = Goal::query()
+            ->where(fn ($q) => $q->where('employee_id', $employeeId)
+                ->orWhereExists(fn ($sub) => $sub->selectRaw('1')
+                    ->from('goal_assignees')
+                    ->whereColumn('goal_assignees.goal_id', 'goals.id')
+                    ->where('employee_id', $employeeId)))
+            ->groupBy('status')
+            ->selectRaw('status, count(*) as cnt')
+            ->pluck('cnt', 'status')
+            ->map(fn ($cnt) => (int) $cnt)->all();
+
+        $reviewStatuses = PerformanceReview::where('employee_id', $employeeId)
+            ->groupBy('status')
+            ->selectRaw('status, count(*) as cnt')
+            ->pluck('cnt', 'status')
+            ->map(fn ($cnt) => (int) $cnt)->all();
+
+        $recognitionStatuses = Recognition::where('to_employee_id', $employeeId)
+            ->groupBy('status')
+            ->selectRaw('status, count(*) as cnt')
+            ->pluck('cnt', 'status')
+            ->map(fn ($cnt) => (int) $cnt)->all();
+
+        $enrollments = DB::table('enrollments')->where('employee_id', $employeeId)
+            ->selectRaw('count(*) as total, count(*) filter (where certificate_granted_at is not null) as certificates')
+            ->first();
+
+        $sessionsAttended = DB::table('attendance')
+            ->where('employee_id', $employeeId)
+            ->whereIn('status', ['present', 'late'])
+            ->count();
+
+        $avg = PerformanceReview::where('employee_id', $employeeId)
+            ->whereNotNull('overall_score')
+            ->avg('overall_score') ?? 0;
+
+        return [
+            'counts' => [
+                'active_goals' => $goalStatuses['active'] ?? 0,
+                'goals' => array_sum($goalStatuses),
+                'completed_goals' => $goalStatuses['completed'] ?? 0,
+                'performance_reviews' => array_sum($reviewStatuses),
+                'completed_reviews' => $reviewStatuses['completed'] ?? 0,
+                'pending_reviews' => ($reviewStatuses['pending'] ?? 0) + ($reviewStatuses['self_review'] ?? 0) + ($reviewStatuses['manager_review'] ?? 0),
+                'enrollments' => (int) ($enrollments->total ?? 0),
+                'certificates' => (int) ($enrollments->certificates ?? 0),
+                'sessions_attended' => $sessionsAttended,
+                'recognitions' => array_sum($recognitionStatuses),
+                'approved_recognitions' => $recognitionStatuses['approved'] ?? 0,
+            ],
+            'breakdowns' => [
+                'goals' => $goalStatuses,
+                'performance_reviews' => $reviewStatuses,
+                'recognitions' => $recognitionStatuses,
+            ],
+            'avg' => $avg,
         ];
     }
 

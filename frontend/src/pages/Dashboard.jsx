@@ -25,6 +25,17 @@ const breakdownItems = [
   { title: 'Recognition Status', key: 'recognitions', empty: 'No recognitions yet' },
 ]
 
+// Self-service version of the snapshot — same `counts` keys the API now
+// scopes to the signed-in employee.
+const employeeStatCards = [
+  { title: 'My goals', key: 'active_goals', icon: 'fa-bullseye', iconBg: 'bg-blue-50', iconColor: 'text-blue-700', accent: 'bg-blue-600', helper: 'Currently being tracked' },
+  { title: 'My reviews', key: 'performance_reviews', icon: 'fa-chart-line', iconBg: 'bg-violet-50', iconColor: 'text-violet-700', accent: 'bg-violet-600', helper: 'Across your review cycles' },
+  { title: 'Courses', key: 'enrollments', icon: 'fa-book-open', iconBg: 'bg-teal-50', iconColor: 'text-teal-700', accent: 'bg-teal-600', helper: 'Enrollments so far' },
+  { title: 'Sessions attended', key: 'sessions_attended', icon: 'fa-chalkboard-user', iconBg: 'bg-amber-50', iconColor: 'text-amber-700', accent: 'bg-amber-500', helper: 'Present or late' },
+  { title: 'Recognitions', key: 'recognitions', icon: 'fa-award', iconBg: 'bg-orange-50', iconColor: 'text-orange-700', accent: 'bg-orange-500', helper: 'Received by you' },
+  { title: 'Certificates', key: 'certificates', icon: 'fa-certificate', iconBg: 'bg-emerald-50', iconColor: 'text-emerald-700', accent: 'bg-emerald-600', helper: 'Earned so far' },
+]
+
 const quickLinks = [
   { label: 'Manage goals', to: '/goals', icon: 'fa-bullseye' },
   { label: 'Review employees', to: '/employees', icon: 'fa-users' },
@@ -131,13 +142,13 @@ export default function Dashboard() {
         <section aria-labelledby="overview-heading">
           <div className="mb-3 flex items-end justify-between gap-4">
             <div>
-              <h2 id="overview-heading" className="text-base font-semibold text-slate-900">Workforce snapshot</h2>
-              <p className="mt-0.5 text-xs text-slate-500">Key indicators across the organization</p>
+              <h2 id="overview-heading" className="text-base font-semibold text-slate-900">{isEmployeeOnly ? 'Your snapshot' : 'Workforce snapshot'}</h2>
+              <p className="mt-0.5 text-xs text-slate-500">{isEmployeeOnly ? 'Your goals, learning, and recognition' : 'Key indicators across the organization'}</p>
             </div>
             {isFetching && !isLoading && <span className="text-xs font-medium text-slate-400">Refreshing data...</span>}
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {statCards.map(({ key, ...stat }) => <StatCard key={key} {...stat} value={counts[key] ?? data?.[key] ?? 0} isLoading={isLoading} />)}
+            {(isEmployeeOnly ? employeeStatCards : statCards).map(({ key, ...stat }) => <StatCard key={key} {...stat} value={counts[key] ?? data?.[key] ?? 0} isLoading={isLoading} />)}
           </div>
         </section>
 
@@ -146,7 +157,7 @@ export default function Dashboard() {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Performance health</p>
-                <h2 className="mt-1 text-base font-semibold text-slate-900">Average review score</h2>
+                <h2 className="mt-1 text-base font-semibold text-slate-900">{isEmployeeOnly ? 'Your average review score' : 'Average review score'}</h2>
               </div>
               <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${scoreMeta.className}`}>
                 <i className={`bi ${scoreMeta.icon}`} aria-hidden="true" />
@@ -197,7 +208,7 @@ export default function Dashboard() {
         <section aria-labelledby="distribution-heading">
           <div className="mb-3">
             <h2 id="distribution-heading" className="text-base font-semibold text-slate-900">Status distributions</h2>
-            <p className="mt-0.5 text-xs text-slate-500">Progress across goals, reviews, and recognition</p>
+            <p className="mt-0.5 text-xs text-slate-500">Progress across {isEmployeeOnly ? 'your ' : ''}goals, reviews, and recognition</p>
           </div>
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
             {breakdownItems.map((item) => (
@@ -210,7 +221,7 @@ export default function Dashboard() {
           <header className="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
             <div>
               <h2 id="activity-heading" className="text-base font-semibold text-slate-900">Recent activity</h2>
-              <p className="mt-0.5 text-xs text-slate-500">Latest updates across performance and development</p>
+              <p className="mt-0.5 text-xs text-slate-500">{isEmployeeOnly ? 'Your latest updates' : 'Latest updates across performance and development'}</p>
             </div>
             {!isEmployeeOnly && (
               <Link to="/reports" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-blue hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-300">
