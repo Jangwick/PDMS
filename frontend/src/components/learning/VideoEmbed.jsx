@@ -19,10 +19,8 @@ function whenYouTubeReady(callback) {
 }
 
 /**
- * Plays a YouTube video inline. Controls and keyboard are off so the employee
- * cannot seek past the content; pausing still works by clicking the frame.
- * Ponytail: YouTube gives no real "no seek" flag — this is the closest the
- * player allows without hiding the video itself.
+ * Plays a YouTube video inline with the native control bar, so the employee
+ * can pause, scrub or fast-forward. The lesson still completes only on ENDED.
  */
 export default function VideoEmbed({ url, onEnded }) {
   const id = youtubeId(url)
@@ -43,7 +41,7 @@ export default function VideoEmbed({ url, onEnded }) {
         if (player) return
         player = new window.YT.Player(holder.current, {
         videoId: id,
-        playerVars: { controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, playsinline: 1 },
+        playerVars: { controls: 1, rel: 0, modestbranding: 1, playsinline: 1 },
           events: {
             // 100 = deleted/private, 101/150/153 = embed blocked — the metadata
             // lied (or changed since). Fall back to an external watch link.
@@ -104,7 +102,7 @@ export default function VideoEmbed({ url, onEnded }) {
       {watched ? (
         <p className="text-xs font-semibold text-emerald-600"><i className="fa-solid fa-circle-check mr-1" aria-hidden="true" />Video finished</p>
       ) : (
-        <p className="text-xs text-slate-500">Watch the video in full — you cannot skip ahead.</p>
+        <p className="text-xs text-slate-500">Finish the video to complete the lesson.</p>
       )}
     </div>
   )
