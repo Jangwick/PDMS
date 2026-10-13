@@ -59,8 +59,12 @@ class ExamController extends Controller
             $query->where('examinable_type', Course::class)->where('examinable_id', $request->input('course_id'));
         }
         if ($request->integer('requires_course')) {
-            // The "which exam does finishing this course unlock" lookup.
-            $query->where('prerequisite_course_id', $request->integer('requires_course'));
+            // The "which exam does finishing this course unlock" lookup —
+            // an explicit prerequisite gate, or an exam on a training that
+            // links to this course.
+            $courseId = $request->integer('requires_course');
+            $query->where(fn (Builder $q) => $q->where('prerequisite_course_id', $courseId)
+                ->orWhereHasMorph('examinable', [Training::class], fn (Builder $t) => $t->where('course_id', $courseId)));
         }
 
         $perPage = min(max((int) $request->input('per_page', 20), 1), 100);

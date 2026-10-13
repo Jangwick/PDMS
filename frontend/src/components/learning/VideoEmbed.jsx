@@ -158,13 +158,16 @@ export function TakeExamLink({ courseId, className = '' }) {
     )
   }
 
+  // No exam gates or links to this course — nothing to offer.
+  if (!exam) return null
+
   return (
     <Link
-      to={exam ? `/exams/${exam.id}/take` : '/training'}
+      to={`/exams/${exam.id}/take`}
       className={`inline-flex items-center gap-2 rounded-lg bg-brand-blue px-3 py-2 text-xs font-semibold text-white hover:bg-blue-900 ${className}`}
     >
       <i className="fa-solid fa-pen-to-square" aria-hidden="true" />
-      {exam ? 'Take the exam' : 'Go to Training Management'}
+      Take the exam
     </Link>
   )
 }
