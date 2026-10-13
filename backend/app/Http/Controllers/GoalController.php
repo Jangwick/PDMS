@@ -73,11 +73,10 @@ class GoalController extends Controller
             'tasks.*.employee_id' => 'nullable|integer|exists:employees,id',
         ]);
 
-        if ($this->isManager($request->user())) {
-            abort_unless(isset($validated['employee_id']), 422, 'An employee owner is required.');
-        } else {
-            $validated['employee_id'] = $this->employeeId($request->user());
-        }
+        // Goals are set by HR and managers — an employee only tracks progress
+        // on the goals assigned to them.
+        abort_unless($this->isManager($request->user()), 403, 'Only HR or managers can create goals.');
+        abort_unless(isset($validated['employee_id']), 422, 'An employee owner is required.');
 
         $validated['manager_id'] = Auth::id();
         $validated['created_by'] = Auth::id();

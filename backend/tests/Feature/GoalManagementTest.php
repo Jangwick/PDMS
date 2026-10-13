@@ -71,18 +71,18 @@ class GoalManagementTest extends TestCase
             ->assertJsonPath('summary.overdue', 1);
     }
 
-    public function test_employee_creation_is_forced_to_their_own_profile(): void
+    public function test_employees_cannot_create_goals(): void
     {
-        $response = $this->withToken($this->owner->user->createToken('api')->plainTextToken)
+        // Goals come from HR/managers; an employee only logs progress on theirs.
+        $this->withToken($this->owner->user->createToken('api')->plainTextToken)
             ->postJson('/api/goals', [
                 'title' => 'My development goal',
-                'employee_id' => $this->otherEmployee->id,
-                'status' => 'active',
-                'weight' => 20,
-            ]);
+                'employee_id' => $this->owner->id,
+                'status' => 'completed',
+            ])
+            ->assertForbidden();
 
-        $response->assertCreated()->assertJsonPath('employee_id', $this->owner->id);
-        $this->assertDatabaseHas('goals', ['title' => 'My development goal', 'employee_id' => $this->owner->id]);
+        $this->assertDatabaseMissing('goals', ['title' => 'My development goal']);
     }
 
     public function test_employee_cannot_modify_or_delete_another_employees_goal(): void
