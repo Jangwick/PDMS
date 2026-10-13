@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import CourseModules from './CourseModules'
 import CourseSessions from './CourseSessions'
 import Modal from '../ui/Modal'
@@ -11,6 +12,17 @@ export default function CourseCard({ course, canManage, canEditContent, onCertif
   // One pop-up per course, with its modules and its daily sessions as tabs.
   // Null while it is closed.
   const [openTab, setOpenTab] = useState(null)
+  // Deep link (a locked exam's "Finish X first" chip): /learning?course=ID
+  // opens this card's content straight to the modules the employee must finish.
+  const [searchParams, setSearchParams] = useSearchParams()
+  useEffect(() => {
+    if (Number(searchParams.get('course')) === course.id) {
+      setOpenTab('modules')
+      searchParams.delete('course')
+      setSearchParams(searchParams, { replace: true })
+    }
+  }, [searchParams, course.id, setSearchParams])
+
   const modules = course.modules || []
   const contentTabs = [
     { key: 'modules', label: 'Modules & lessons', icon: 'fa-cubes' },

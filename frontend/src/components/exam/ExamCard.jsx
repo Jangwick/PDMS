@@ -123,7 +123,7 @@ function ExamRow({ exam }) {
             <span className="text-xs font-medium text-slate-400">No attempts left</span>
           ) : exam.prerequisite && !exam.prerequisite.completed ? (
             <Link
-              to="/learning"
+              to={`/learning?course=${exam.prerequisite.course_id}`}
               title={`Finish "${exam.prerequisite.course_title}" to unlock this exam`}
               className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
             >
