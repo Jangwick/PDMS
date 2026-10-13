@@ -77,7 +77,8 @@ function AttemptHistory({ examId }) {
 
 function ExamRow({ exam }) {
   const [expanded, setExpanded] = useState(false)
-  const used = exam.attempts_used ?? exam.attempts?.length ?? 0
+  // The list payload nests the count under my_attempts.attempts_used.
+  const used = exam.attempts_used ?? exam.my_attempts?.attempts_used ?? exam.attempts?.length ?? 0
   const maxAttempts = exam.max_attempts
   const attemptsLeft = maxAttempts === null || maxAttempts === undefined ? null : Math.max(0, maxAttempts - used)
   const outOfAttempts = attemptsLeft !== null && attemptsLeft <= 0
