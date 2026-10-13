@@ -87,6 +87,41 @@ class Exam extends Model
     }
 
     /**
+     * Publishing an exam adds a certificate requirement retroactively: an
+     * attendee who was granted one before the exam existed — and has not
+     * passed — no longer meets the rule, so the grant is revoked and the
+     * employee is told. Covers every publish path (controller and seeders).
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (Exam $exam) {
+            if (! $exam->wasChanged('is_published') || ! $exam->is_published) {
+                return;
+            }
+            $examinable = $exam->examinable;
+            if (! $examinable instanceof Training) {
+                return;
+            }
+
+            Attendance::with('employee.user')
+                ->whereNotNull('certificate_granted_at')
+                ->whereHas('session', fn ($session) => $session->where('training_id', $examinable->id))
+                ->get()
+                ->filter(fn ($attendance) => $attendance->employee && static::publishedExamBlocker($attendance->employee, $examinable) !== null)
+                ->each(function ($attendance) use ($examinable) {
+                    $attendance->forceFill(['certificate_granted_at' => null, 'certificate_granted_by' => null])->save();
+                    app(\App\Services\NotificationService::class)->forEmployee(
+                        $attendance->employee,
+                        'certificate_revoked',
+                        'Certificate requirement changed',
+                        'A published exam was added to '.($examinable->title ?? 'a training').'; the certificate is re-granted once the new requirement is met.',
+                        ['training_id' => $examinable->id, 'attendance_id' => $attendance->id]
+                    );
+                });
+        });
+    }
+
+    /**
      * Admin, or the Trainer account the parent training/course is assigned to.
      * The parent is looked up past the archive scope so an archived training's
      * exams still have an owner.

@@ -468,7 +468,15 @@ class ExamEngineTest extends TestCase
 
         // No exam → the certificate is granted as before.
         $this->as($this->admin)->postJson("/api/training-attendance/{$attendance->id}/certificate")->assertOk();
-        $attendance->forceFill(['certificate_granted_at' => null])->save();
+
+        // Publishing an exam afterwards is a new requirement: the grant made
+        // before it existed is revoked until Alice passes.
+        $draft = $this->examOn($this->training, ['is_published' => false]);
+        $this->question($draft, 'true_false', ['correct' => ['true']]);
+        $this->as($this->trainer)->putJson("/api/exams/{$draft->id}", ['is_published' => true])->assertOk();
+        $this->assertNull($attendance->fresh()->certificate_granted_at);
+        $this->assertDatabaseHas('notifications', ['type' => 'certificate_revoked']);
+        $this->as($this->trainer)->putJson("/api/exams/{$draft->id}", ['is_published' => false])->assertOk();
 
         $exam = $this->examOn($this->training, ['is_published' => true, 'passing_percent' => 50]);
         $q = $this->question($exam, 'true_false', ['correct' => ['true']]);
