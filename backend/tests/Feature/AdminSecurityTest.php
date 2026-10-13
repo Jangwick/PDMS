@@ -52,20 +52,18 @@ class AdminSecurityTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => 'new@example.com']);
     }
 
-    public function test_an_admin_always_gets_a_code_even_when_login_otp_is_off(): void
+    public function test_login_otp_off_means_off_for_everyone_including_admins(): void
     {
         config()->set('app.login_otp', 'off');
         Mail::fake();
 
+        // `off` is the no-mailer bypass: even an Admin signs in on the password alone.
         $this->postJson('/api/login', ['email' => 'admin@example.com', 'password' => 'password'])
             ->assertOk()
-            ->assertJsonPath('otp_required', true)
-            ->assertJsonPath('sent_to', 'ad***@example.com')
-            ->assertJsonStructure(['challenge'])
-            ->assertJsonMissingPath('token');
-        Mail::assertSent(LoginCodeMail::class, fn (LoginCodeMail $mail) => $mail->hasTo('admin@example.com'));
+            ->assertJsonStructure(['token'])
+            ->assertJsonMissingPath('otp_required');
+        Mail::assertNothingSent();
 
-        // A plain Employee still signs in with the password alone.
         $this->postJson('/api/login', ['email' => 'emp@example.com', 'password' => 'password'])
             ->assertOk()
             ->assertJsonStructure(['token'])
@@ -232,14 +230,20 @@ class AdminSecurityTest extends TestCase
         $this->assertGreaterThanOrEqual(1, $security->json('sessions'));
         $this->assertNotNull($security->json('password_changed_at'));
 
-        // An Admin always sees where the sign-in code would go, even with OTP off.
-        config()->set('app.login_otp', 'off');
+        // An Admin sees where the sign-in code would go — unless OTP is off entirely.
+        config()->set('app.login_otp', 'admins');
         $this->app['auth']->forgetGuards();
         $adminToken = $this->admin->createToken('api')->plainTextToken;
         $this->withToken($adminToken)->getJson('/api/profile/security')
             ->assertOk()
             ->assertJsonPath('otp_required', true)
             ->assertJsonPath('otp_destination', 'ad***@example.com');
+
+        config()->set('app.login_otp', 'off');
+        $this->withToken($adminToken)->getJson('/api/profile/security')
+            ->assertOk()
+            ->assertJsonPath('otp_required', false)
+            ->assertJsonPath('otp_destination', null);
     }
 
     public function test_logout_others_kills_every_session_but_the_calling_one(): void

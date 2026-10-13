@@ -32,7 +32,7 @@ Decisions made while building the panel revisions (`docs/prompts/panel-revisions
 
 ## Phase 2 — Admin account security
 
-14. **Admin OTP is unconditional, not a mode.** The spec says "whatever `PDMS_LOGIN_OTP` says" — `otpDestination()` checks `hasRole('Admin')` first and returns `otp_email ?: email`; the mode (`off|bound|all|admins`, default `admins`) then governs only non-admins. `'admins'` as a mode means "nobody else" since admins are already covered unconditionally.
+14. **Admin OTP is unconditional in every mode except `off`.** `otpDestination()` returns null for everyone when the mode is `off` — the deliberate no-mailer bypass. (Revised: originally even `off` still challenged admins, which locked every admin out wherever mail wasn't running.) In all other modes `hasRole('Admin')` answers `otp_email ?: email` before the mode is consulted; the mode (`off|bound|all|admins`, default `admins`) then governs only non-admins. `'admins'` as a mode means "nobody else".
 
 15. **Email change reuses `LoginChallenge` with `purpose='email_change'`** rather than a new table — same 6-digit code, hashing, expiry, resend discipline. Challenges are scoped by `purpose` so a login code can't confirm an email change and vice versa; only the new address receives the code, and `pending_email` uniqueness is re-checked at confirm time (the address could be taken between request and confirm).
 

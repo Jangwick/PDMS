@@ -203,10 +203,15 @@ class AuthController extends Controller
 
     /**
      * Where this account's sign-in code goes, or null when it signs in with the password
-     * alone. An Admin is always asked for a code, whatever app.login_otp says.
+     * alone. `off` means off for everyone — the explicit way to run without a mailer.
+     * In every other mode an Admin is always asked for a code.
      */
     private function otpDestination(User $user): ?string
     {
+        if (config('app.login_otp') === 'off') {
+            return null;
+        }
+
         if ($user->hasRole('Admin')) {
             return $user->otp_email ?: $user->email;
         }
