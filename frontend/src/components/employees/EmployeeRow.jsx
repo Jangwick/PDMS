@@ -9,7 +9,7 @@ function roleName(employee) {
   return typeof role === 'string' ? role : role?.name || 'Employee'
 }
 
-export default function EmployeeRow({ emp, canManage, onView, onRestore }) {
+export default function EmployeeRow({ emp, canManage, onView, onEdit, onArchive, onRestore }) {
   const initials = emp.user?.name?.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase() || 'NA'
 
   return (
@@ -39,6 +39,12 @@ export default function EmployeeRow({ emp, canManage, onView, onRestore }) {
       <td className="py-3.5 pr-4">
         <div className="flex items-center justify-end gap-1">
           <button type="button" onClick={() => onView(emp)} title="View employee" aria-label={`View ${emp.user?.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300"><i className="fa-regular fa-eye" aria-hidden="true" /></button>
+          {canManage && !emp.archived_at && (
+            <>
+              <button type="button" onClick={() => onEdit(emp)} title="Edit employee" aria-label={`Edit ${emp.user?.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300"><i className="fa-solid fa-pen" aria-hidden="true" /></button>
+              <button type="button" onClick={() => onArchive(emp)} title="Archive employee" aria-label={`Archive ${emp.user?.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300"><i className="fa-solid fa-box-archive" aria-hidden="true" /></button>
+            </>
+          )}
           {canManage && emp.archived_at && (
             <button type="button" onClick={() => onRestore(emp)} title="Restore employee" aria-label={`Restore ${emp.user?.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300"><i className="fa-solid fa-rotate-left" aria-hidden="true" /></button>
           )}

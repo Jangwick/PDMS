@@ -1,3 +1,5 @@
+import PasswordChecklist from '../ui/PasswordChecklist'
+
 const roleOptions = ['Employee', 'Admin']
 const statusOptions = ['active', 'inactive', 'terminated']
 const inputClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
@@ -43,7 +45,8 @@ export default function EmployeeForm({ form, setForm, formError, editingId, depa
             <input id="employee-email" required type="email" autoComplete="email" value={form.email} onChange={update('email')} placeholder="name@company.com" className={inputClass} />
           </Field>
           <Field label={editingId ? 'New password' : 'Temporary password'} htmlFor="employee-password" hint={editingId ? 'Leave blank to keep the current password.' : 'Minimum 12 characters with upper/lowercase, a number and a symbol.'}>
-            <input id="employee-password" required={!editingId} minLength={8} type="password" autoComplete="new-password" value={form.password} onChange={update('password')} placeholder={editingId ? 'Optional' : 'Enter a secure password'} className={inputClass} />
+            <input id="employee-password" required={!editingId} minLength={12} type="password" autoComplete="new-password" value={form.password} onChange={update('password')} placeholder={editingId ? 'Optional' : 'Enter a secure password'} className={inputClass} />
+            {form.password && <PasswordChecklist password={form.password} userName={form.name} userEmail={form.email} />}
           </Field>
           <Field label="System role" htmlFor="employee-role">
             <select id="employee-role" value={form.role} onChange={update('role')} className={inputClass}>
