@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../../lib/api'
 import { asList } from '../../lib/exams'
 import { youtubeId } from '../../lib/learning'
+import { useWatchStore } from '../../store/watchStore'
 
 // The IFrame API loads once; callbacks queue behind the first registration.
 const ytCallbacks = []
@@ -22,14 +23,19 @@ function whenYouTubeReady(callback) {
  * Plays a YouTube video inline with the native control bar, so the employee
  * can pause, scrub or fast-forward. The lesson still completes only on ENDED.
  */
-export default function VideoEmbed({ url, onEnded }) {
+export default function VideoEmbed({ url, onEnded, watchKey }) {
   const id = youtubeId(url)
   const holder = useRef(null)
   const wrapper = useRef(null)
-  const [watched, setWatched] = useState(false)
+  const key = watchKey ?? id
+  const watched = useWatchStore((state) => state.watched.has(key))
+  const markWatched = useWatchStore((state) => state.markWatched)
   const [unavailable, setUnavailable] = useState(false)
-  const endedRef = useRef(onEnded)
-  endedRef.current = onEnded
+  const endedRef = useRef(() => {})
+  endedRef.current = () => {
+    markWatched(key)
+    onEnded?.()
+  }
 
   useEffect(() => {
     if (!id || !holder.current) return undefined
@@ -54,7 +60,6 @@ export default function VideoEmbed({ url, onEnded }) {
             },
             onStateChange: (event) => {
               if (event.data === window.YT.PlayerState.ENDED) {
-                setWatched(true)
                 endedRef.current?.()
               }
             },

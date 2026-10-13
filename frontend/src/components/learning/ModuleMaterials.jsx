@@ -68,7 +68,7 @@ export default function ModuleMaterials({ materials, onRemove, removingId, onRes
               </div>
               {embeddable && (
                 <div className="mt-2">
-                  <VideoEmbed url={material.url} />
+                  <VideoEmbed url={material.url} watchKey={`material-${material.id}`} />
                 </div>
               )}
             </li>

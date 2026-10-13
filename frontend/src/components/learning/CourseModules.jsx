@@ -172,7 +172,7 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
                       {lesson.video_url && (
                         <div className="mt-2 pl-9">
                           {youtubeId(lesson.video_url)
-                            ? <VideoEmbed url={lesson.video_url} />
+                            ? <VideoEmbed url={lesson.video_url} watchKey={lesson.id} />
                             : <a href={lesson.video_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-blue hover:underline"><i className="fa-solid fa-circle-play" aria-hidden="true" />Watch video</a>}
                         </div>
                       )}

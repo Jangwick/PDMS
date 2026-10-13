@@ -1,17 +1,18 @@
-import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../../lib/api'
 import ModuleMaterials from './ModuleMaterials'
 import VideoEmbed, { TakeExamLink } from './VideoEmbed'
 import { youtubeId } from '../../lib/learning'
+import { useWatchStore } from '../../store/watchStore'
 
 const byOrder = (a, b) => (a.order_index ?? 0) - (b.order_index ?? 0) || a.id - b.id
 
 export default function CourseProgress({ enrollmentId }) {
   const queryClient = useQueryClient()
   // Lessons whose embedded video played to the end — gates "Mark complete".
-  const [watchedVideos, setWatchedVideos] = useState(new Set())
+  // Lives in a session store so collapsing a module doesn't drop the flag.
+  const isWatched = useWatchStore((state) => state.isWatched)
   const { data, isLoading, error } = useQuery({
     queryKey: ['learning-progress', enrollmentId],
     queryFn: async () => (await api.get(`/learning/progress?enrollment_id=${enrollmentId}`)).data,
@@ -102,7 +103,7 @@ export default function CourseProgress({ enrollmentId }) {
                 // An embedded video must be watched to the end before the
                 // lesson can be marked complete.
                 const mustWatch = Boolean(youtubeId(lesson.video_url)) && !done
-                const watched = watchedVideos.has(lesson.id)
+                const watched = isWatched(lesson.id)
 
                 return (
                   <li key={lesson.id} className="p-3">
@@ -127,7 +128,7 @@ export default function CourseProgress({ enrollmentId }) {
                         <summary className="cursor-pointer text-xs font-semibold text-brand-blue">Lesson material</summary>
                         {lesson.content && <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">{lesson.content}</p>}
                         {lesson.video_url && (youtubeId(lesson.video_url)
-                          ? <VideoEmbed url={lesson.video_url} onEnded={() => setWatchedVideos((set) => new Set(set).add(lesson.id))} />
+                          ? <VideoEmbed url={lesson.video_url} watchKey={lesson.id} />
                           : <a href={lesson.video_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-blue hover:underline"><i className="fa-solid fa-circle-play" aria-hidden="true" />Watch the video</a>)}
                       </details>
                     )}
