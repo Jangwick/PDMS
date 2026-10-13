@@ -42,7 +42,7 @@ export default function EmployeeForm({ form, setForm, formError, editingId, depa
           <Field label="Email address" htmlFor="employee-email">
             <input id="employee-email" required type="email" autoComplete="email" value={form.email} onChange={update('email')} placeholder="name@company.com" className={inputClass} />
           </Field>
-          <Field label={editingId ? 'New password' : 'Temporary password'} htmlFor="employee-password" hint={editingId ? 'Leave blank to keep the current password.' : 'Minimum 8 characters.'}>
+          <Field label={editingId ? 'New password' : 'Temporary password'} htmlFor="employee-password" hint={editingId ? 'Leave blank to keep the current password.' : 'Minimum 12 characters with upper/lowercase, a number and a symbol.'}>
             <input id="employee-password" required={!editingId} minLength={8} type="password" autoComplete="new-password" value={form.password} onChange={update('password')} placeholder={editingId ? 'Optional' : 'Enter a secure password'} className={inputClass} />
           </Field>
           <Field label="System role" htmlFor="employee-role">

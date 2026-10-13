@@ -81,9 +81,10 @@ class LoginOtpTest extends TestCase
         $this->postJson('/api/login', ['email' => 'plain@example.com', 'password' => 'secret-password'])->assertOk()->assertJsonPath('otp_required', true);
         $this->sentCode('plain@example.com');
 
-        // "off" asks nobody.
+        // "off" asks nobody but an Admin, whose emailed code is mandatory whatever the setting.
         config(['app.login_otp' => 'off']);
-        $this->postJson('/api/login', self::LOGIN)->assertOk()->assertJsonStructure(['token']);
+        $this->postJson('/api/login', ['email' => 'plain@example.com', 'password' => 'secret-password'])->assertOk()->assertJsonStructure(['token']);
+        $this->postJson('/api/login', self::LOGIN)->assertOk()->assertJsonPath('otp_required', true);
     }
 
     public function test_a_code_expires_and_five_wrong_tries_end_the_sign_in(): void

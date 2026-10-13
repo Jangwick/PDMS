@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../store/authStore'
+import PasswordChecklist from '../components/ui/PasswordChecklist'
 import { api } from '../lib/api'
 
 const inputClass = 'w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue/50 transition-all'
@@ -28,8 +29,14 @@ export default function Login() {
   const [lockedFor, setLockedFor] = useState(0)
   // Why the last session ended, when the app ended it (SessionTimeout). Shown once.
   const [signedOutBecause] = useState(() => sessionStorage.getItem('pdms_sign_out_reason'))
+  // Set when the sign-in succeeds but the account must set a new password first.
+  // The token is already stored (the account is signed in); the password that was
+  // just used stays in `password` to serve as `current_password` for the change.
+  const [mustReset, setMustReset] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [newPasswordConfirm, setNewPasswordConfirm] = useState('')
   const navigate = useNavigate()
-  const { login } = useAuthStore()
+  const { login, logout, user } = useAuthStore()
 
   useEffect(() => sessionStorage.removeItem('pdms_sign_out_reason'), [])
 
@@ -52,8 +59,16 @@ export default function Login() {
     return seconds > 0
   }
 
-  const finish = ({ user, token }) => {
+  const finish = (data) => {
+    const { user, token } = data
     login(user, token, user.roles || [], user.permissions || [])
+    if (data.must_change_password || user?.must_change_password) {
+      setOtp(null)
+      setMustReset(true)
+      setError('')
+      setNotice('')
+      return
+    }
     navigate('/dashboard', { replace: true })
   }
 
@@ -134,6 +149,47 @@ export default function Login() {
     }
   }
 
+  const handleResetSubmit = async (e) => {
+    e.preventDefault()
+    setError('')
+
+    if (newPassword !== newPasswordConfirm) {
+      setError('New password and confirmation do not match.')
+      return
+    }
+
+    setIsLoading(true)
+
+    try {
+      await api.post('/change-password', {
+        current_password: password,
+        password: newPassword,
+        password_confirmation: newPasswordConfirm,
+      })
+      navigate('/dashboard', { replace: true })
+    } catch (err) {
+      const fieldErrors = err.response?.data?.errors
+      setError(
+        fieldErrors
+          ? Object.values(fieldErrors).flat().join(' ')
+          : err.response?.data?.message || 'The password could not be changed. Please try again.',
+      )
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  // Leaves the half-finished sign-in: drops the stored token and the typed password.
+  const backToSignIn = () => {
+    logout()
+    setMustReset(false)
+    setNewPassword('')
+    setNewPasswordConfirm('')
+    setPassword('')
+    setError('')
+    setNotice('')
+  }
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-brand-dark p-6">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-8">
@@ -145,7 +201,7 @@ export default function Login() {
           </p>
         </div>
 
-        {signedOutBecause && !error && !otp && (
+        {signedOutBecause && !error && !otp && !mustReset && (
           <div role="status" className="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm flex items-center gap-2">
             <i className="fa-solid fa-clock" aria-hidden="true"></i>
             {signedOutBecause}
@@ -159,7 +215,82 @@ export default function Login() {
           </div>
         )}
 
-        {otp ? (
+        {mustReset ? (
+          <form onSubmit={handleResetSubmit} className="space-y-5">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              <p className="font-semibold"><i className="fa-solid fa-key mr-2" aria-hidden="true"></i>Set a new password</p>
+              <p className="mt-1">Your account requires a new password. Choose one to finish signing in.</p>
+            </div>
+
+            <div>
+              <label htmlFor="reset-password" className="block text-sm font-medium text-slate-700 mb-1">
+                New password
+              </label>
+              <div className="relative">
+                <i className="fa-solid fa-lock absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true"></i>
+                <input
+                  id="reset-password"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={12}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Enter a new password"
+                  className={inputClass}
+                />
+              </div>
+              <PasswordChecklist password={newPassword} userName={user?.name} userEmail={user?.email} />
+            </div>
+
+            <div>
+              <label htmlFor="reset-password-confirm" className="block text-sm font-medium text-slate-700 mb-1">
+                Confirm new password
+              </label>
+              <div className="relative">
+                <i className="fa-solid fa-lock absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true"></i>
+                <input
+                  id="reset-password-confirm"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={12}
+                  value={newPasswordConfirm}
+                  onChange={(e) => setNewPasswordConfirm(e.target.value)}
+                  placeholder="Repeat the new password"
+                  className={inputClass}
+                />
+              </div>
+              {newPasswordConfirm && newPassword !== newPasswordConfirm && (
+                <p className="mt-1 text-xs text-red-600">Passwords do not match.</p>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={isLoading || !newPassword || newPassword !== newPasswordConfirm}
+              className="w-full bg-brand-dark hover:bg-slate-800 text-white py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
+            >
+              {isLoading ? (
+                <>
+                  <i className="fa-solid fa-circle-notch fa-spin" aria-hidden="true"></i>
+                  Saving...
+                </>
+              ) : (
+                <>
+                  Set new password
+                  <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                </>
+              )}
+            </button>
+
+            <div className="text-sm">
+              <button type="button" onClick={backToSignIn} className="text-slate-600 hover:underline">
+                <i className="fa-solid fa-arrow-left mr-1.5" aria-hidden="true"></i>Back to sign in
+              </button>
+            </div>
+          </form>
+        ) : otp ? (
           <form onSubmit={handleVerify} className="space-y-5">
             <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-slate-700">
               <p className="font-semibold text-slate-900"><i className="fa-solid fa-shield-halved mr-2 text-brand-blue" aria-hidden="true"></i>Check your email</p>

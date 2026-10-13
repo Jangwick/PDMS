@@ -27,6 +27,7 @@ use App\Http\Controllers\SuccessionPositionController;
 use App\Http\Controllers\SuccessorController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\TrainingSessionController;
+use App\Http\Controllers\UserController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -48,17 +49,29 @@ Route::get('/health', function () {
     ]);
 });
 
-Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/login/otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:10,1');
 Route::post('/login/otp/resend', [AuthController::class, 'resendOtp'])->middleware('throttle:5,1');
 
 Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
+    Route::post('/logout-others', [AuthController::class, 'logoutOthers']);
     Route::post('/refresh', [AuthController::class, 'refresh']);
     Route::get('/profile', [AuthController::class, 'profile']);
     Route::put('/profile', [AuthController::class, 'updateProfile']);
+    Route::get('/profile/security', [AuthController::class, 'profileSecurity']);
+    Route::post('/profile/email/confirm', [AuthController::class, 'confirmEmailChange'])->middleware('throttle:10,1');
     Route::post('/change-password', [AuthController::class, 'changePassword']);
+
+    // Admin user management (user accounts: roles, lock, verification email, activation)
+    Route::get('/users', [UserController::class, 'index']);
+    Route::post('/users', [UserController::class, 'store']);
+    Route::put('/users/{user}', [UserController::class, 'update']);
+    Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword']);
+    Route::post('/users/{user}/unlock', [UserController::class, 'unlock']);
+    Route::put('/users/{user}/otp-email', [UserController::class, 'updateOtpEmail']);
+    Route::post('/users/{user}/archive', [UserController::class, 'archive']);
+    Route::post('/users/{user}/restore', [UserController::class, 'restore']);
 
     Route::get('/user', function (Request $request) {
         $user = $request->user();

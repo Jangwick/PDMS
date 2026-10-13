@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Employee;
 use App\Models\Recognition;
 use App\Models\User;
+use App\Support\PasswordPolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -47,7 +48,8 @@ class EmployeeController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users,email',
-            'password' => 'required|string|min:8',
+            // Admin-set passwords are temporary; the same policy, no confirmation field.
+            'password' => PasswordPolicy::rule($request->only('name', 'email'), confirmed: false),
             'role' => 'nullable|string|in:Employee,Admin',
             'department_id' => 'required|exists:departments,id',
             'job_position_id' => 'required|exists:job_positions,id',
@@ -107,7 +109,7 @@ class EmployeeController extends Controller
         $validated = $request->validate([
             'name' => 'sometimes|string|max:255',
             'email' => 'sometimes|string|email|max:255|unique:users,email,'.$employee->user_id,
-            'password' => 'nullable|string|min:8',
+            'password' => PasswordPolicy::rule($employee->user, required: false, confirmed: false),
             'role' => 'nullable|string|in:Employee,Admin',
             'department_id' => 'sometimes|exists:departments,id',
             'job_position_id' => 'sometimes|exists:job_positions,id',
@@ -126,9 +128,16 @@ class EmployeeController extends Controller
             }
             if (! empty($validated['password'])) {
                 $userData['password'] = Hash::make($validated['password']);
+                $userData['password_changed_at'] = now();
             }
             if ($userData) {
                 $employee->user->update($userData);
+                if (! empty($validated['password'])) {
+                    PasswordPolicy::record($employee->user);
+                    // A password someone else set signs the account's sessions out.
+                    // Per-model deletes: the token cache is only busted by the deleted event.
+                    $employee->user->tokens->each->delete();
+                }
             }
 
             if (isset($validated['role'])) {

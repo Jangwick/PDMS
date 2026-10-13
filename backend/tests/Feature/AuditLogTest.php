@@ -77,7 +77,7 @@ class AuditLogTest extends TestCase
             ->postJson('/api/employees', [
                 'name' => 'Test User',
                 'email' => 'test.employee@example.com',
-                'password' => 'password123!',
+                'password' => 'Correct Horse 42!',
                 'role' => 'Employee',
                 'department_id' => $this->department->id,
                 'job_position_id' => $this->position->id,

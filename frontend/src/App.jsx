@@ -22,6 +22,7 @@ const SuccessionPlanning = lazy(() => import('./pages/SuccessionPlanning'))
 const SocialRecognition = lazy(() => import('./pages/SocialRecognition'))
 const Reports = lazy(() => import('./pages/Reports'))
 const AuditLogs = lazy(() => import('./pages/AuditLogs'))
+const Users = lazy(() => import('./pages/Users'))
 const Settings = lazy(() => import('./pages/Settings'))
 
 function App() {
@@ -189,6 +190,15 @@ function App() {
             element={
               <ProtectedRoute>
                 <Settings />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/users"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <Users />
               </ProtectedRoute>
             }
           />

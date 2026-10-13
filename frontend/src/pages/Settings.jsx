@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import Modal from '../components/ui/Modal'
+import PasswordChecklist from '../components/ui/PasswordChecklist'
 import { api, signOut } from '../lib/api'
 import { useAuthStore } from '../store/authStore'
 
@@ -20,24 +22,6 @@ function Field({ label, htmlFor, children, help }) {
   )
 }
 
-function passwordStrength(password) {
-  if (!password) return { score: 0, label: 'Empty', color: 'bg-slate-200' }
-  let score = 0
-  if (password.length >= 8) score += 1
-  if (/[A-Z]/.test(password)) score += 1
-  if (/[0-9]/.test(password)) score += 1
-  if (/[^A-Za-z0-9]/.test(password)) score += 1
-
-  const levels = [
-    { label: 'Weak', color: 'bg-red-500' },
-    { label: 'Fair', color: 'bg-amber-500' },
-    { label: 'Good', color: 'bg-blue-500' },
-    { label: 'Strong', color: 'bg-emerald-500' },
-    { label: 'Very strong', color: 'bg-emerald-600' },
-  ]
-  return { ...levels[score], score }
-}
-
 function apiError(error, fallback) {
   const validationErrors = error?.response?.data?.errors
   if (validationErrors) return Object.values(validationErrors).flat()[0]
@@ -50,19 +34,37 @@ export default function Settings() {
 
   const [activeTab, setActiveTab] = useState('profile')
 
-  const [profileForm, setProfileForm] = useState({ name: user?.name || '', email: user?.email || '' })
+  const [profileForm, setProfileForm] = useState({ name: user?.name || '' })
   const [profileError, setProfileError] = useState('')
   const [profileSuccess, setProfileSuccess] = useState('')
   const [isEditingProfile, setIsEditingProfile] = useState(false)
 
+  // Change-email dialog: 'request' asks for the new address and the current
+  // password, 'confirm' takes the emailed code (the address only changes then).
+  const [emailDialogOpen, setEmailDialogOpen] = useState(false)
+  const [emailStep, setEmailStep] = useState('request')
+  const [emailForm, setEmailForm] = useState({ email: '', current_password: '', code: '' })
+  const [emailChallenge, setEmailChallenge] = useState(null)
+  const [emailFormError, setEmailFormError] = useState('')
+  const [emailFieldErrors, setEmailFieldErrors] = useState({})
+
   const [passwordForm, setPasswordForm] = useState({ current_password: '', password: '', password_confirmation: '' })
   const [passwordError, setPasswordError] = useState('')
+  const [passwordFieldErrors, setPasswordFieldErrors] = useState({})
   const [passwordSuccess, setPasswordSuccess] = useState('')
+  const [securityNotice, setSecurityNotice] = useState(null)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
 
   useEffect(() => {
-    setProfileForm({ name: user?.name || '', email: user?.email || '' })
+    setProfileForm({ name: user?.name || '' })
   }, [user])
+
+  const { data: security, isLoading: securityLoading, isError: securityIsError, error: securityError, refetch: refetchSecurity } = useQuery({
+    queryKey: ['profile-security'],
+    queryFn: async () => (await api.get('/profile/security')).data,
+    // Only fetched while the Security tab is on screen.
+    enabled: activeTab === 'security',
+  })
 
   const updateProfile = useMutation({
     mutationFn: (payload) => api.put('/profile', payload),
@@ -80,17 +82,93 @@ export default function Settings() {
     },
   })
 
+  // Asking for an email change sends the new address with the current
+  // password; the server mails a code to the new address instead of changing it.
+  const requestEmailChange = useMutation({
+    mutationFn: (payload) => api.put('/profile', payload),
+    onSuccess: (response) => {
+      const data = response.data || {}
+      if (data.email_confirmation_required) {
+        setEmailChallenge({ challenge: data.challenge, sentTo: data.sent_to, expiresIn: data.expires_in })
+        setEmailStep('confirm')
+        setEmailFieldErrors({})
+        setEmailFormError('')
+        setEmailForm((current) => ({ ...current, code: '' }))
+      } else {
+        // No confirmation needed (same address): the change went through directly.
+        setUser(data.data || data)
+        setEmailDialogOpen(false)
+        setProfileSuccess('Profile updated successfully.')
+        setTimeout(() => setProfileSuccess(''), 4000)
+      }
+    },
+    onError: (err) => {
+      const fieldErrors = err?.response?.data?.errors
+      if (fieldErrors) {
+        setEmailFieldErrors(fieldErrors)
+        setEmailFormError('')
+      } else {
+        setEmailFormError(apiError(err, 'Could not start the email change.'))
+        setEmailFieldErrors({})
+      }
+    },
+  })
+
+  const confirmEmailChange = useMutation({
+    mutationFn: (payload) => api.post('/profile/email/confirm', payload),
+    onSuccess: (response) => {
+      setUser(response.data?.data || response.data)
+      setEmailDialogOpen(false)
+      setProfileSuccess('Email address updated.')
+      setProfileError('')
+      setTimeout(() => setProfileSuccess(''), 4000)
+    },
+    onError: (err) => {
+      const fieldErrors = err?.response?.data?.errors
+      if (err?.response?.status === 410) {
+        // The code expired or ran out of tries: start over from the email form.
+        setEmailStep('request')
+        setEmailChallenge(null)
+        setEmailFieldErrors({})
+        setEmailFormError('That code expired. Send a new code to continue.')
+      } else {
+        // 422 answers land in `errors` (validation) or a plain `message`
+        // (wrong code, "N tries left"). Either way the code is cleared for re-entry.
+        setEmailFieldErrors(fieldErrors || {})
+        setEmailFormError(fieldErrors ? '' : apiError(err, 'The code could not be checked. Please try again.'))
+        setEmailForm((current) => ({ ...current, code: '' }))
+      }
+    },
+  })
+
   const changePassword = useMutation({
     mutationFn: (payload) => api.post('/change-password', payload),
-    onSuccess: () => {
-      setPasswordSuccess('Password changed successfully.')
+    onSuccess: (response) => {
+      setPasswordSuccess(response.data?.message || 'Password changed successfully.')
       setPasswordError('')
+      setPasswordFieldErrors({})
       setPasswordForm({ current_password: '', password: '', password_confirmation: '' })
+      refetchSecurity()
       setTimeout(() => setPasswordSuccess(''), 4000)
     },
     onError: (err) => {
-      setPasswordError(apiError(err, 'Failed to change password.'))
+      const fieldErrors = err?.response?.data?.errors
+      setPasswordFieldErrors(fieldErrors || {})
+      setPasswordError(fieldErrors ? '' : apiError(err, 'Failed to change password.'))
       setPasswordSuccess('')
+    },
+  })
+
+  const logoutOthers = useMutation({
+    mutationFn: () => api.post('/logout-others'),
+    onSuccess: () => {
+      refetchSecurity()
+      setSecurityNotice({ type: 'success', message: 'Other devices were signed out.' })
+      setTimeout(() => setSecurityNotice(null), 4000)
+    },
+    onError: (err) => {
+      setSecurityNotice({ type: 'error', message: apiError(err, 'Could not sign out other devices.') })
+      setTimeout(() => setSecurityNotice(null), 4000)
     },
   })
 
@@ -98,12 +176,36 @@ export default function Settings() {
     event.preventDefault()
     setProfileError('')
     setProfileSuccess('')
-    updateProfile.mutate(profileForm)
+    updateProfile.mutate({ name: profileForm.name })
+  }
+
+  const openEmailDialog = () => {
+    setEmailForm({ email: '', current_password: '', code: '' })
+    setEmailChallenge(null)
+    setEmailStep('request')
+    setEmailFormError('')
+    setEmailFieldErrors({})
+    setEmailDialogOpen(true)
+  }
+
+  const handleEmailRequestSubmit = (event) => {
+    event.preventDefault()
+    setEmailFormError('')
+    setEmailFieldErrors({})
+    requestEmailChange.mutate({ email: emailForm.email.trim(), current_password: emailForm.current_password })
+  }
+
+  const handleEmailConfirmSubmit = (event) => {
+    event.preventDefault()
+    setEmailFormError('')
+    setEmailFieldErrors({})
+    confirmEmailChange.mutate({ challenge: emailChallenge?.challenge, code: emailForm.code })
   }
 
   const handlePasswordSubmit = (event) => {
     event.preventDefault()
     setPasswordError('')
+    setPasswordFieldErrors({})
     setPasswordSuccess('')
     if (passwordForm.password !== passwordForm.password_confirmation) {
       setPasswordError('New password and confirmation do not match.')
@@ -117,8 +219,14 @@ export default function Settings() {
     navigate('/login', { replace: true })
   }
 
-  const strength = useMemo(() => passwordStrength(passwordForm.password), [passwordForm.password])
   const passwordMatch = passwordForm.password && passwordForm.password === passwordForm.password_confirmation
+
+  const twoStep = security?.otp_required
+    ? (security.otp_destination ? { text: `On to ${security.otp_destination}`, tone: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' } : { text: 'Required for admins', tone: 'bg-blue-50 text-blue-700 ring-blue-600/20' })
+    : { text: 'Off', tone: 'bg-slate-100 text-slate-700 ring-slate-500/20' }
+
+  const fieldErrors = (list) =>
+    Array.isArray(list) ? list.map((message) => <p key={message} className="mt-1 text-xs text-red-600">{message}</p>) : null
 
   const roleColors = {
     Employee: 'bg-blue-50 text-blue-700',
@@ -198,20 +306,29 @@ export default function Settings() {
                     className={fieldClass}
                   />
                 </Field>
-                <Field label="Email" htmlFor="profile-email">
-                  <input
-                    id="profile-email"
-                    required
-                    type="email"
-                    value={profileForm.email}
-                    onChange={(event) => setProfileForm({ ...profileForm, email: event.target.value })}
-                    className={fieldClass}
-                  />
+                <Field label="Email" htmlFor="profile-email" help="Changing the email asks for your password and emails a code to the new address.">
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <input
+                      id="profile-email"
+                      type="email"
+                      value={user?.email || ''}
+                      readOnly
+                      aria-readonly="true"
+                      className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-500 outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={openEmailDialog}
+                      className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                    >
+                      Change email
+                    </button>
+                  </div>
                 </Field>
                 <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
                   <button
                     type="button"
-                    onClick={() => { setIsEditingProfile(false); setProfileForm({ name: user?.name || '', email: user?.email || '' }); setProfileError('') }}
+                    onClick={() => { setIsEditingProfile(false); setProfileForm({ name: user?.name || '' }); setProfileError('') }}
                     className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     Cancel
@@ -236,6 +353,14 @@ export default function Settings() {
                     <p className="text-lg font-semibold text-slate-900">{user?.name || '—'}</p>
                     <p className="text-sm text-slate-500">{user?.email || '—'}</p>
                     <p className="text-xs text-slate-400">User ID: {user?.id || '—'}</p>
+                    <button
+                      type="button"
+                      onClick={openEmailDialog}
+                      className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-brand-blue hover:text-blue-700"
+                    >
+                      <i className="fa-regular fa-pen-to-square" aria-hidden="true" />
+                      Change email
+                    </button>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -258,87 +383,145 @@ export default function Settings() {
         )}
 
         {activeTab === 'security' && (
-          <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="mb-4 text-base font-semibold text-slate-900">Security</h2>
+          <section className="space-y-6">
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="text-base font-semibold text-slate-900">Security overview</h2>
+              <p className="mt-0.5 text-xs text-slate-500">Sign-in protection and sessions for this account.</p>
 
-            {passwordSuccess && (
-              <div role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-700">
-                <i className="fa-solid fa-circle-check" aria-hidden="true" />
-                {passwordSuccess}
-              </div>
-            )}
+              {security?.must_change_password && (
+                <div role="alert" className="mt-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                  <i className="fa-solid fa-triangle-exclamation mt-0.5" aria-hidden="true" />
+                  Your account requires a new password. Set one below to keep the account secure.
+                </div>
+              )}
 
-            {passwordError && (
-              <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-700">
-                <i className="fa-solid fa-circle-exclamation" aria-hidden="true" />
-                {passwordError}
-              </div>
-            )}
+              {securityNotice && (
+                <div role="status" aria-live="polite" className={`mt-4 flex items-center gap-2 rounded-lg border p-3 text-sm font-medium ${securityNotice.type === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+                  <i className={`fa-solid ${securityNotice.type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}`} aria-hidden="true" />
+                  {securityNotice.message}
+                </div>
+              )}
 
-            <form onSubmit={handlePasswordSubmit} className="space-y-4">
-              <Field label="Current password" htmlFor="current-password">
-                <input
-                  id="current-password"
-                  required
+              {securityLoading ? (
+                <div className="mt-4 space-y-3">
+                  {Array.from({ length: 3 }, (_, index) => <div key={index} className="h-10 animate-pulse rounded-lg bg-slate-100" />)}
+                </div>
+              ) : securityIsError ? (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
+                  <span className="flex items-center gap-2"><i className="fa-solid fa-circle-exclamation" aria-hidden="true" />{apiError(securityError, 'Could not load security details.')}</span>
+                  <button type="button" onClick={() => refetchSecurity()} className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100">
+                    <i className="fa-solid fa-rotate-right" aria-hidden="true" />Try again
+                  </button>
+                </div>
+              ) : (
+                <dl className="mt-2 divide-y divide-slate-100">
+                  <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+                    <dt className="text-sm text-slate-600">Two-step sign-in</dt>
+                    <dd><span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${twoStep.tone}`}>{twoStep.text}</span></dd>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+                    <dt className="text-sm text-slate-600">Password last changed</dt>
+                    <dd className="text-sm font-semibold text-slate-900">
+                      {security?.password_changed_at ? new Date(security.password_changed_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : 'Not yet'}
+                    </dd>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 py-3">
+                    <dt className="text-sm text-slate-600">Active sessions</dt>
+                    <dd className="flex items-center gap-3">
+                      <span className="text-sm font-semibold text-slate-900">{security?.sessions ?? 0}</span>
+                      <button
+                        type="button"
+                        onClick={() => logoutOthers.mutate()}
+                        disabled={logoutOthers.isPending}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300 disabled:opacity-60"
+                      >
+                        <i className={`fa-solid ${logoutOthers.isPending ? 'fa-circle-notch animate-spin' : 'fa-arrow-right-from-bracket'}`} aria-hidden="true" />
+                        {logoutOthers.isPending ? 'Signing out...' : 'Sign out other devices'}
+                      </button>
+                    </dd>
+                  </div>
+                </dl>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="mb-4 text-base font-semibold text-slate-900">Change password</h2>
+
+              {passwordSuccess && (
+                <div role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-medium text-emerald-700">
+                  <i className="fa-solid fa-circle-check" aria-hidden="true" />
+                  {passwordSuccess}
+                </div>
+              )}
+
+              {passwordError && (
+                <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-700">
+                  <i className="fa-solid fa-circle-exclamation" aria-hidden="true" />
+                  {passwordError}
+                </div>
+              )}
+
+              <form onSubmit={handlePasswordSubmit} className="space-y-4">
+                <Field label="Current password" htmlFor="current-password">
+                  <input
+                    id="current-password"
+                    required
                     type="password"
+                    autoComplete="current-password"
                     value={passwordForm.current_password}
                     onChange={(event) => setPasswordForm({ ...passwordForm, current_password: event.target.value })}
                     className={fieldClass}
-                />
-              </Field>
+                  />
+                  {fieldErrors(passwordFieldErrors.current_password)}
+                </Field>
 
-              <Field label="New password" htmlFor="new-password" help="Minimum 8 characters, include uppercase, number, and symbol for stronger security.">
-                <input
-                  id="new-password"
-                  required
-                  type="password"
-                  minLength="8"
-                  value={passwordForm.password}
-                  onChange={(event) => setPasswordForm({ ...passwordForm, password: event.target.value })}
-                  className={fieldClass}
-                />
-                {passwordForm.password && (
-                  <div className="mt-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-600">{strength.label}</span>
-                      <span className="text-slate-400">{strength.score + 1}/5</span>
-                    </div>
-                    <div className="mt-1 h-1.5 w-full rounded-full bg-slate-100">
-                      <div className={`h-1.5 rounded-full transition-all ${strength.color}`} style={{ width: `${(strength.score + 1) * 20}%` }} />
-                    </div>
-                  </div>
-                )}
-              </Field>
+                <Field label="New password" htmlFor="new-password">
+                  <input
+                    id="new-password"
+                    required
+                    type="password"
+                    minLength="12"
+                    autoComplete="new-password"
+                    value={passwordForm.password}
+                    onChange={(event) => setPasswordForm({ ...passwordForm, password: event.target.value })}
+                    className={fieldClass}
+                  />
+                  <PasswordChecklist password={passwordForm.password} userName={user?.name} userEmail={user?.email} />
+                  {fieldErrors(passwordFieldErrors.password)}
+                </Field>
 
-              <Field label="Confirm new password" htmlFor="confirm-password">
-                <input
-                  id="confirm-password"
-                  required
-                  type="password"
-                  minLength="8"
-                  value={passwordForm.password_confirmation}
-                  onChange={(event) => setPasswordForm({ ...passwordForm, password_confirmation: event.target.value })}
-                  className={fieldClass}
-                />
-                {passwordForm.password_confirmation && !passwordMatch && (
-                  <p className="mt-1 text-xs text-red-600">Passwords do not match.</p>
-                )}
-                {passwordForm.password_confirmation && passwordMatch && (
-                  <p className="mt-1 text-xs text-emerald-600">Passwords match.</p>
-                )}
-              </Field>
+                <Field label="Confirm new password" htmlFor="confirm-password">
+                  <input
+                    id="confirm-password"
+                    required
+                    type="password"
+                    minLength="12"
+                    autoComplete="new-password"
+                    value={passwordForm.password_confirmation}
+                    onChange={(event) => setPasswordForm({ ...passwordForm, password_confirmation: event.target.value })}
+                    className={fieldClass}
+                  />
+                  {passwordForm.password_confirmation && !passwordMatch && (
+                    <p className="mt-1 text-xs text-red-600">Passwords do not match.</p>
+                  )}
+                  {passwordForm.password_confirmation && passwordMatch && (
+                    <p className="mt-1 text-xs text-emerald-600">Passwords match.</p>
+                  )}
+                  {fieldErrors(passwordFieldErrors.password_confirmation)}
+                </Field>
 
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  disabled={changePassword.isPending || !passwordMatch || strength.score < 1}
-                  className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
-                >
-                  <i className="fa-solid fa-key" aria-hidden="true" />
-                  {changePassword.isPending ? 'Changing...' : 'Change password'}
-                </button>
-              </div>
-            </form>
+                <div className="pt-2">
+                  <button
+                    type="submit"
+                    disabled={changePassword.isPending || !passwordMatch}
+                    className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                  >
+                    <i className="fa-solid fa-key" aria-hidden="true" />
+                    {changePassword.isPending ? 'Changing...' : 'Change password'}
+                  </button>
+                </div>
+              </form>
+            </div>
           </section>
         )}
 
@@ -396,6 +579,126 @@ export default function Settings() {
           </section>
         )}
       </div>
+
+      <Modal isOpen={emailDialogOpen} onClose={() => setEmailDialogOpen(false)} title="Change email">
+        {emailStep === 'request' ? (
+          <form onSubmit={handleEmailRequestSubmit} className="space-y-5">
+            <p className="text-sm text-slate-600">
+              Enter the new email address and your current password. A sign-in code is sent to the new address — the email only changes after the code is entered.
+            </p>
+
+            {emailFormError && (
+              <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                <i className="fa-solid fa-circle-exclamation mt-0.5" aria-hidden="true" />
+                {emailFormError}
+              </div>
+            )}
+
+            <Field label="New email" htmlFor="change-email">
+              <input
+                id="change-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={emailForm.email}
+                onChange={(event) => setEmailForm({ ...emailForm, email: event.target.value })}
+                placeholder="name@example.com"
+                className={fieldClass}
+              />
+              {fieldErrors(emailFieldErrors.email)}
+            </Field>
+
+            <Field label="Current password" htmlFor="change-email-password">
+              <input
+                id="change-email-password"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={emailForm.current_password}
+                onChange={(event) => setEmailForm({ ...emailForm, current_password: event.target.value })}
+                className={fieldClass}
+              />
+              {fieldErrors(emailFieldErrors.current_password)}
+            </Field>
+
+            <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setEmailDialogOpen(false)}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={requestEmailChange.isPending}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60"
+              >
+                <i className={`fa-solid ${requestEmailChange.isPending ? 'fa-circle-notch animate-spin' : 'fa-paper-plane'}`} aria-hidden="true" />
+                {requestEmailChange.isPending ? 'Sending...' : 'Send code'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={handleEmailConfirmSubmit} className="space-y-5">
+            <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-slate-700">
+              <p className="font-semibold text-slate-900">
+                <i className="fa-solid fa-shield-halved mr-2 text-brand-blue" aria-hidden="true" />
+                Check your email
+              </p>
+              <p className="mt-1">
+                We sent a 6-digit code to <strong>{emailChallenge?.sentTo}</strong>. Enter it to finish changing your email
+                {emailChallenge?.expiresIn ? ` — it expires in ${Math.max(1, Math.round(emailChallenge.expiresIn / 60))} minutes` : ''}.
+              </p>
+            </div>
+
+            {emailFormError && (
+              <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                <i className="fa-solid fa-circle-exclamation mt-0.5" aria-hidden="true" />
+                {emailFormError}
+              </div>
+            )}
+
+            <Field label="Confirmation code" htmlFor="change-email-code">
+              <div className="relative mt-1.5">
+                <i className="fa-solid fa-key absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                <input
+                  id="change-email-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  maxLength={6}
+                  value={emailForm.code}
+                  onChange={(event) => setEmailForm({ ...emailForm, code: event.target.value.replace(/\D/g, '').slice(0, 6) })}
+                  placeholder="000000"
+                  className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-center text-lg font-semibold tracking-[0.5em] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+              {fieldErrors(emailFieldErrors.code)}
+            </Field>
+
+            <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:justify-between">
+              <button
+                type="button"
+                onClick={() => { setEmailStep('request'); setEmailChallenge(null); setEmailFormError(''); setEmailFieldErrors({}) }}
+                className="rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+              >
+                <i className="fa-solid fa-arrow-left mr-1.5" aria-hidden="true" />
+                Start over
+              </button>
+              <button
+                type="submit"
+                disabled={confirmEmailChange.isPending || emailForm.code.length !== 6}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60"
+              >
+                <i className={`fa-solid ${confirmEmailChange.isPending ? 'fa-circle-notch animate-spin' : 'fa-check'}`} aria-hidden="true" />
+                {confirmEmailChange.isPending ? 'Checking...' : 'Confirm email'}
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       <ConfirmDialog
         isOpen={showLogoutConfirm}

@@ -24,6 +24,8 @@ class LoginChallenge extends Model
         'attempts',
         'expires_at',
         'last_sent_at',
+        'purpose',
+        'pending_email',
     ];
 
     protected $hidden = [

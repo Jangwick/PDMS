@@ -8,24 +8,45 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 
 | Method | Path | Description |
 |---|---|---|
-| `POST` | `/register` | Register a new user |
-| `POST` | `/login` | Authenticate and receive a token, or `otp_required` with a `challenge` when the account needs an emailed code |
+| `POST` | `/login` | Authenticate and receive a token, or `otp_required` with a `challenge` when the account needs an emailed code. Accounts flagged `must_change_password` get a token but must change the password before entering the app |
 | `POST` | `/login/otp` | Complete the sign-in: `challenge` and the 6-digit `code`. Returns the user and token. 422 for a wrong code, 410 once the sign-in has expired or used its five tries |
 | `POST` | `/login/otp/resend` | Email a fresh code for a waiting sign-in (`challenge`). 429 within 60 seconds of the last one |
 | `GET`  | `/health` | Health check |
 
+There is no public registration. Accounts are created by an Admin (`POST /users`, or `POST /employees` for an employee + login pair).
+
 **Lockout.** Failed sign-in attempts are counted per sign-in email (lower case, whether or not an account uses it). The first five cost nothing, and each refusal says how many remain (`attempts_left`); the sixth locks sign-in for 5 minutes, the seventh for 10 and the eighth and every later one for 24 hours. A locked email is answered 429 with `retry_after` in seconds and a `Retry-After` header, even with the right password, and tries during a lock do not count. A wrong emailed code counts as a failed attempt. The count starts over after a completed sign-in or 24 hours without a failed attempt (`login_lockouts`). `php artisan pdms:unlock <sign-in email>` lifts a lock.
 
-**Sign-in codes.** `PDMS_LOGIN_OTP` decides who needs one: `off` (default) nobody, `bound` the accounts that have a verification email attached (`users.otp_email`), `all` everyone, with the code going to the attached email or else to the sign-in email. Attaching an email changes neither the sign-in email nor the password: `php artisan pdms:otp-email <sign-in email> <where codes go>` (leave the second out to detach). For such an account `POST /login` answers `{otp_required, challenge, sent_to, expires_in}` and no token; the code is valid for 10 minutes and works once. Only hashes of the challenge and the code are stored (`login_challenges`). If the email cannot be sent the sign-in answers 502 and nothing is kept. Sending needs a real mailer (`MAIL_*`).
+**Sign-in codes.** Every account with the `Admin` role always signs in through an emailed 6-digit code, whatever the mode says. `PDMS_LOGIN_OTP` governs everyone else: `admins` (default) nobody else, `bound` the accounts that have a verification email attached (`users.otp_email`), `all` everyone, `off` nobody else — with the code going to the attached email or else to the sign-in email. Attaching an email changes neither the sign-in email nor the password: `php artisan pdms:otp-email <sign-in email> <where codes go>` (leave the second out to detach). For such an account `POST /login` answers `{otp_required, challenge, sent_to, expires_in}` and no token; the code is valid for 10 minutes and works once. Only hashes of the challenge and the code are stored (`login_challenges`). If the email cannot be sent the sign-in answers 502 and nothing is kept. Sending needs a real mailer (`MAIL_*`).
+
+**Passwords.** New passwords (`POST /change-password`, admin-created accounts, admin resets) must be 12+ characters with upper- and lower-case letters, a number and a symbol, must not contain the user's name or email local part, and must not repeat any of the user's last 5 passwords (`password_histories`). Changing a password revokes the account's other tokens, emails a notice, writes an audit entry, and stamps `users.password_changed_at`. Admin resets issue a temporary password, force `must_change_password`, and revoke all of the account's tokens.
 
 ## Auth
 
 | Method | Path | Description |
 |---|---|---|
 | `GET`  | `/profile` | Get authenticated user, roles, permissions, token |
+| `PUT`  | `/profile` | Update name; an `email` change also needs `current_password` and answers `email_confirmation_required` with a `challenge` — the address changes only after `POST /profile/email/confirm` |
+| `POST` | `/profile/email/confirm` | `challenge` + 6-digit `code` sent to the new address; applies the email change and notifies the old address |
+| `GET`  | `/profile/security` | Two-step status and destination, `password_changed_at`, active session count, `must_change_password` |
+| `POST` | `/change-password` | `current_password` + `password` (policy + `password_confirmation`); signs out other devices |
 | `POST` | `/logout` | Revoke current token |
+| `POST` | `/logout-others` | Revoke every token but the current one |
 | `POST` | `/refresh` | Refresh token |
 | `GET`  | `/user` | Authenticated user from Sanctum |
+
+## Users (Admin)
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`  | `/users` | List accounts with roles and status (`active`/`locked`/`deactivated`); `?search=`, `?archived=` |
+| `POST` | `/users` | Create an account with `roles[]`; omit `password` to get a `temporary_password` (shown once) that forces a change at first sign-in |
+| `PUT`  | `/users/{id}` | Update name and/or roles |
+| `POST` | `/users/{id}/reset-password` | Issue a temporary password (shown once), force a change, revoke the account's tokens |
+| `POST` | `/users/{id}/unlock` | Lift a sign-in lock (`LoginLockout`) |
+| `PUT`  | `/users/{id}/otp-email` | Attach or clear the verification email (`otp_email`, null detaches) |
+| `POST` | `/users/{id}/archive` | Deactivate the account (422 for your own) |
+| `POST` | `/users/{id}/restore` | Reactivate a deactivated account |
 
 ## Archiving
 

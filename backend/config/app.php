@@ -78,7 +78,7 @@ return [
     | attached email or else to the sign-in email. Needs a working mailer, so
     | it stays off until MAIL_* is set up.
     */
-    'login_otp' => env('PDMS_LOGIN_OTP', 'off'),
+    'login_otp' => env('PDMS_LOGIN_OTP', 'admins'),
 
     'timezone' => 'UTC',
 

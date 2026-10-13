@@ -54,7 +54,7 @@ export default function Sidebar({ isOpen, onClose }) {
   }
 
   const navItems = allRoles.includes('Admin')
-    ? [...baseNavItems, { name: 'Audit Logs', path: '/audit-logs', icon: 'fa-shield-halved' }]
+    ? [...baseNavItems, { name: 'Users', path: '/users', icon: 'fa-user-shield' }, { name: 'Audit Logs', path: '/audit-logs', icon: 'fa-shield-halved' }]
     : baseNavItems
 
   const handleHover = (path) => {

@@ -44,7 +44,10 @@ npm run build
 - Sanctum token auth
 - Signed-in pages time out: after 15 minutes without mouse, keyboard or touch input the user is asked whether to stay, and is signed out if there is no answer within 60 seconds (`frontend/src/components/auth/SessionTimeout.jsx`; the browser keeps the time, shared by all tabs). Signing out, by hand or by the timeout, deletes the token on the server (`signOut` in `frontend/src/lib/api.js`)
 - Failed sign-ins lock the email that was typed: five free, then 5 minutes, 10 minutes, 24 hours (`LoginLockout`). Lift a lock with `php artisan pdms:unlock <email>`
-- Optional emailed sign-in code (`PDMS_LOGIN_OTP`: `off`, `bound` or `all`; needs `MAIL_*`). Locally it is `bound`, and no demo account currently has a verification email attached, so all of them sign in with the password alone. Attach or detach with `php artisan pdms:otp-email`
+- Emailed sign-in code (`PDMS_LOGIN_OTP`: `admins` default, `off`, `bound` or `all`; needs `MAIL_*`). Every Admin always signs in via the emailed code whatever the mode; the mode governs other roles. Locally `bound`, and in development `MAIL_MAILER=log` writes the code to `storage/logs/laravel.log`. Attach or detach with `php artisan pdms:otp-email`
+- Passwords: 12+ chars with upper/lowercase, a number and a symbol, no name/email, none of the last 5 (`PasswordPolicy`, `password_histories`). Changing a password signs out other devices; an Admin reset issues a temporary password and forces `must_change_password` at the next sign-in
+- Admin user management lives on `/users` (`UserController`): create accounts with roles, reset passwords, lift sign-in locks, attach verification emails, deactivate/restore
+- There is no public `POST /register`; accounts come from `/users` or `POST /employees`
 - Spatie laravel-permission for RBAC
 - Demo accounts (password: `password`):
   - `hr.admin@example.com` (HR Admin)

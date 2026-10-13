@@ -29,3 +29,19 @@ Decisions made while building the panel revisions (`docs/prompts/panel-revisions
 12. **`users` got the columns + trait but no public endpoints yet.** Phase 2 ships the `/users` page which needs them; for Phase 1 a user is only ever archived as a side-effect of archiving their employee (deactivation), and restored the same way.
 
 13. **Cache interplay verified, no change needed.** `CacheApiResponse` keys on `md5(fullUrl())` so `?archived=` variants are distinct cache entries; `FlushApiCacheOnWrite` bumps the version on every POST, so archive/restore invalidates lists immediately.
+
+## Phase 2 — Admin account security
+
+14. **Admin OTP is unconditional, not a mode.** The spec says "whatever `PDMS_LOGIN_OTP` says" — `otpDestination()` checks `hasRole('Admin')` first and returns `otp_email ?: email`; the mode (`off|bound|all|admins`, default `admins`) then governs only non-admins. `'admins'` as a mode means "nobody else" since admins are already covered unconditionally.
+
+15. **Email change reuses `LoginChallenge` with `purpose='email_change'`** rather than a new table — same 6-digit code, hashing, expiry, resend discipline. Challenges are scoped by `purpose` so a login code can't confirm an email change and vice versa; only the new address receives the code, and `pending_email` uniqueness is re-checked at confirm time (the address could be taken between request and confirm).
+
+16. **Token revocation is per-model `each->delete()`, never mass `tokens()->delete()`.** `PersonalAccessToken::findToken` caches lookups for 60s keyed by token hash, cleared only by the `deleted` model event — a mass delete fires no events and leaves tokens working for up to a minute. This is why every sign-out-others / reset path iterates models.
+
+17. **Admin-set passwords skip `confirmed` but keep the full policy.** `PasswordPolicy::rule($for, required:, confirmed:)` — admin creation/reset forms have no confirmation field; the policy itself (length, complexity, name/email, history) still applies. An Admin-provided password on `/users` create does NOT set `must_change_password` (only a generated temporary does); an Admin-set password through `PUT /employees/{id}` records history and revokes tokens.
+
+18. **`must_change_password` is a response flag, not a middleware.** The token is issued on sign-in with `must_change_password: true` and the SPA gates entry on it. A determined user could use the token directly — accepted for the prototype; the flag's purpose is to force the password rotation UX, not to sandbox the account.
+
+19. **Self-deactivation refused (422).** `POST /users/{id}/archive` on your own account can't soft-lock the admin out. Everything else (reset, unlock, otp-email) deliberately works on deactivated accounts via `withArchived()` so an Admin can fix a deactivated account without restoring it first.
+
+20. **Unlock fires without a confirm dialog** (frontend): it's reversible and harmless; ConfirmDialog is reserved for destructive-ish actions (archive, reset).
