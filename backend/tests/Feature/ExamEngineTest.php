@@ -561,20 +561,20 @@ class ExamEngineTest extends TestCase
         ]);
         $this->question($exam, 'true_false', ['correct' => ['true']]);
 
-        // No attendance yet: locked on attendance, but still listed.
+        // A set prerequisite course is the whole gate: unfinished means
+        // 'prerequisite' whether the employee attended a session or not.
         $row = collect($this->as($this->alice->user)->getJson('/api/exams')->assertOk()->json('data'))
             ->firstWhere('id', $exam->id);
         $this->assertFalse($row['eligible']);
-        $this->assertSame('attendance', $row['locked_reason']);
+        $this->assertSame('prerequisite', $row['locked_reason']);
 
-        // Attended, but the prerequisite course is not finished.
         $this->attend($this->alice);
         $row = collect($this->as($this->alice->user)->getJson('/api/exams')->assertOk()->json('data'))
             ->firstWhere('id', $exam->id);
         $this->assertFalse($row['eligible']);
         $this->assertSame('prerequisite', $row['locked_reason']);
 
-        // Finishing the course unlocks it.
+        // Finishing the course unlocks it — no attendance required.
         Enrollment::create([
             'employee_id' => $this->alice->id, 'course_id' => $this->course->id,
             'status' => 'completed', 'enrolled_at' => now(), 'completed_at' => now(),

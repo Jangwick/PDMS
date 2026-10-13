@@ -176,16 +176,18 @@ class Exam extends Model
     }
 
     /**
-     * Why the employee cannot start this exam — 'attendance' first, then
-     * 'prerequisite' — or null when nothing stands in the way.
+     * Why the employee cannot start this exam — or null when nothing stands
+     * in the way. A prerequisite course is the whole gate when one is set:
+     * finishing it earns the attempt, no session attendance needed. Without
+     * a course gate, attendance in one of the training's sessions decides.
      */
     public function eligibilityBlocker(Employee $employee): ?string
     {
-        if (! $this->isEmployeeEligible($employee)) {
-            return 'attendance';
+        if ($this->prerequisite_course_id) {
+            return $this->prerequisiteBlocker($employee) !== null ? 'prerequisite' : null;
         }
 
-        return $this->prerequisiteBlocker($employee) !== null ? 'prerequisite' : null;
+        return $this->isEmployeeEligible($employee) ? null : 'attendance';
     }
 
     /**
