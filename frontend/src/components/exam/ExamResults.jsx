@@ -103,7 +103,7 @@ export default function ExamResults({ examId }) {
                   <td className="py-3 pl-4 pr-4 font-medium text-slate-800">{employeeName(row)}</td>
                   <td className="py-3 pr-4 text-slate-600">#{row.attempt_no}</td>
                   <td className="py-3 pr-4 text-slate-600">{formatScore(row.score_points, row.max_points)}</td>
-                  <td className="py-3 pr-4 font-semibold text-slate-800">{row.percent !== null && row.percent !== undefined ? `${row.percent}%` : '—'}</td>
+                  <td className="py-3 pr-4 font-semibold text-slate-800">{row.percent !== null && row.percent !== undefined ? `${row.percent}%` : (row.max_points > 0 ? `${Math.round(row.score_points / row.max_points * 100)}%` : '—')}</td>
                   <td className="py-3 pr-4">
                     <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${attemptStatusTone(row.status)}`}>{attemptStatusLabel(row.status)}</span>
                     {row.status === 'graded' && row.passed !== null && row.passed !== undefined && (
