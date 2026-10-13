@@ -45,6 +45,8 @@ export function asList(value) {
   if (Array.isArray(value)) return value
   if (Array.isArray(value?.data)) return value.data
   if (Array.isArray(value?.data?.data)) return value.data.data
+  // Envelope keys some endpoints use instead of `data` (e.g. exam grading rows).
+  if (Array.isArray(value?.attempts)) return value.attempts
   return []
 }
 
