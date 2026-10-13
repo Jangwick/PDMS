@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import Modal from '../ui/Modal'
 import ModuleMaterials from './ModuleMaterials'
-import VideoEmbed from './VideoEmbed'
+import VideoEmbed, { TakeExamLink } from './VideoEmbed'
 import { youtubeId } from '../../lib/learning'
 import { api } from '../../lib/api'
 import { apiError } from '../../lib/exams'
@@ -49,7 +49,7 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
             </span>
           )}
         </p>
-        {canManage && (
+        {canManage ? (
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => { setGenerateDone(null); setGenerating(true) }} className="inline-flex items-center gap-2 rounded-lg border border-brand-blue bg-blue-50 px-3 py-2 text-xs font-semibold text-brand-blue hover:bg-blue-100">
               <i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true" />Generate with AI
@@ -58,6 +58,10 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
               <i className="fa-solid fa-plus" aria-hidden="true" />Add module
             </button>
           </div>
+        ) : (
+          // Employees browsing the catalog get the exam CTA too — it resolves
+          // to "Take the exam" or a locked "finish the course" hint by itself.
+          <TakeExamLink courseId={course.id} />
         )}
       </div>
 

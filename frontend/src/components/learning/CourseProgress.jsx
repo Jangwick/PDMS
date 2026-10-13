@@ -128,7 +128,7 @@ export default function CourseProgress({ enrollmentId }) {
                         <summary className="cursor-pointer text-xs font-semibold text-brand-blue">Lesson material</summary>
                         {lesson.content && <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">{lesson.content}</p>}
                         {lesson.video_url && (youtubeId(lesson.video_url)
-                          ? <VideoEmbed url={lesson.video_url} watchKey={lesson.id} />
+                          ? <VideoEmbed url={lesson.video_url} watchKey={lesson.id} onEnded={() => !done && complete.mutate(lesson.id)} />
                           : <a href={lesson.video_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-blue hover:underline"><i className="fa-solid fa-circle-play" aria-hidden="true" />Watch the video</a>)}
                       </details>
                     )}
