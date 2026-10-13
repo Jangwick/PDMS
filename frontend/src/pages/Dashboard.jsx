@@ -54,6 +54,8 @@ export default function Dashboard() {
   const roleNames = (Array.isArray(roles) ? roles : []).map((role) => (typeof role === 'string' ? role : role?.name))
   // A trainer without Admin rights gets their own dashboard instead of this one.
   const isTrainerOnly = roleNames.includes('Trainer') && !roleNames.includes('Admin')
+  // The hero shortcuts are management actions — hide them from employees.
+  const isEmployeeOnly = roleNames.includes('Employee') && !roleNames.includes('Admin') && !roleNames.includes('Trainer')
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['dashboard'],
@@ -97,14 +99,16 @@ export default function Dashboard() {
                 {today}
               </p>
             </div>
-            <nav className="flex flex-wrap gap-2" aria-label="Dashboard shortcuts">
-              {quickLinks.map((item) => (
-                <Link key={item.to} to={item.to} className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:border-white/25 hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-blue-300">
-                  <i className={`fa-solid ${item.icon}`} aria-hidden="true" />
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
+            {!isEmployeeOnly && (
+              <nav className="flex flex-wrap gap-2" aria-label="Dashboard shortcuts">
+                {quickLinks.map((item) => (
+                  <Link key={item.to} to={item.to} className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white transition hover:border-white/25 hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-blue-300">
+                    <i className={`fa-solid ${item.icon}`} aria-hidden="true" />
+                    {item.label}
+                  </Link>
+                ))}
+              </nav>
+            )}
           </div>
         </section>
 
