@@ -16,15 +16,10 @@ export default function MainLayout({ children }) {
           <div className="mx-auto w-full min-w-0 max-w-7xl">
             {children}
 
-            <footer className="mt-8 flex flex-col items-center justify-between gap-4 border-t border-slate-200 pb-2 pt-4 md:flex-row">
-              <p className="text-center text-xs text-slate-500 md:text-left">
+            <footer className="mt-8 flex justify-center border-t border-slate-200 pb-2 pt-4">
+              <p className="text-center text-xs text-slate-500">
                 &copy; {new Date().getFullYear()} Archon Nell. All rights reserved.
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-slate-500">
-                <a className="hover:text-brand-blue" href="#">Privacy Policy</a>
-                <a className="hover:text-brand-blue" href="#">Terms of Service</a>
-                <a className="hover:text-brand-blue" href="#">Help Center</a>
-              </div>
             </footer>
           </div>
         </main>
