@@ -10,7 +10,7 @@ use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 /**
- * Panel demo: skill ratings for the seeded @example.com employees — the
+ * Panel demo: skill ratings for the seeded @pdms.ph employees — the
  * Competency page's skill table, the suggested competency level and the ML
  * skills_avg feature all read employee_skills, which the base seeders leave
  * empty. Each employee gets a deterministic 4–8 skills at levels 1–5 that
@@ -39,7 +39,7 @@ class SkillsDemoSeeder extends Seeder
         }
 
         $written = 0;
-        Employee::whereHas('user', fn ($q) => $q->where('email', 'like', '%@example.com'))
+        Employee::whereHas('user', fn ($q) => $q->where('email', 'like', '%@pdms.ph'))
             ->orderBy('id')
             ->get()
             ->each(function (Employee $employee) use ($skills, $assessor, &$written) {

@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
  * calculated from, creates one automatic KPI per source and gives every KPI
  * a history to show.
  *
- * It only adds rows, only for the seeded @example.com accounts, and skips
+ * It only adds rows, only for the seeded @pdms.ph accounts, and skips
  * anything that already has data, so it can be run again safely:
  *
  *   php artisan db:seed --class=KpiDemoSeeder
@@ -59,7 +59,7 @@ class KpiDemoSeeder extends Seeder
             $now = CarbonImmutable::now();
             $employees = DB::table('employees')
                 ->join('users', 'users.id', '=', 'employees.user_id')
-                ->where('users.email', 'like', '%@example.com')
+                ->where('users.email', 'like', '%@pdms.ph')
                 ->orderBy('employees.id')
                 ->get(['employees.id', 'employees.department_id']);
             $ids = $employees->pluck('id');
@@ -194,7 +194,7 @@ class KpiDemoSeeder extends Seeder
         }
 
         $assessed = DB::table('employee_competencies')->whereIn('employee_id', $ids)->distinct()->pluck('employee_id');
-        $assessor = DB::table('users')->where('email', 'hr.admin@example.com')->value('id');
+        $assessor = DB::table('users')->where('email', 'hr.admin@pdms.ph')->value('id');
 
         $rows = [];
         foreach ($ids->diff($assessed) as $employeeId) {

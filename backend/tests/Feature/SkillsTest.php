@@ -38,17 +38,17 @@ class SkillsTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
-        $this->admin = User::factory()->create(['email' => 'admin@example.com']);
+        $this->admin = User::factory()->create(['email' => 'admin@pdms.ph']);
         $this->admin->assignRole('Admin');
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
 
-        $this->employeeUser = User::factory()->create(['name' => 'Skill Owner', 'email' => 'owner@example.com']);
+        $this->employeeUser = User::factory()->create(['name' => 'Skill Owner', 'email' => 'owner@pdms.ph']);
         $this->employeeUser->assignRole('Employee');
         $this->owner = $this->employeeFor($this->employeeUser, 'EMP-001');
 
-        $this->otherUser = User::factory()->create(['name' => 'Other Person', 'email' => 'other@example.com']);
+        $this->otherUser = User::factory()->create(['name' => 'Other Person', 'email' => 'other@pdms.ph']);
         $this->otherUser->assignRole('Employee');
         $this->other = $this->employeeFor($this->otherUser, 'EMP-002');
 

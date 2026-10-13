@@ -18,9 +18,9 @@ class LoginLockoutTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const RIGHT = ['email' => 'user@example.com', 'password' => 'secret-password'];
+    private const RIGHT = ['email' => 'user@pdms.ph', 'password' => 'secret-password'];
 
-    private const WRONG = ['email' => 'user@example.com', 'password' => 'not-it'];
+    private const WRONG = ['email' => 'user@pdms.ph', 'password' => 'not-it'];
 
     private User $user;
 
@@ -28,7 +28,7 @@ class LoginLockoutTest extends TestCase
     {
         parent::setUp();
 
-        $this->user = User::factory()->create(['email' => 'user@example.com', 'password' => Hash::make('secret-password')]);
+        $this->user = User::factory()->create(['email' => 'user@pdms.ph', 'password' => Hash::make('secret-password')]);
         $this->travelTo('2026-10-03 08:00:00');
     }
 
@@ -106,10 +106,10 @@ class LoginLockoutTest extends TestCase
     public function test_the_count_is_per_sign_in_email_whatever_its_case_and_whether_or_not_an_account_uses_it(): void
     {
         foreach (range(1, 5) as $attempt) {
-            $this->postJson('/api/login', ['email' => 'Nobody@Example.com', 'password' => 'x'])->assertUnauthorized();
+            $this->postJson('/api/login', ['email' => 'Nobody@Pdms.ph', 'password' => 'x'])->assertUnauthorized();
         }
         // An email no account uses locks exactly like a real one, so a lock gives nothing away.
-        $this->postJson('/api/login', ['email' => 'nobody@example.com', 'password' => 'x'])->assertStatus(429);
+        $this->postJson('/api/login', ['email' => 'nobody@pdms.ph', 'password' => 'x'])->assertStatus(429);
 
         // Someone else's failures do not lock this account.
         $this->postJson('/api/login', self::RIGHT)->assertOk();
@@ -148,7 +148,7 @@ class LoginLockoutTest extends TestCase
         }
         $this->postJson('/api/login', self::RIGHT)->assertStatus(429);
 
-        $this->artisan('pdms:unlock USER@example.com')->expectsOutputToContain('is unlocked')->assertExitCode(0);
+        $this->artisan('pdms:unlock USER@pdms.ph')->expectsOutputToContain('is unlocked')->assertExitCode(0);
         $this->postJson('/api/login', self::RIGHT)->assertOk();
     }
 }

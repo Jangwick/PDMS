@@ -29,9 +29,9 @@ class ArchiveSuccessionPositionsTest extends TestCase
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineering Manager', 'code' => 'ENG-MGR']);
-        $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@example.com', 'password' => 'password']);
+        $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@pdms.ph', 'password' => 'password']);
         $this->admin->assignRole('Admin');
-        $this->employee = User::create(['name' => 'Emp', 'email' => 'emp@example.com', 'password' => 'password']);
+        $this->employee = User::create(['name' => 'Emp', 'email' => 'emp@pdms.ph', 'password' => 'password']);
         $this->employee->assignRole('Employee');
     }
 

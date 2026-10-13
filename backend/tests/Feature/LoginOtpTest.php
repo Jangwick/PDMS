@@ -18,7 +18,7 @@ class LoginOtpTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const LOGIN = ['email' => 'admin@example.com', 'password' => 'secret-password'];
+    private const LOGIN = ['email' => 'admin@pdms.ph', 'password' => 'secret-password'];
 
     private User $admin;
 
@@ -27,7 +27,7 @@ class LoginOtpTest extends TestCase
         parent::setUp();
 
         Role::create(['name' => 'Admin', 'guard_name' => 'web']);
-        $this->admin = User::factory()->create(['email' => 'admin@example.com', 'password' => Hash::make('secret-password')]);
+        $this->admin = User::factory()->create(['email' => 'admin@pdms.ph', 'password' => Hash::make('secret-password')]);
         $this->admin->assignRole('Admin');
         $this->admin->forceFill(['otp_email' => 'owner@gmail.com'])->save();
 
@@ -47,7 +47,7 @@ class LoginOtpTest extends TestCase
         $code = $this->sentCode('owner@gmail.com');
 
         // The sign-in email and password are what they were; only the code goes to the other mailbox.
-        $this->assertSame('admin@example.com', $this->admin->fresh()->email);
+        $this->assertSame('admin@pdms.ph', $this->admin->fresh()->email);
         $this->assertSame(0, $this->admin->tokens()->count());
 
         $wrong = $code === '000000' ? '000001' : '000000';
@@ -57,7 +57,7 @@ class LoginOtpTest extends TestCase
 
         $this->postJson('/api/login/otp', ['challenge' => $challenge, 'code' => $code])
             ->assertOk()
-            ->assertJsonPath('user.email', 'admin@example.com')
+            ->assertJsonPath('user.email', 'admin@pdms.ph')
             ->assertJsonPath('user.roles.0', 'Admin')
             ->assertJsonStructure(['token']);
 
@@ -69,21 +69,21 @@ class LoginOtpTest extends TestCase
 
     public function test_wrong_password_never_sends_a_code_and_accounts_without_a_verification_email_sign_in_as_before(): void
     {
-        $this->postJson('/api/login', ['email' => 'admin@example.com', 'password' => 'not-it'])->assertUnauthorized();
+        $this->postJson('/api/login', ['email' => 'admin@pdms.ph', 'password' => 'not-it'])->assertUnauthorized();
         Mail::assertNothingSent();
 
-        User::factory()->create(['email' => 'plain@example.com', 'password' => Hash::make('secret-password')]);
-        $this->postJson('/api/login', ['email' => 'plain@example.com', 'password' => 'secret-password'])->assertOk()->assertJsonStructure(['token']);
+        User::factory()->create(['email' => 'plain@pdms.ph', 'password' => Hash::make('secret-password')]);
+        $this->postJson('/api/login', ['email' => 'plain@pdms.ph', 'password' => 'secret-password'])->assertOk()->assertJsonStructure(['token']);
         Mail::assertNothingSent();
 
         // "all" asks everyone, sending to the sign-in email when nothing else is attached.
         config(['app.login_otp' => 'all']);
-        $this->postJson('/api/login', ['email' => 'plain@example.com', 'password' => 'secret-password'])->assertOk()->assertJsonPath('otp_required', true);
-        $this->sentCode('plain@example.com');
+        $this->postJson('/api/login', ['email' => 'plain@pdms.ph', 'password' => 'secret-password'])->assertOk()->assertJsonPath('otp_required', true);
+        $this->sentCode('plain@pdms.ph');
 
         // "off" asks nobody at all — it is the bypass for when no mailer is running.
         config(['app.login_otp' => 'off']);
-        $this->postJson('/api/login', ['email' => 'plain@example.com', 'password' => 'secret-password'])->assertOk()->assertJsonStructure(['token']);
+        $this->postJson('/api/login', ['email' => 'plain@pdms.ph', 'password' => 'secret-password'])->assertOk()->assertJsonStructure(['token']);
         $this->postJson('/api/login', self::LOGIN)->assertOk()->assertJsonStructure(['token'])->assertJsonMissingPath('otp_required');
     }
 
@@ -141,15 +141,15 @@ class LoginOtpTest extends TestCase
     {
         $password = $this->admin->password;
 
-        $this->artisan('pdms:otp-email admin@example.com second@gmail.com')->assertExitCode(0);
+        $this->artisan('pdms:otp-email admin@pdms.ph second@gmail.com')->assertExitCode(0);
         $this->assertSame('second@gmail.com', $this->admin->fresh()->otp_email);
-        $this->assertSame(['admin@example.com', $password], [$this->admin->fresh()->email, $this->admin->fresh()->password]);
+        $this->assertSame(['admin@pdms.ph', $password], [$this->admin->fresh()->email, $this->admin->fresh()->password]);
 
-        $this->artisan('pdms:otp-email admin@example.com')->assertExitCode(0);
+        $this->artisan('pdms:otp-email admin@pdms.ph')->assertExitCode(0);
         $this->assertNull($this->admin->fresh()->otp_email);
 
-        $this->artisan('pdms:otp-email nobody@example.com x@gmail.com')->assertExitCode(1);
-        $this->artisan('pdms:otp-email admin@example.com not-an-email')->assertExitCode(1);
+        $this->artisan('pdms:otp-email nobody@pdms.ph x@gmail.com')->assertExitCode(1);
+        $this->artisan('pdms:otp-email admin@pdms.ph not-an-email')->assertExitCode(1);
     }
 
     /** The code in the email that went to this address. */

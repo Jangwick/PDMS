@@ -23,9 +23,9 @@ class ArchiveTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
-        $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@example.com', 'password' => 'password']);
+        $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@pdms.ph', 'password' => 'password']);
         $this->admin->assignRole('Admin');
-        $this->employee = User::create(['name' => 'Emp', 'email' => 'emp@example.com', 'password' => 'password']);
+        $this->employee = User::create(['name' => 'Emp', 'email' => 'emp@pdms.ph', 'password' => 'password']);
         $this->employee->assignRole('Employee');
     }
 

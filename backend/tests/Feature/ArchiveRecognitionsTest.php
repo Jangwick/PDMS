@@ -32,10 +32,10 @@ class ArchiveRecognitionsTest extends TestCase
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $this->admin = $this->userWithRole('Admin', 'admin@example.com');
-        $this->employeeUser = $this->userWithRole('Employee', 'emp@example.com');
-        $this->giver = $this->employee('Giver', 'giver@example.com', 'EMP-001');
-        $this->receiver = $this->employee('Receiver', 'receiver@example.com', 'EMP-002');
+        $this->admin = $this->userWithRole('Admin', 'admin@pdms.ph');
+        $this->employeeUser = $this->userWithRole('Employee', 'emp@pdms.ph');
+        $this->giver = $this->employee('Giver', 'giver@pdms.ph', 'EMP-001');
+        $this->receiver = $this->employee('Receiver', 'receiver@pdms.ph', 'EMP-002');
     }
 
     public function test_archive_hides_from_list_and_show_until_restored(): void

@@ -35,12 +35,12 @@ class NotificationDispatchTest extends TestCase
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $this->manager = $this->userWithRole('Admin', 'manager@example.com');
+        $this->manager = $this->userWithRole('Admin', 'manager@pdms.ph');
     }
 
     public function test_creating_performance_review_sends_notification_to_employee(): void
     {
-        $employee = $this->employee('Review Owner', 'owner@example.com', 'EMP-001');
+        $employee = $this->employee('Review Owner', 'owner@pdms.ph', 'EMP-001');
         $cycle = PerformanceCycle::create([
             'name' => 'Q3 2026',
             'start_date' => '2026-07-01',
@@ -67,8 +67,8 @@ class NotificationDispatchTest extends TestCase
 
     public function test_creating_recognition_sends_notification_to_recipient(): void
     {
-        $from = $this->employee('From Employee', 'from@example.com', 'EMP-002');
-        $to = $this->employee('To Employee', 'to@example.com', 'EMP-003');
+        $from = $this->employee('From Employee', 'from@pdms.ph', 'EMP-002');
+        $to = $this->employee('To Employee', 'to@pdms.ph', 'EMP-003');
         $category = RecognitionCategory::create(['name' => 'Teamwork', 'description' => 'Teamwork']);
 
         $this->withToken($this->manager->createToken('api')->plainTextToken)
@@ -93,7 +93,7 @@ class NotificationDispatchTest extends TestCase
 
     public function test_enrolling_employee_in_course_sends_notification(): void
     {
-        $employee = $this->employee('Learner', 'learner@example.com', 'EMP-004');
+        $employee = $this->employee('Learner', 'learner@pdms.ph', 'EMP-004');
         $course = Course::create([
             'title' => 'Leadership Essentials',
             'description' => 'Leadership course',
@@ -119,7 +119,7 @@ class NotificationDispatchTest extends TestCase
 
     public function test_marking_training_attendance_sends_notification_to_employee(): void
     {
-        $employee = $this->employee('Trainee', 'trainee@example.com', 'EMP-005');
+        $employee = $this->employee('Trainee', 'trainee@pdms.ph', 'EMP-005');
         $training = Training::create([
             'title' => 'Safety Training',
             'description' => 'Safety',

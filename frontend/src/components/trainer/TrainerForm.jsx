@@ -82,7 +82,7 @@ export default function TrainerForm({ form, setForm, formError, fieldErrors = {}
         </Field>
         {!editing && (
           <Field label="Email" htmlFor="trainer-email">
-            <input id="trainer-email" type="email" required maxLength={255} value={form.email} onChange={update('email')} placeholder="name@example.com" className={fieldClass} />
+            <input id="trainer-email" type="email" required maxLength={255} value={form.email} onChange={update('email')} placeholder="name@pdms.ph" className={fieldClass} />
             {errors(fieldErrors.email)}
           </Field>
         )}

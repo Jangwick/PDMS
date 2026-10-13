@@ -33,9 +33,9 @@ class AdminSecurityTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
-        $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@example.com', 'password' => 'password']);
+        $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@pdms.ph', 'password' => 'password']);
         $this->admin->assignRole('Admin');
-        $this->employee = User::create(['name' => 'Emp', 'email' => 'emp@example.com', 'password' => 'password']);
+        $this->employee = User::create(['name' => 'Emp', 'email' => 'emp@pdms.ph', 'password' => 'password']);
         $this->employee->assignRole('Employee');
     }
 
@@ -43,13 +43,13 @@ class AdminSecurityTest extends TestCase
     {
         $response = $this->postJson('/api/register', [
             'name' => 'New',
-            'email' => 'new@example.com',
+            'email' => 'new@pdms.ph',
             'password' => self::GOOD_PASSWORD,
             'password_confirmation' => self::GOOD_PASSWORD,
         ]);
 
         $this->assertContains($response->getStatusCode(), [404, 405]);
-        $this->assertDatabaseMissing('users', ['email' => 'new@example.com']);
+        $this->assertDatabaseMissing('users', ['email' => 'new@pdms.ph']);
     }
 
     public function test_login_otp_off_means_off_for_everyone_including_admins(): void
@@ -58,13 +58,13 @@ class AdminSecurityTest extends TestCase
         Mail::fake();
 
         // `off` is the no-mailer bypass: even an Admin signs in on the password alone.
-        $this->postJson('/api/login', ['email' => 'admin@example.com', 'password' => 'password'])
+        $this->postJson('/api/login', ['email' => 'admin@pdms.ph', 'password' => 'password'])
             ->assertOk()
             ->assertJsonStructure(['token'])
             ->assertJsonMissingPath('otp_required');
         Mail::assertNothingSent();
 
-        $this->postJson('/api/login', ['email' => 'emp@example.com', 'password' => 'password'])
+        $this->postJson('/api/login', ['email' => 'emp@pdms.ph', 'password' => 'password'])
             ->assertOk()
             ->assertJsonStructure(['token'])
             ->assertJsonMissingPath('otp_required');
@@ -75,13 +75,13 @@ class AdminSecurityTest extends TestCase
         config()->set('app.login_otp', 'admins');
         Mail::fake();
 
-        $this->postJson('/api/login', ['email' => 'admin@example.com', 'password' => 'password'])
+        $this->postJson('/api/login', ['email' => 'admin@pdms.ph', 'password' => 'password'])
             ->assertOk()
             ->assertJsonPath('otp_required', true)
             ->assertJsonStructure(['challenge'])
             ->assertJsonMissingPath('token');
 
-        $this->postJson('/api/login', ['email' => 'emp@example.com', 'password' => 'password'])
+        $this->postJson('/api/login', ['email' => 'emp@pdms.ph', 'password' => 'password'])
             ->assertOk()
             ->assertJsonStructure(['token'])
             ->assertJsonMissingPath('otp_required');
@@ -119,7 +119,7 @@ class AdminSecurityTest extends TestCase
         $this->assertNotNull($this->employee->password_changed_at);
         $this->assertDatabaseHas('password_histories', ['user_id' => $this->employee->id]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'password_changed', 'entity_type' => 'auth']);
-        Mail::assertSent(PasswordChangedMail::class, fn (PasswordChangedMail $mail) => $mail->hasTo('emp@example.com'));
+        Mail::assertSent(PasswordChangedMail::class, fn (PasswordChangedMail $mail) => $mail->hasTo('emp@pdms.ph'));
 
         // The other session died with the old password; this one lives on.
         $this->app['auth']->forgetGuards();
@@ -151,13 +151,13 @@ class AdminSecurityTest extends TestCase
     {
         $this->employee->forceFill(['must_change_password' => true])->save();
 
-        $this->postJson('/api/login', ['email' => 'emp@example.com', 'password' => 'password'])
+        $this->postJson('/api/login', ['email' => 'emp@pdms.ph', 'password' => 'password'])
             ->assertOk()
             ->assertJsonPath('must_change_password', true)
             ->assertJsonStructure(['token']);
 
         $this->employee->forceFill(['must_change_password' => false])->save();
-        $this->postJson('/api/login', ['email' => 'emp@example.com', 'password' => 'password'])
+        $this->postJson('/api/login', ['email' => 'emp@pdms.ph', 'password' => 'password'])
             ->assertOk()
             ->assertJsonMissingPath('must_change_password');
     }
@@ -172,39 +172,39 @@ class AdminSecurityTest extends TestCase
             ->assertOk()->assertJsonPath('data.name', 'Renamed');
 
         // A new email needs the current password first.
-        $this->withToken($token)->putJson('/api/profile', ['email' => 'new@example.com'])
+        $this->withToken($token)->putJson('/api/profile', ['email' => 'new@pdms.ph'])
             ->assertStatus(422)->assertJsonValidationErrors('current_password');
-        $this->withToken($token)->putJson('/api/profile', ['email' => 'new@example.com', 'current_password' => 'nope'])
+        $this->withToken($token)->putJson('/api/profile', ['email' => 'new@pdms.ph', 'current_password' => 'nope'])
             ->assertStatus(422)->assertJsonValidationErrors('current_password');
 
-        $response = $this->withToken($token)->putJson('/api/profile', ['email' => 'new@example.com', 'current_password' => 'password'])
+        $response = $this->withToken($token)->putJson('/api/profile', ['email' => 'new@pdms.ph', 'current_password' => 'password'])
             ->assertOk()
             ->assertJsonPath('email_confirmation_required', true)
-            ->assertJsonPath('sent_to', 'ne**@example.com')
+            ->assertJsonPath('sent_to', 'ne**@pdms.ph')
             ->assertJsonPath('expires_in', 600);
         $challenge = $response->json('challenge');
 
         // The address has not moved yet: the code to the new mailbox has to come back first.
-        $this->assertSame('emp@example.com', $this->employee->fresh()->email);
+        $this->assertSame('emp@pdms.ph', $this->employee->fresh()->email);
         $this->assertDatabaseHas('login_challenges', [
             'user_id' => $this->employee->id,
             'purpose' => 'email_change',
-            'pending_email' => 'new@example.com',
+            'pending_email' => 'new@pdms.ph',
         ]);
-        $code = $this->sentEmailChangeCode('new@example.com');
+        $code = $this->sentEmailChangeCode('new@pdms.ph');
 
         $wrong = $code === '000000' ? '000001' : '000000';
         $this->withToken($token)->postJson('/api/profile/email/confirm', ['challenge' => $challenge, 'code' => $wrong])
             ->assertStatus(422)
             ->assertJsonPath('message', 'That code is not correct. 4 tries left.');
-        $this->assertSame('emp@example.com', $this->employee->fresh()->email);
+        $this->assertSame('emp@pdms.ph', $this->employee->fresh()->email);
 
         $this->withToken($token)->postJson('/api/profile/email/confirm', ['challenge' => $challenge, 'code' => $code])
-            ->assertOk()->assertJsonPath('data.email', 'new@example.com');
+            ->assertOk()->assertJsonPath('data.email', 'new@pdms.ph');
 
-        $this->assertSame('new@example.com', $this->employee->fresh()->email);
+        $this->assertSame('new@pdms.ph', $this->employee->fresh()->email);
         $this->assertDatabaseCount('login_challenges', 0);
-        Mail::assertSent(EmailChangedMail::class, fn (EmailChangedMail $mail) => $mail->hasTo('emp@example.com'));
+        Mail::assertSent(EmailChangedMail::class, fn (EmailChangedMail $mail) => $mail->hasTo('emp@pdms.ph'));
     }
 
     public function test_profile_security_reports_sessions_and_password_age(): void
@@ -237,7 +237,7 @@ class AdminSecurityTest extends TestCase
         $this->withToken($adminToken)->getJson('/api/profile/security')
             ->assertOk()
             ->assertJsonPath('otp_required', true)
-            ->assertJsonPath('otp_destination', 'ad***@example.com');
+            ->assertJsonPath('otp_destination', 'ad***@pdms.ph');
 
         config()->set('app.login_otp', 'off');
         $this->withToken($adminToken)->getJson('/api/profile/security')

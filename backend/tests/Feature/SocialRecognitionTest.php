@@ -35,9 +35,9 @@ class SocialRecognitionTest extends TestCase
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $this->manager = $this->userWithRole('Admin', 'manager@example.com');
-        $this->owner = $this->employee('Owner', 'owner@example.com', 'EMP-001');
-        $this->recipient = $this->employee('Recipient', 'recipient@example.com', 'EMP-002');
+        $this->manager = $this->userWithRole('Admin', 'manager@pdms.ph');
+        $this->owner = $this->employee('Owner', 'owner@pdms.ph', 'EMP-001');
+        $this->recipient = $this->employee('Recipient', 'recipient@pdms.ph', 'EMP-002');
         $this->badge = Badge::create(['name' => 'Star', 'description' => 'Great work', 'points' => 10]);
         $this->category = RecognitionCategory::create(['name' => 'Teamwork', 'description' => 'Working together', 'points' => 5]);
     }
@@ -116,7 +116,7 @@ class SocialRecognitionTest extends TestCase
         $grant = ['to_employee_id' => $this->recipient->id, 'badge_id' => $this->badge->id, 'status' => 'approved'];
         $admin = Employee::create(['user_id' => $this->manager->id, 'department_id' => $this->department->id, 'job_position_id' => $this->position->id, 'employee_code' => 'EMP-ADM', 'hire_date' => '2024-01-15', 'status' => 'active']);
         // Every user is created before the first request: the guard keeps whoever it resolved last.
-        $profileless = $this->userWithRole('Admin', 'second.admin@example.com');
+        $profileless = $this->userWithRole('Admin', 'second.admin@pdms.ph');
         $this->withToken($this->manager->createToken('api')->plainTextToken);
 
         // The badge lends its name and points; a grant needs no approval step.

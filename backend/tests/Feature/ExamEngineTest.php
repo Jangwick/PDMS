@@ -42,11 +42,11 @@ class ExamEngineTest extends TestCase
         $department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $position = JobPosition::create(['department_id' => $department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
 
-        $this->admin = $this->userWithRole('Admin', 'admin@example.com');
-        $this->trainer = $this->userWithRole('Trainer', 'trainer@example.com');
-        $this->otherTrainer = $this->userWithRole('Trainer', 'trainer.two@example.com');
-        $this->alice = $this->employee('Alice Reyes', 'alice@example.com', 'EMP-001', $department, $position);
-        $this->bob = $this->employee('Bob Cruz', 'bob@example.com', 'EMP-002', $department, $position);
+        $this->admin = $this->userWithRole('Admin', 'admin@pdms.ph');
+        $this->trainer = $this->userWithRole('Trainer', 'trainer@pdms.ph');
+        $this->otherTrainer = $this->userWithRole('Trainer', 'trainer.two@pdms.ph');
+        $this->alice = $this->employee('Alice Reyes', 'alice@pdms.ph', 'EMP-001', $department, $position);
+        $this->bob = $this->employee('Bob Cruz', 'bob@pdms.ph', 'EMP-002', $department, $position);
 
         $this->training = Training::create(['title' => 'Workplace Safety', 'trainer_id' => $this->trainer->id]);
         $this->course = Course::create(['title' => 'Safety Basics', 'is_published' => true, 'created_by' => $this->admin->id, 'trainer_id' => $this->trainer->id]);

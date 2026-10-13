@@ -36,8 +36,8 @@ class ReportsTest extends TestCase
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $this->manager = $this->userWithRole('Admin', 'manager@example.com');
-        $this->employee = $this->employee('Employee', 'employee@example.com', 'EMP-001');
+        $this->manager = $this->userWithRole('Admin', 'manager@pdms.ph');
+        $this->employee = $this->employee('Employee', 'employee@pdms.ph', 'EMP-001');
 
         Goal::create(['employee_id' => $this->employee->id, 'manager_id' => $this->manager->id, 'created_by' => $this->manager->id, 'title' => 'Goal 1', 'status' => 'active', 'description' => 'Desc', 'due_date' => '2026-12-31']);
         $cycle = PerformanceCycle::create(['name' => 'Q1 2026', 'title' => 'Q1 2026', 'created_by' => $this->manager->id, 'start_date' => '2026-01-01', 'end_date' => '2026-03-31', 'status' => 'active']);
@@ -84,7 +84,7 @@ class ReportsTest extends TestCase
     public function test_employee_dashboard_activities_only_cover_themselves(): void
     {
         // Someone else's goal and recognition must not leak into the feed.
-        $other = $this->employee('Other Person', 'other@example.com', 'EMP-002');
+        $other = $this->employee('Other Person', 'other@pdms.ph', 'EMP-002');
         Goal::create(['employee_id' => $other->id, 'manager_id' => $this->manager->id, 'created_by' => $this->manager->id, 'title' => 'Not yours', 'status' => 'active']);
         $category = RecognitionCategory::first();
         Recognition::create(['from_employee_id' => $other->id, 'to_employee_id' => $other->id, 'recognition_category_id' => $category->id, 'title' => 'Theirs', 'status' => 'approved', 'points' => 5, 'recognized_at' => now()]);

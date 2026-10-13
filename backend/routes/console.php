@@ -9,8 +9,8 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// php artisan pdms:otp-email admin@example.com me@gmail.com   attach
-// php artisan pdms:otp-email admin@example.com                detach
+// php artisan pdms:otp-email admin@pdms.ph me@gmail.com   attach
+// php artisan pdms:otp-email admin@pdms.ph                detach
 Artisan::command('pdms:otp-email {login : The sign-in email of the account} {email? : Where its sign-in codes go; leave out to detach}', function () {
     $user = User::where('email', $this->argument('login'))->first();
     if (! $user) {
@@ -34,7 +34,7 @@ Artisan::command('pdms:otp-email {login : The sign-in email of the account} {ema
     return 0;
 })->purpose('Attach or detach the email an account receives its sign-in codes at');
 
-// php artisan pdms:unlock admin@example.com
+// php artisan pdms:unlock admin@pdms.ph
 Artisan::command('pdms:unlock {email : The sign-in email to unlock}', function () {
     $locked = LoginLockout::secondsLeft($this->argument('email')) > 0;
     LoginLockout::clear($this->argument('email'));

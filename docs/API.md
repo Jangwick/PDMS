@@ -418,7 +418,7 @@ Authentication errors return `401 Unauthorized`. Validation errors return `422 U
 ```bash
 curl -X POST http://localhost:8000/api/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"hr.admin@example.com","password":"password"}'
+  -d '{"email":"hr.admin@pdms.ph","password":"password"}'
 ```
 
 ## Example authenticated request

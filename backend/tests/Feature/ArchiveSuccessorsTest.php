@@ -34,10 +34,10 @@ class ArchiveSuccessorsTest extends TestCase
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineering Manager', 'code' => 'ENG-MGR']);
-        $this->admin = $this->userWithRole('Admin', 'admin@example.com');
-        $this->employeeUser = $this->userWithRole('Employee', 'emp@example.com');
-        $this->candidate = $this->employee('Candidate', 'candidate@example.com', 'EMP-001');
-        $this->otherCandidate = $this->employee('Other', 'other@example.com', 'EMP-002');
+        $this->admin = $this->userWithRole('Admin', 'admin@pdms.ph');
+        $this->employeeUser = $this->userWithRole('Employee', 'emp@pdms.ph');
+        $this->candidate = $this->employee('Candidate', 'candidate@pdms.ph', 'EMP-001');
+        $this->otherCandidate = $this->employee('Other', 'other@pdms.ph', 'EMP-002');
         $this->successionPosition = SuccessionPosition::create([
             'job_position_id' => $this->position->id,
             'is_critical' => true,

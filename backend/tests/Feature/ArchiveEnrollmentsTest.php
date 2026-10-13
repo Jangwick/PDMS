@@ -32,9 +32,9 @@ class ArchiveEnrollmentsTest extends TestCase
         $department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $position = JobPosition::create(['department_id' => $department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
 
-        $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@example.com', 'password' => 'password']);
+        $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@pdms.ph', 'password' => 'password']);
         $this->admin->assignRole('Admin');
-        $this->employeeUser = User::create(['name' => 'Emp', 'email' => 'emp@example.com', 'password' => 'password']);
+        $this->employeeUser = User::create(['name' => 'Emp', 'email' => 'emp@pdms.ph', 'password' => 'password']);
         $this->employeeUser->assignRole('Employee');
         $this->employee = Employee::create([
             'user_id' => $this->employeeUser->id,

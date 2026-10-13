@@ -35,9 +35,9 @@ class EmployeeManagementTest extends TestCase
 
     public function test_employee_directory_combines_filters_and_returns_summary(): void
     {
-        $viewer = $this->userWithRole('Employee', 'viewer@example.com');
-        $match = $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001', $this->engineering, $this->engineer, 'active');
-        $this->employee('Bob Sales', 'bob@example.com', 'EMP-002', $this->sales, $this->salesRep, 'inactive');
+        $viewer = $this->userWithRole('Employee', 'viewer@pdms.ph');
+        $match = $this->employee('Alice Engineer', 'alice@pdms.ph', 'EMP-001', $this->engineering, $this->engineer, 'active');
+        $this->employee('Bob Sales', 'bob@pdms.ph', 'EMP-002', $this->sales, $this->salesRep, 'inactive');
 
         $response = $this->withToken($viewer->createToken('api')->plainTextToken)
             ->getJson('/api/employees?search=Alice&department_id='.$this->engineering->id.'&status=active');
@@ -53,8 +53,8 @@ class EmployeeManagementTest extends TestCase
 
     public function test_regular_employee_cannot_bulk_update_status(): void
     {
-        $viewer = $this->userWithRole('Employee', 'viewer@example.com');
-        $employee = $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001', $this->engineering, $this->engineer, 'active');
+        $viewer = $this->userWithRole('Employee', 'viewer@pdms.ph');
+        $employee = $this->employee('Alice Engineer', 'alice@pdms.ph', 'EMP-001', $this->engineering, $this->engineer, 'active');
 
         $this->withToken($viewer->createToken('api')->plainTextToken)
             ->patchJson('/api/employees/bulk-status', [
@@ -68,9 +68,9 @@ class EmployeeManagementTest extends TestCase
 
     public function test_hr_admin_can_bulk_update_employee_statuses(): void
     {
-        $admin = $this->userWithRole('Admin', 'admin@example.com');
-        $first = $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001', $this->engineering, $this->engineer, 'active');
-        $second = $this->employee('Bob Sales', 'bob@example.com', 'EMP-002', $this->sales, $this->salesRep, 'active');
+        $admin = $this->userWithRole('Admin', 'admin@pdms.ph');
+        $first = $this->employee('Alice Engineer', 'alice@pdms.ph', 'EMP-001', $this->engineering, $this->engineer, 'active');
+        $second = $this->employee('Bob Sales', 'bob@pdms.ph', 'EMP-002', $this->sales, $this->salesRep, 'active');
 
         $this->withToken($admin->createToken('api')->plainTextToken)
             ->patchJson('/api/employees/bulk-status', [
@@ -86,8 +86,8 @@ class EmployeeManagementTest extends TestCase
 
     public function test_archiving_employee_also_deactivates_linked_user_account(): void
     {
-        $admin = $this->userWithRole('Admin', 'admin@example.com');
-        $employee = $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001', $this->engineering, $this->engineer, 'active');
+        $admin = $this->userWithRole('Admin', 'admin@pdms.ph');
+        $employee = $this->employee('Alice Engineer', 'alice@pdms.ph', 'EMP-001', $this->engineering, $this->engineer, 'active');
         $userId = $employee->user_id;
 
         $this->withToken($admin->createToken('api')->plainTextToken)
@@ -101,10 +101,10 @@ class EmployeeManagementTest extends TestCase
 
     public function test_csv_export_respects_employee_filters(): void
     {
-        $admin = $this->userWithRole('Admin', 'admin@example.com');
-        $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001', $this->engineering, $this->engineer, 'active');
-        $this->employee('=2+2', 'formula@example.com', 'EMP-003', $this->engineering, $this->engineer, 'active');
-        $this->employee('Bob Sales', 'bob@example.com', 'EMP-002', $this->sales, $this->salesRep, 'inactive');
+        $admin = $this->userWithRole('Admin', 'admin@pdms.ph');
+        $this->employee('Alice Engineer', 'alice@pdms.ph', 'EMP-001', $this->engineering, $this->engineer, 'active');
+        $this->employee('=2+2', 'formula@pdms.ph', 'EMP-003', $this->engineering, $this->engineer, 'active');
+        $this->employee('Bob Sales', 'bob@pdms.ph', 'EMP-002', $this->sales, $this->salesRep, 'inactive');
 
         $response = $this->withToken($admin->createToken('api')->plainTextToken)
             ->get('/api/employees/export?department_id='.$this->engineering->id);

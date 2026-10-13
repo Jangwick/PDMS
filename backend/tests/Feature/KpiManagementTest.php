@@ -38,9 +38,9 @@ class KpiManagementTest extends TestCase
             'code' => 'ENG-1',
         ]);
 
-        $this->manager = User::factory()->create(['email' => 'manager@example.com']);
+        $this->manager = User::factory()->create(['email' => 'manager@pdms.ph']);
         $this->manager->assignRole('Admin');
-        $this->employeeUser = User::factory()->create(['email' => 'employee@example.com']);
+        $this->employeeUser = User::factory()->create(['email' => 'employee@pdms.ph']);
         $this->employeeUser->assignRole('Employee');
         $this->employee = Employee::create([
             'user_id' => $this->employeeUser->id,

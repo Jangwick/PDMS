@@ -9,7 +9,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Demo HR2 history for the seeded @example.com employees: one monthly
+ * Demo HR2 history for the seeded @pdms.ph employees: one monthly
  * workforce record per employee for each of the last 12 months, with
  * plausible, varied values (85–98% attendance, occasional lates and leave,
  * a rare unexcused absence), all marked source = 'demo'.
@@ -29,7 +29,7 @@ class WorkforceDemoSeeder extends Seeder
         $now = CarbonImmutable::now();
         $employeeIds = DB::table('employees')
             ->join('users', 'users.id', '=', 'employees.user_id')
-            ->where('users.email', 'like', '%@example.com')
+            ->where('users.email', 'like', '%@pdms.ph')
             ->orderBy('employees.id')
             ->pluck('employees.id');
 

@@ -27,9 +27,9 @@ class ArchiveEmployeesTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
-        $this->admin = User::factory()->create(['email' => 'admin@example.com']);
+        $this->admin = User::factory()->create(['email' => 'admin@pdms.ph']);
         $this->admin->assignRole('Admin');
-        $this->employeeUser = User::factory()->create(['email' => 'viewer@example.com']);
+        $this->employeeUser = User::factory()->create(['email' => 'viewer@pdms.ph']);
         $this->employeeUser->assignRole('Employee');
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
@@ -38,7 +38,7 @@ class ArchiveEmployeesTest extends TestCase
 
     public function test_archive_hides_employee_from_list_and_show_until_restored(): void
     {
-        $employee = $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001');
+        $employee = $this->employee('Alice Engineer', 'alice@pdms.ph', 'EMP-001');
         $token = $this->admin->createToken('api')->plainTextToken;
 
         $this->withToken($token)
@@ -59,7 +59,7 @@ class ArchiveEmployeesTest extends TestCase
 
     public function test_archived_employee_cannot_be_updated(): void
     {
-        $employee = $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001');
+        $employee = $this->employee('Alice Engineer', 'alice@pdms.ph', 'EMP-001');
         $token = $this->admin->createToken('api')->plainTextToken;
 
         $this->withToken($token)->postJson("/api/employees/{$employee->id}/archive")->assertOk();
@@ -70,7 +70,7 @@ class ArchiveEmployeesTest extends TestCase
 
     public function test_employee_role_cannot_archive_or_restore(): void
     {
-        $employee = $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001');
+        $employee = $this->employee('Alice Engineer', 'alice@pdms.ph', 'EMP-001');
         $token = $this->employeeUser->createToken('api')->plainTextToken;
 
         $this->withToken($token)->postJson("/api/employees/{$employee->id}/archive")->assertForbidden();
@@ -81,8 +81,8 @@ class ArchiveEmployeesTest extends TestCase
 
     public function test_archived_employees_are_excluded_from_the_summary(): void
     {
-        $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001');
-        $bob = $this->employee('Bob Engineer', 'bob@example.com', 'EMP-002', 'inactive');
+        $this->employee('Alice Engineer', 'alice@pdms.ph', 'EMP-001');
+        $bob = $this->employee('Bob Engineer', 'bob@pdms.ph', 'EMP-002', 'inactive');
         $token = $this->admin->createToken('api')->plainTextToken;
 
         $this->withToken($token)->getJson('/api/employees')
@@ -101,8 +101,8 @@ class ArchiveEmployeesTest extends TestCase
 
     public function test_export_excludes_archived_employees_by_default(): void
     {
-        $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001');
-        $dropped = $this->employee('Bob Engineer', 'bob@example.com', 'EMP-002');
+        $this->employee('Alice Engineer', 'alice@pdms.ph', 'EMP-001');
+        $dropped = $this->employee('Bob Engineer', 'bob@pdms.ph', 'EMP-002');
         $token = $this->admin->createToken('api')->plainTextToken;
 
         $this->withToken($token)->postJson("/api/employees/{$dropped->id}/archive")->assertOk();
@@ -117,22 +117,22 @@ class ArchiveEmployeesTest extends TestCase
 
     public function test_archiving_employee_deactivates_the_linked_login(): void
     {
-        $employee = $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001');
+        $employee = $this->employee('Alice Engineer', 'alice@pdms.ph', 'EMP-001');
         $token = $this->admin->createToken('api')->plainTextToken;
 
         $this->withToken($token)->postJson("/api/employees/{$employee->id}/archive")->assertOk();
 
         // Deactivated account: signing in answers 403, not "wrong credentials".
-        $this->postJson('/api/login', ['email' => 'alice@example.com', 'password' => 'password'])
+        $this->postJson('/api/login', ['email' => 'alice@pdms.ph', 'password' => 'password'])
             ->assertForbidden()
             ->assertJsonPath('message', 'This account is deactivated.');
 
         // A wrong password still fails the usual way — the 403 is only for real holders.
-        $this->postJson('/api/login', ['email' => 'alice@example.com', 'password' => 'nope'])
+        $this->postJson('/api/login', ['email' => 'alice@pdms.ph', 'password' => 'nope'])
             ->assertUnauthorized();
 
         $this->withToken($token)->postJson("/api/employees/{$employee->id}/restore")->assertOk();
-        $this->postJson('/api/login', ['email' => 'alice@example.com', 'password' => 'password'])->assertOk();
+        $this->postJson('/api/login', ['email' => 'alice@pdms.ph', 'password' => 'password'])->assertOk();
     }
 
     private function employee(string $name, string $email, string $code, string $status = 'active'): Employee

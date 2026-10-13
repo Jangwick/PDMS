@@ -31,7 +31,7 @@ class NotificationTest extends TestCase
 
     public function test_user_can_list_notifications(): void
     {
-        $user = $this->userWithRole('Employee', 'employee@example.com');
+        $user = $this->userWithRole('Employee', 'employee@pdms.ph');
         $notification = $this->createNotification($user, 'goal_assigned', 'New goal assigned', 'Goal details');
 
         $this->withToken($user->createToken('api')->plainTextToken)
@@ -44,7 +44,7 @@ class NotificationTest extends TestCase
 
     public function test_user_can_filter_notifications_by_read_status(): void
     {
-        $user = $this->userWithRole('Employee', 'employee@example.com');
+        $user = $this->userWithRole('Employee', 'employee@pdms.ph');
         $this->createNotification($user, 'goal_assigned', 'Unread', 'Unread details');
         $this->createNotification($user, 'recognition_received', 'Read', 'Read details', ['is_read' => true]);
 
@@ -57,7 +57,7 @@ class NotificationTest extends TestCase
 
     public function test_user_can_get_unread_count(): void
     {
-        $user = $this->userWithRole('Employee', 'employee@example.com');
+        $user = $this->userWithRole('Employee', 'employee@pdms.ph');
         $this->createNotification($user, 'goal_assigned', 'Unread', 'Details');
         $this->createNotification($user, 'recognition_received', 'Read', 'Details', ['is_read' => true]);
 
@@ -69,7 +69,7 @@ class NotificationTest extends TestCase
 
     public function test_user_can_mark_notification_as_read(): void
     {
-        $user = $this->userWithRole('Employee', 'employee@example.com');
+        $user = $this->userWithRole('Employee', 'employee@pdms.ph');
         $notification = $this->createNotification($user, 'goal_assigned', 'Unread', 'Details');
 
         $this->withToken($user->createToken('api')->plainTextToken)
@@ -83,7 +83,7 @@ class NotificationTest extends TestCase
 
     public function test_user_can_mark_all_as_read(): void
     {
-        $user = $this->userWithRole('Employee', 'employee@example.com');
+        $user = $this->userWithRole('Employee', 'employee@pdms.ph');
         $this->createNotification($user, 'goal_assigned', 'First', 'Details');
         $this->createNotification($user, 'recognition_received', 'Second', 'Details');
 
@@ -97,7 +97,7 @@ class NotificationTest extends TestCase
 
     public function test_user_can_delete_own_notification(): void
     {
-        $user = $this->userWithRole('Employee', 'employee@example.com');
+        $user = $this->userWithRole('Employee', 'employee@pdms.ph');
         $notification = $this->createNotification($user, 'goal_assigned', 'To delete', 'Details');
 
         $this->withToken($user->createToken('api')->plainTextToken)
@@ -109,8 +109,8 @@ class NotificationTest extends TestCase
 
     public function test_user_cannot_delete_another_users_notification(): void
     {
-        $user = $this->userWithRole('Employee', 'employee@example.com');
-        $other = $this->userWithRole('Employee', 'other@example.com');
+        $user = $this->userWithRole('Employee', 'employee@pdms.ph');
+        $other = $this->userWithRole('Employee', 'other@pdms.ph');
         $notification = $this->createNotification($other, 'goal_assigned', 'Other', 'Details');
 
         $this->withToken($user->createToken('api')->plainTextToken)
@@ -120,8 +120,8 @@ class NotificationTest extends TestCase
 
     public function test_creating_goal_sends_notification_to_employee(): void
     {
-        $manager = $this->userWithRole('Admin', 'manager@example.com');
-        $employee = $this->employee('Employee One', 'emp1@example.com');
+        $manager = $this->userWithRole('Admin', 'manager@pdms.ph');
+        $employee = $this->employee('Employee One', 'emp1@pdms.ph');
 
         $this->withToken($manager->createToken('api')->plainTextToken)
             ->postJson('/api/goals', [

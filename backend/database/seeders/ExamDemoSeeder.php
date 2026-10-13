@@ -22,7 +22,7 @@ class ExamDemoSeeder extends Seeder
 
     public function run(): void
     {
-        $trainer = User::where('email', 'trainer.one@example.com')->first();
+        $trainer = User::where('email', 'trainer.one@pdms.ph')->first();
         $training = ($trainer ? Training::where('trainer_id', $trainer->id)->first() : null)
             ?? Training::first();
         if (! $training) {
@@ -112,7 +112,7 @@ class ExamDemoSeeder extends Seeder
 
         // One graded attempt so a fresh demo shows the exam engine's output,
         // not just the paper. Idempotent on (exam, employee, attempt_no).
-        $employee = Employee::whereHas('user', fn ($q) => $q->where('email', 'employee.one@example.com'))->first()
+        $employee = Employee::whereHas('user', fn ($q) => $q->where('email', 'employee.one@pdms.ph'))->first()
             ?? Employee::first();
         if ($employee) {
             $answers = ['_order' => $exam->questions()->orderBy('sort_order')->pluck('id')->all()];

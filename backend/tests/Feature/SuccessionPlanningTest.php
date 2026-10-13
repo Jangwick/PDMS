@@ -32,9 +32,9 @@ class SuccessionPlanningTest extends TestCase
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineering Manager', 'code' => 'ENG-MGR']);
-        $this->manager = $this->userWithRole('Admin', 'manager@example.com');
-        $this->owner = $this->employee('Owner', 'owner@example.com', 'EMP-001');
-        $this->candidate = $this->employee('Candidate', 'candidate@example.com', 'EMP-002');
+        $this->manager = $this->userWithRole('Admin', 'manager@pdms.ph');
+        $this->owner = $this->employee('Owner', 'owner@pdms.ph', 'EMP-001');
+        $this->candidate = $this->employee('Candidate', 'candidate@pdms.ph', 'EMP-002');
     }
 
     public function test_manager_can_list_and_filter_succession_positions_with_summary(): void

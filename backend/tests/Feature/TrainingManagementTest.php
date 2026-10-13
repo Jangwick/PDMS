@@ -33,9 +33,9 @@ class TrainingManagementTest extends TestCase
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $this->manager = $this->userWithRole('Admin', 'manager@example.com');
-        $this->owner = $this->employee('Training Owner', 'owner@example.com', 'EMP-001');
-        $this->otherEmployee = $this->employee('Other Employee', 'other@example.com', 'EMP-002');
+        $this->manager = $this->userWithRole('Admin', 'manager@pdms.ph');
+        $this->owner = $this->employee('Training Owner', 'owner@pdms.ph', 'EMP-001');
+        $this->otherEmployee = $this->employee('Other Employee', 'other@pdms.ph', 'EMP-002');
     }
 
     public function test_manager_can_list_and_filter_trainings_with_summary(): void

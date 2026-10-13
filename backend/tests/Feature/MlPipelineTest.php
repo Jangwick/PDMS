@@ -79,8 +79,8 @@ class MlPipelineTest extends TestCase
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $this->admin = $this->userWithRole('Admin', 'admin@example.com');
-        $this->employeeUser = $this->userWithRole('Employee', 'employee@example.com');
+        $this->admin = $this->userWithRole('Admin', 'admin@pdms.ph');
+        $this->employeeUser = $this->userWithRole('Employee', 'employee@pdms.ph');
         $this->employee = Employee::create([
             'user_id' => $this->employeeUser->id,
             'department_id' => $this->department->id,

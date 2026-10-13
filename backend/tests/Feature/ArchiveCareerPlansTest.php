@@ -31,9 +31,9 @@ class ArchiveCareerPlansTest extends TestCase
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $this->admin = $this->userWithRole('Admin', 'admin@example.com');
-        $this->employeeUser = $this->userWithRole('Employee', 'emp@example.com');
-        $this->owner = $this->employee('Owner', 'owner@example.com', 'EMP-001');
+        $this->admin = $this->userWithRole('Admin', 'admin@pdms.ph');
+        $this->employeeUser = $this->userWithRole('Employee', 'emp@pdms.ph');
+        $this->owner = $this->employee('Owner', 'owner@pdms.ph', 'EMP-001');
     }
 
     public function test_archive_hides_from_list_and_show_until_restored(): void

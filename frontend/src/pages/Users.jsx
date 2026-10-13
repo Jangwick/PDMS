@@ -496,7 +496,7 @@ export default function Users() {
                 maxLength={255}
                 value={form.email}
                 onChange={(event) => setForm({ ...form, email: event.target.value })}
-                placeholder="name@example.com"
+                placeholder="name@pdms.ph"
                 className={fieldClass}
               />
               {fieldErrors(formFieldErrors.email)}
@@ -617,7 +617,7 @@ export default function Users() {
               maxLength={255}
               value={otpEmail}
               onChange={(event) => setOtpEmail(event.target.value)}
-              placeholder="name@example.com"
+              placeholder="name@pdms.ph"
               className={fieldClass}
             />
           </Field>

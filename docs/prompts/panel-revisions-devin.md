@@ -383,7 +383,7 @@ the engine and change the target variables to match them.
   commit; plus the two objectives with the evidence that each is now met (screens, metrics, commands).
 - Seeders: `php artisan migrate --seed` on a fresh SQLite database produces a complete demo (trainer accounts, exams with
   attempts, skills, criteria, Work Ethics, vacancies with qualifications, workforce records, trained model metrics shown).
-  Demo accounts (password `password`): existing ones plus `trainer.one@example.com` (Trainer). All Admin demo accounts need the
+  Demo accounts (password `password`): existing ones plus `trainer.one@pdms.ph` (Trainer). All Admin demo accounts need the
   emailed code: in development set `MAIL_MAILER=log` and read the code from `storage/logs/laravel.log`; document this.
 
 ## 10. Definition of done for every phase

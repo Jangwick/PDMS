@@ -39,8 +39,8 @@ class EmployeeAccessTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         Http::fake(['*' => Http::response(['error' => 'no outside calls in tests'], 500)]);
 
-        $this->employee = User::where('email', 'employee.one@example.com')->firstOrFail();
-        $this->admin = User::where('email', 'hr.admin@example.com')->firstOrFail();
+        $this->employee = User::where('email', 'employee.one@pdms.ph')->firstOrFail();
+        $this->admin = User::where('email', 'hr.admin@pdms.ph')->firstOrFail();
         $this->own = $this->employee->employee->id;
     }
 

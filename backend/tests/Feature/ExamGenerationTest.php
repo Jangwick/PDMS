@@ -34,10 +34,10 @@ class ExamGenerationTest extends TestCase
         $department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $position = JobPosition::create(['department_id' => $department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
 
-        $this->admin = $this->userWithRole('Admin', 'admin@example.com');
-        $this->trainer = $this->userWithRole('Trainer', 'trainer@example.com');
-        $this->otherTrainer = $this->userWithRole('Trainer', 'trainer.two@example.com');
-        $this->employeeUser = $this->userWithRole('Employee', 'alice@example.com');
+        $this->admin = $this->userWithRole('Admin', 'admin@pdms.ph');
+        $this->trainer = $this->userWithRole('Trainer', 'trainer@pdms.ph');
+        $this->otherTrainer = $this->userWithRole('Trainer', 'trainer.two@pdms.ph');
+        $this->employeeUser = $this->userWithRole('Employee', 'alice@pdms.ph');
         Employee::create([
             'user_id' => $this->employeeUser->id, 'department_id' => $department->id,
             'job_position_id' => $position->id, 'employee_code' => 'EMP-001',

@@ -116,7 +116,7 @@ Backend layout: standard Laravel 12 — `app/Http/Controllers` (one controller p
   The free pooler allows about 15 connections in total, shared by everything that uses the database.
 - Every table migration ends with `ALTER TABLE <table> ENABLE ROW LEVEL SECURITY` when the driver is `pgsql`
   (the app connects as the owner, so it is unaffected; the public Supabase API is locked out).
-- Local fallback and tests: SQLite. Seeders create demo data and accounts (`@example.com`, password `password`).
+- Local fallback and tests: SQLite. Seeders create demo data and accounts (`@pdms.ph`, password `password`).
 
 ## 4. Hosting and environments
 

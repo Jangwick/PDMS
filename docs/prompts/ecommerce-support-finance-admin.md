@@ -520,9 +520,9 @@ from `openapi.yaml`.
 
 ## 8. Seed data and demo accounts
 
-- Roles and permissions (§1.1). Users (password `password`, all `@example.com`): `admin@example.com` (Admin),
-  `finance@example.com` (Finance), `support.one@example.com` and `support.two@example.com` (Support Agent),
-  `logistics@example.com` (Logistics Coordinator), `analyst@example.com` (Analyst).
+- Roles and permissions (§1.1). Users (password `password`, all `@pdms.ph`): `admin@pdms.ph` (Admin),
+  `finance@pdms.ph` (Finance), `support.one@pdms.ph` and `support.two@pdms.ph` (Support Agent),
+  `logistics@pdms.ph` (Logistics Coordinator), `analyst@pdms.ph` (Analyst).
 - Demo customers, sellers, categories and about 60 orders over the last 45 days with payments in every status, refunds, tickets in
   every status and SLA state, shipments in every status with timelines, plans, subscriptions (incl. trialing and past due),
   commission rules, entries and two settlement periods. Demo data is created only by seeders and is clearly fake.
@@ -1498,7 +1498,7 @@ Backend layout: standard Laravel 12 — `app/Http/Controllers` (one controller p
   The free pooler allows about 15 connections in total, shared by everything that uses the database.
 - Every table migration ends with `ALTER TABLE <table> ENABLE ROW LEVEL SECURITY` when the driver is `pgsql`
   (the app connects as the owner, so it is unaffected; the public Supabase API is locked out).
-- Local fallback and tests: SQLite. Seeders create demo data and accounts (`@example.com`, password `password`).
+- Local fallback and tests: SQLite. Seeders create demo data and accounts (`@pdms.ph`, password `password`).
 
 ## 4. Hosting and environments
 

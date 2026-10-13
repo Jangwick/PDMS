@@ -29,7 +29,7 @@ class CybersecurityExamSeeder extends Seeder
             return;
         }
 
-        $trainer = User::where('email', 'trainer.one@example.com')->first();
+        $trainer = User::where('email', 'trainer.one@pdms.ph')->first();
 
         $exam = Exam::firstOrCreate(
             [
@@ -125,7 +125,7 @@ class CybersecurityExamSeeder extends Seeder
 
         // Make the exam takeable in the demo: employee.one attended the first session.
         $session = $training->sessions()->orderBy('id')->first();
-        $employee = Employee::whereHas('user', fn ($q) => $q->where('email', 'employee.one@example.com'))->first();
+        $employee = Employee::whereHas('user', fn ($q) => $q->where('email', 'employee.one@pdms.ph'))->first();
         if ($session && $employee) {
             Attendance::updateOrCreate(
                 ['training_session_id' => $session->id, 'employee_id' => $employee->id],

@@ -605,7 +605,7 @@ export default function Settings() {
                 autoComplete="email"
                 value={emailForm.email}
                 onChange={(event) => setEmailForm({ ...emailForm, email: event.target.value })}
-                placeholder="name@example.com"
+                placeholder="name@pdms.ph"
                 className={fieldClass}
               />
               {fieldErrors(emailFieldErrors.email)}

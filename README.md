@@ -64,10 +64,10 @@ The frontend runs at `http://localhost:5173` and expects the API at `http://loca
 
 | Email | Role | Password |
 |---|---|---|
-| `system.admin@example.com` | System Admin | `password` |
-| `hr.admin@example.com` | HR Admin | `password` |
-| `manager.one@example.com` | Manager | `password` |
-| `employee.one@example.com` | Employee | `password` |
+| `system.admin@pdms.ph` | System Admin | `password` |
+| `hr.admin@pdms.ph` | HR Admin | `password` |
+| `manager.one@pdms.ph` | Manager | `password` |
+| `employee.one@pdms.ph` | Employee | `password` |
 
 ## Documentation
 

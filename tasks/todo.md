@@ -98,7 +98,7 @@
 - [x] Failed requests stopped before the controller (404, expired login) are now written to the audit log
 
 ## Phase 8g — Demo data for the KPI tab (2026-10-02)
-- [x] `KpiDemoSeeder`: additive, repeatable sample activity for the `@example.com` accounts (`KpiDemoSeederTest`)
+- [x] `KpiDemoSeeder`: additive, repeatable sample activity for the `@pdms.ph` accounts (`KpiDemoSeederTest`)
 - [x] Run once on the shared Supabase database, in one transaction. Rows it created, in case it has to be undone:
   `kpis` 16-20, `kpi_measurements` 3-498, `goal_updates` 2-31, `progress` 1-29, `attendance` 22-68, `employee_competencies` 2-70
 - [x] Live check through the app: `GET /kpis` lists 20 KPIs with values; an AI note generated for Goal Progress

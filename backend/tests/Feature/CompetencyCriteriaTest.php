@@ -28,12 +28,12 @@ class CompetencyCriteriaTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
-        $this->admin = User::factory()->create(['email' => 'admin@example.com']);
+        $this->admin = User::factory()->create(['email' => 'admin@pdms.ph']);
         $this->admin->assignRole('Admin');
 
         $department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $position = JobPosition::create(['department_id' => $department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $employeeUser = User::factory()->create(['name' => 'Emm Employee', 'email' => 'emp@example.com']);
+        $employeeUser = User::factory()->create(['name' => 'Emm Employee', 'email' => 'emp@pdms.ph']);
         $employeeUser->assignRole('Employee');
         $this->employee = Employee::create([
             'user_id' => $employeeUser->id,

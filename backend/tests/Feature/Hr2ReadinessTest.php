@@ -45,9 +45,9 @@ class Hr2ReadinessTest extends TestCase
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineering Manager', 'code' => 'ENG-MGR']);
-        $this->admin = $this->userWithRole('Admin', 'admin@example.com');
+        $this->admin = $this->userWithRole('Admin', 'admin@pdms.ph');
 
-        $this->employeeUser = $this->userWithRole('Employee', 'employee.one@example.com');
+        $this->employeeUser = $this->userWithRole('Employee', 'employee.one@pdms.ph');
         $this->employee = Employee::create([
             'user_id' => $this->employeeUser->id,
             'department_id' => $this->department->id,

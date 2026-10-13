@@ -25,7 +25,7 @@ class TrainerDemoSeeder extends Seeder
     public function run(): void
     {
         $user = User::firstOrCreate(
-            ['email' => 'trainer.one@example.com'],
+            ['email' => 'trainer.one@pdms.ph'],
             [
                 'name' => 'Trainer One',
                 'password' => 'password',

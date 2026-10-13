@@ -29,16 +29,16 @@ class AuditLogTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
-        $this->systemAdmin = User::factory()->create(['email' => 'system.admin@example.com']);
+        $this->systemAdmin = User::factory()->create(['email' => 'system.admin@pdms.ph']);
         $this->systemAdmin->assignRole('Admin');
 
-        $this->manager = User::factory()->create(['email' => 'manager@example.com']);
+        $this->manager = User::factory()->create(['email' => 'manager@pdms.ph']);
         $this->manager->assignRole('Admin');
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
 
-        $user = User::factory()->create(['email' => 'employee@example.com']);
+        $user = User::factory()->create(['email' => 'employee@pdms.ph']);
         $user->assignRole('Employee');
         $this->employee = Employee::create([
             'user_id' => $user->id,
@@ -76,7 +76,7 @@ class AuditLogTest extends TestCase
         $this->withToken($token)
             ->postJson('/api/employees', [
                 'name' => 'Test User',
-                'email' => 'test.employee@example.com',
+                'email' => 'test.employee@pdms.ph',
                 'password' => 'Correct Horse 42!',
                 'role' => 'Employee',
                 'department_id' => $this->department->id,
@@ -126,7 +126,7 @@ class AuditLogTest extends TestCase
     public function test_failed_login_is_logged(): void
     {
         $this->postJson('/api/login', [
-            'email' => 'employee@example.com',
+            'email' => 'employee@pdms.ph',
             'password' => 'wrong-password',
         ])->assertUnauthorized();
 

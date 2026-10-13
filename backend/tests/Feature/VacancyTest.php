@@ -41,8 +41,8 @@ class VacancyTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
-        $this->admin = $this->userWithRole('Admin', 'admin@example.com');
-        $this->employeeUser = $this->userWithRole('Employee', 'employee@example.com');
+        $this->admin = $this->userWithRole('Admin', 'admin@pdms.ph');
+        $this->employeeUser = $this->userWithRole('Employee', 'employee@pdms.ph');
 
         $this->department = Department::create(['name' => 'Operations', 'code' => 'OPS']);
         $this->vacantPosition = JobPosition::create([
@@ -88,9 +88,9 @@ class VacancyTest extends TestCase
             'description' => 'Bachelor degree', 'is_required' => false, 'weight' => 3,
         ]);
 
-        $this->alice = $this->employee('Alice Reyes', 'alice@example.com', 'EMP-001');
-        $this->bob = $this->employee('Bob Cruz', 'bob@example.com', 'EMP-002');
-        $this->employee('Carol Lim', 'carol@example.com', 'EMP-003', 'resigned');
+        $this->alice = $this->employee('Alice Reyes', 'alice@pdms.ph', 'EMP-001');
+        $this->bob = $this->employee('Bob Cruz', 'bob@pdms.ph', 'EMP-002');
+        $this->employee('Carol Lim', 'carol@pdms.ph', 'EMP-003', 'resigned');
     }
 
     // ---- vacancy flag + vacant list ----

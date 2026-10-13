@@ -32,9 +32,9 @@ class GoalManagementTest extends TestCase
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $this->manager = $this->userWithRole('Admin', 'manager@example.com');
-        $this->owner = $this->employee('Goal Owner', 'owner@example.com', 'EMP-001');
-        $this->otherEmployee = $this->employee('Other Employee', 'other@example.com', 'EMP-002');
+        $this->manager = $this->userWithRole('Admin', 'manager@pdms.ph');
+        $this->owner = $this->employee('Goal Owner', 'owner@pdms.ph', 'EMP-001');
+        $this->otherEmployee = $this->employee('Other Employee', 'other@pdms.ph', 'EMP-002');
     }
 
     public function test_employee_only_sees_owned_or_assigned_goals(): void
@@ -120,7 +120,7 @@ class GoalManagementTest extends TestCase
     public function test_tasks_given_to_involved_employees_drive_the_goals_progress(): void
     {
         // Every user and token exists before the first request: the guard keeps whoever it resolved last.
-        $outsider = $this->employee('Outsider', 'outsider@example.com', 'EMP-003');
+        $outsider = $this->employee('Outsider', 'outsider@pdms.ph', 'EMP-003');
         $as = collect(['admin' => $this->manager, 'owner' => $this->owner->user, 'other' => $this->otherEmployee->user, 'outsider' => $outsider->user])
             ->map(fn (User $user) => $user->createToken('api')->plainTextToken);
         $act = function (string $who) use ($as) {

@@ -33,14 +33,14 @@ class ArchiveCompetencyProfilesTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
-        $this->admin = User::factory()->create(['email' => 'admin@example.com']);
+        $this->admin = User::factory()->create(['email' => 'admin@pdms.ph']);
         $this->admin->assignRole('Admin');
-        $this->employeeUser = User::factory()->create(['email' => 'viewer@example.com']);
+        $this->employeeUser = User::factory()->create(['email' => 'viewer@pdms.ph']);
         $this->employeeUser->assignRole('Employee');
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $this->owner = $this->employee('Competency Owner', 'owner@example.com', 'EMP-001');
+        $this->owner = $this->employee('Competency Owner', 'owner@pdms.ph', 'EMP-001');
         $this->category = CompetencyCategory::create(['name' => 'Technical', 'description' => 'Technical skills']);
         $this->competency = Competency::create([
             'competency_category_id' => $this->category->id,
@@ -96,7 +96,7 @@ class ArchiveCompetencyProfilesTest extends TestCase
     public function test_archived_profiles_are_excluded_from_the_summary(): void
     {
         $this->profile($this->owner, $this->competency, 3);
-        $other = $this->profile($this->employee('Other Employee', 'other@example.com', 'EMP-002'), $this->competency, 5);
+        $other = $this->profile($this->employee('Other Employee', 'other@pdms.ph', 'EMP-002'), $this->competency, 5);
         $token = $this->admin->createToken('api')->plainTextToken;
 
         $this->withToken($token)->postJson("/api/competency-profiles/{$other->id}/archive")->assertOk();

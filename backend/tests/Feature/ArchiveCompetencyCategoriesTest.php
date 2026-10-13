@@ -23,9 +23,9 @@ class ArchiveCompetencyCategoriesTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
-        $this->admin = User::factory()->create(['email' => 'admin@example.com']);
+        $this->admin = User::factory()->create(['email' => 'admin@pdms.ph']);
         $this->admin->assignRole('Admin');
-        $this->employeeUser = User::factory()->create(['email' => 'viewer@example.com']);
+        $this->employeeUser = User::factory()->create(['email' => 'viewer@pdms.ph']);
         $this->employeeUser->assignRole('Employee');
     }
 

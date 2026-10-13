@@ -37,21 +37,21 @@ class TrainerManagementTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
-        $this->admin = User::factory()->create(['email' => 'admin@example.com']);
+        $this->admin = User::factory()->create(['email' => 'admin@pdms.ph']);
         $this->admin->assignRole('Admin');
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
 
-        $this->trainerUser = User::factory()->create(['name' => 'Trainer One', 'email' => 'trainer@example.com']);
+        $this->trainerUser = User::factory()->create(['name' => 'Trainer One', 'email' => 'trainer@pdms.ph']);
         $this->trainerUser->assignRole('Trainer');
         $this->trainer = TrainerProfile::create(['user_id' => $this->trainerUser->id, 'is_external' => false]);
 
-        $this->otherTrainerUser = User::factory()->create(['name' => 'Trainer Two', 'email' => 'trainer2@example.com']);
+        $this->otherTrainerUser = User::factory()->create(['name' => 'Trainer Two', 'email' => 'trainer2@pdms.ph']);
         $this->otherTrainerUser->assignRole('Trainer');
         TrainerProfile::create(['user_id' => $this->otherTrainerUser->id, 'is_external' => true]);
 
-        $traineeUser = User::factory()->create(['name' => 'Trainee', 'email' => 'trainee@example.com']);
+        $traineeUser = User::factory()->create(['name' => 'Trainee', 'email' => 'trainee@pdms.ph']);
         $traineeUser->assignRole('Employee');
         $this->trainee = Employee::create([
             'user_id' => $traineeUser->id,
@@ -74,25 +74,25 @@ class TrainerManagementTest extends TestCase
 
         $this->withToken($token)->getJson('/api/trainers?search=trainer2')
             ->assertOk()->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.user.email', 'trainer2@example.com');
+            ->assertJsonPath('data.0.user.email', 'trainer2@pdms.ph');
 
         // Create account + profile in one call: no password → generated temporary one.
         $created = $this->withToken($token)->postJson('/api/trainers', [
             'name' => 'New Trainer',
-            'email' => 'newtrainer@example.com',
+            'email' => 'newtrainer@pdms.ph',
             'employee_id' => $this->trainee->id,
             'specializations' => ['Safety', 'Onboarding'],
             'certifications' => ['CTT+'],
             'bio' => 'Internal trainer.',
             'years_experience' => 8,
         ])->assertCreated()
-            ->assertJsonPath('user.email', 'newtrainer@example.com')
+            ->assertJsonPath('user.email', 'newtrainer@pdms.ph')
             ->assertJsonPath('user.roles.0.name', 'Trainer')
             ->assertJsonPath('trainer_profile.employee_id', $this->trainee->id)
             ->assertJsonPath('trainer_profile.specializations.0', 'Safety')
             ->assertJsonStructure(['temporary_password']);
 
-        $user = User::where('email', 'newtrainer@example.com')->firstOrFail();
+        $user = User::where('email', 'newtrainer@pdms.ph')->firstOrFail();
         $this->assertTrue($user->hasRole('Trainer'));
         $this->assertTrue($user->must_change_password);
         $this->assertTrue(Hash::check($created->json('temporary_password'), $user->password));
@@ -101,7 +101,7 @@ class TrainerManagementTest extends TestCase
         $profileId = $created->json('trainer_profile.id');
         $this->withToken($token)->getJson("/api/trainers/{$this->trainer->id}")
             ->assertOk()
-            ->assertJsonPath('user.email', 'trainer@example.com')
+            ->assertJsonPath('user.email', 'trainer@pdms.ph')
             ->assertJsonStructure(['trainings', 'courses']);
 
         $this->withToken($token)->putJson("/api/trainers/{$profileId}", [
@@ -120,21 +120,21 @@ class TrainerManagementTest extends TestCase
 
         $this->withToken($token)->postJson('/api/trainers', [
             'name' => 'Weak Pass',
-            'email' => 'weaktrainer@example.com',
-            'password' => 'weaktrainer@example.com',
-            'password_confirmation' => 'weaktrainer@example.com',
+            'email' => 'weaktrainer@pdms.ph',
+            'password' => 'weaktrainer@pdms.ph',
+            'password_confirmation' => 'weaktrainer@pdms.ph',
         ])->assertUnprocessable()->assertJsonValidationErrors(['password']);
-        $this->assertDatabaseMissing('users', ['email' => 'weaktrainer@example.com']);
+        $this->assertDatabaseMissing('users', ['email' => 'weaktrainer@pdms.ph']);
 
         $response = $this->withToken($token)->postJson('/api/trainers', [
             'name' => 'Set Pass',
-            'email' => 'settrainer@example.com',
+            'email' => 'settrainer@pdms.ph',
             'password' => 'Tricky!Passphrase9',
             'password_confirmation' => 'Tricky!Passphrase9',
         ])->assertCreated();
         $this->assertArrayNotHasKey('temporary_password', $response->json());
 
-        $user = User::where('email', 'settrainer@example.com')->firstOrFail();
+        $user = User::where('email', 'settrainer@pdms.ph')->firstOrFail();
         $this->assertTrue(Hash::check('Tricky!Passphrase9', $user->password));
         $this->assertFalse($user->must_change_password);
     }
@@ -261,7 +261,7 @@ class TrainerManagementTest extends TestCase
 
         // Trainer management and user management are Admin surfaces.
         $this->withToken($token)->getJson('/api/trainers')->assertForbidden();
-        $this->withToken($token)->postJson('/api/trainers', ['name' => 'X', 'email' => 'x@example.com'])->assertForbidden();
+        $this->withToken($token)->postJson('/api/trainers', ['name' => 'X', 'email' => 'x@pdms.ph'])->assertForbidden();
         $this->withToken($token)->getJson("/api/trainers/{$this->trainer->id}")->assertForbidden();
         $this->withToken($token)->getJson('/api/users')->assertForbidden();
         $this->withToken($token)->getJson('/api/audit-logs')->assertForbidden();

@@ -23,7 +23,7 @@ class SettingsTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
-        $this->user = User::factory()->create(['name' => 'Old Name', 'email' => 'old@example.com']);
+        $this->user = User::factory()->create(['name' => 'Old Name', 'email' => 'old@pdms.ph']);
         $this->user->assignRole('Employee');
         $this->token = $this->user->createToken('api')->plainTextToken;
     }
@@ -42,12 +42,12 @@ class SettingsTest extends TestCase
 
         // A new name lands right away; a new email waits for the code mailed to it.
         $this->withToken($this->token)
-            ->putJson('/api/profile', ['name' => 'New Name', 'email' => 'new@example.com', 'current_password' => 'password'])
+            ->putJson('/api/profile', ['name' => 'New Name', 'email' => 'new@pdms.ph', 'current_password' => 'password'])
             ->assertOk()
             ->assertJsonPath('email_confirmation_required', true)
-            ->assertJsonPath('sent_to', 'ne**@example.com');
+            ->assertJsonPath('sent_to', 'ne**@pdms.ph');
 
-        $this->assertDatabaseHas('users', ['id' => $this->user->id, 'name' => 'New Name', 'email' => 'old@example.com']);
+        $this->assertDatabaseHas('users', ['id' => $this->user->id, 'name' => 'New Name', 'email' => 'old@pdms.ph']);
     }
 
     public function test_user_can_change_password(): void

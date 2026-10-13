@@ -43,7 +43,7 @@ class DatabaseSeeder extends Seeder
             KpiDemoSeeder::class,
             // Vacant positions + qualification lists; needs competencies, skills and trainings seeded.
             VacancyDemoSeeder::class,
-            // 12 months of demo HR2 figures per @example.com employee (Phase 5).
+            // 12 months of demo HR2 figures per @pdms.ph employee (Phase 5).
             WorkforceDemoSeeder::class,
             // Skill ratings per demo employee — feeds competency suggestions + ML features.
             SkillsDemoSeeder::class,

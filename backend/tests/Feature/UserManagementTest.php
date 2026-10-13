@@ -24,15 +24,15 @@ class UserManagementTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
-        $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@example.com', 'password' => 'password']);
+        $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@pdms.ph', 'password' => 'password']);
         $this->admin->assignRole('Admin');
-        $this->employee = User::create(['name' => 'Emp', 'email' => 'emp@example.com', 'password' => 'password']);
+        $this->employee = User::create(['name' => 'Emp', 'email' => 'emp@pdms.ph', 'password' => 'password']);
         $this->employee->assignRole('Employee');
     }
 
     public function test_index_lists_users_with_status_and_roles(): void
     {
-        $locked = User::create(['name' => 'Zed Locked', 'email' => 'zed@example.com', 'password' => 'password', 'otp_email' => 'zed-alt@example.com']);
+        $locked = User::create(['name' => 'Zed Locked', 'email' => 'zed@pdms.ph', 'password' => 'password', 'otp_email' => 'zed-alt@pdms.ph']);
         $locked->assignRole('Employee');
         foreach (range(1, 6) as $attempt) {
             LoginLockout::recordFailure($locked->email);
@@ -44,7 +44,7 @@ class UserManagementTest extends TestCase
         $rows = collect($response->json('data'));
         $this->assertSame(3, $rows->count());
 
-        $adminRow = $rows->firstWhere('email', 'admin@example.com');
+        $adminRow = $rows->firstWhere('email', 'admin@pdms.ph');
         $this->assertSame('active', $adminRow['status']);
         $this->assertSame(['Admin'], $adminRow['roles']);
         $this->assertFalse($adminRow['otp_bound']);
@@ -52,14 +52,14 @@ class UserManagementTest extends TestCase
         $this->assertArrayHasKey('password_changed_at', $adminRow);
         $this->assertArrayHasKey('archived_at', $adminRow);
 
-        $lockedRow = $rows->firstWhere('email', 'zed@example.com');
+        $lockedRow = $rows->firstWhere('email', 'zed@pdms.ph');
         $this->assertSame('locked', $lockedRow['status']);
         $this->assertTrue($lockedRow['otp_bound']);
 
         // ?search= matches name or email.
         $this->withToken($token)->getJson('/api/users?search=zed')
             ->assertOk()->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.email', 'zed@example.com');
+            ->assertJsonPath('data.0.email', 'zed@pdms.ph');
         $this->withToken($token)->getJson('/api/users?search=EMP@EXAMPLE')
             ->assertOk()->assertJsonCount(1, 'data');
     }
@@ -85,14 +85,14 @@ class UserManagementTest extends TestCase
 
         $response = $this->withToken($token)->postJson('/api/users', [
             'name' => 'New Person',
-            'email' => 'new@example.com',
+            'email' => 'new@pdms.ph',
             'roles' => ['Employee'],
         ])->assertCreated()
-            ->assertJsonPath('user.email', 'new@example.com')
+            ->assertJsonPath('user.email', 'new@pdms.ph')
             ->assertJsonPath('user.roles.0.name', 'Employee')
             ->assertJsonStructure(['temporary_password']);
 
-        $created = User::where('email', 'new@example.com')->firstOrFail();
+        $created = User::where('email', 'new@pdms.ph')->firstOrFail();
         $this->assertTrue($created->hasRole('Employee'));
         $this->assertTrue($created->must_change_password);
         $this->assertTrue(Hash::check($response->json('temporary_password'), $created->password));
@@ -105,30 +105,30 @@ class UserManagementTest extends TestCase
         // Weak password: policy failure, no user created.
         $this->withToken($token)->postJson('/api/users', [
             'name' => 'Weak Pass',
-            'email' => 'weak@example.com',
+            'email' => 'weak@pdms.ph',
             'roles' => ['Employee'],
-            'password' => 'weak@example.com',
-            'password_confirmation' => 'weak@example.com',
+            'password' => 'weak@pdms.ph',
+            'password_confirmation' => 'weak@pdms.ph',
         ])->assertUnprocessable()->assertJsonValidationErrors(['password']);
-        $this->assertDatabaseMissing('users', ['email' => 'weak@example.com']);
+        $this->assertDatabaseMissing('users', ['email' => 'weak@pdms.ph']);
 
         // Unknown role: validation failure too.
         $this->withToken($token)->postJson('/api/users', [
             'name' => 'Bad Role',
-            'email' => 'badrole@example.com',
+            'email' => 'badrole@pdms.ph',
             'roles' => ['Superadmin'],
         ])->assertUnprocessable()->assertJsonValidationErrors(['roles.0']);
 
         // A compliant password is used as-is: no temporary password is answered.
         $response = $this->withToken($token)->postJson('/api/users', [
             'name' => 'Set Pass',
-            'email' => 'setpass@example.com',
+            'email' => 'setpass@pdms.ph',
             'roles' => ['Employee'],
             'password' => 'Tricky!Passphrase9',
             'password_confirmation' => 'Tricky!Passphrase9',
         ])->assertCreated();
         $this->assertArrayNotHasKey('temporary_password', $response->json());
-        $created = User::where('email', 'setpass@example.com')->firstOrFail();
+        $created = User::where('email', 'setpass@pdms.ph')->firstOrFail();
         $this->assertTrue(Hash::check('Tricky!Passphrase9', $created->password));
         $this->assertFalse($created->must_change_password);
     }
@@ -191,13 +191,13 @@ class UserManagementTest extends TestCase
             LoginLockout::recordFailure($this->employee->email);
         }
         $this->assertGreaterThan(0, LoginLockout::secondsLeft($this->employee->email));
-        $this->postJson('/api/login', ['email' => 'emp@example.com', 'password' => 'password'])->assertStatus(429);
+        $this->postJson('/api/login', ['email' => 'emp@pdms.ph', 'password' => 'password'])->assertStatus(429);
 
         $token = $this->admin->createToken('api')->plainTextToken;
         $this->withToken($token)->postJson("/api/users/{$this->employee->id}/unlock")->assertOk();
 
         $this->assertSame(0, LoginLockout::secondsLeft($this->employee->email));
-        $this->postJson('/api/login', ['email' => 'emp@example.com', 'password' => 'password'])->assertOk();
+        $this->postJson('/api/login', ['email' => 'emp@pdms.ph', 'password' => 'password'])->assertOk();
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'account_unlocked',
             'entity_type' => 'users',
@@ -210,9 +210,9 @@ class UserManagementTest extends TestCase
         $token = $this->admin->createToken('api')->plainTextToken;
 
         $this->withToken($token)
-            ->putJson("/api/users/{$this->employee->id}/otp-email", ['otp_email' => 'second@example.com'])
-            ->assertOk()->assertJsonPath('otp_email', 'second@example.com');
-        $this->assertSame('second@example.com', $this->employee->fresh()->otp_email);
+            ->putJson("/api/users/{$this->employee->id}/otp-email", ['otp_email' => 'second@pdms.ph'])
+            ->assertOk()->assertJsonPath('otp_email', 'second@pdms.ph');
+        $this->assertSame('second@pdms.ph', $this->employee->fresh()->otp_email);
 
         $this->withToken($token)
             ->putJson("/api/users/{$this->employee->id}/otp-email", ['otp_email' => 'not-an-email'])
@@ -239,7 +239,7 @@ class UserManagementTest extends TestCase
             ->assertOk()->assertJsonPath('message', 'User deactivated.');
 
         // Deactivated accounts answer 403 at sign-in, not "wrong credentials".
-        $this->postJson('/api/login', ['email' => 'emp@example.com', 'password' => 'password'])
+        $this->postJson('/api/login', ['email' => 'emp@pdms.ph', 'password' => 'password'])
             ->assertForbidden()->assertJsonPath('message', 'This account is deactivated.');
 
         // A deactivated account can still be unlocked or edited by an Admin.
@@ -255,7 +255,7 @@ class UserManagementTest extends TestCase
             ->assertOk()->assertJsonPath('message', 'User reactivated.');
         $this->assertDatabaseHas('audit_logs', ['action' => 'user_restored', 'entity_type' => 'users', 'entity_id' => $this->employee->id]);
 
-        $this->postJson('/api/login', ['email' => 'emp@example.com', 'password' => 'password'])->assertOk();
+        $this->postJson('/api/login', ['email' => 'emp@pdms.ph', 'password' => 'password'])->assertOk();
     }
 
     public function test_admin_cannot_deactivate_their_own_account(): void
@@ -275,12 +275,12 @@ class UserManagementTest extends TestCase
 
         // The default list hides deactivated accounts.
         $emails = collect($this->withToken($token)->getJson('/api/users')->json('data'))->pluck('email');
-        $this->assertNotContains('emp@example.com', $emails);
+        $this->assertNotContains('emp@pdms.ph', $emails);
 
         $this->withToken($token)->getJson('/api/users?archived=1')
             ->assertOk()
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.email', 'emp@example.com')
+            ->assertJsonPath('data.0.email', 'emp@pdms.ph')
             ->assertJsonPath('data.0.status', 'deactivated');
 
         $this->withToken($token)->getJson('/api/users?archived=all')

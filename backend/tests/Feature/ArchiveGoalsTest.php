@@ -29,13 +29,13 @@ class ArchiveGoalsTest extends TestCase
             Role::create(['name' => $role, 'guard_name' => 'web']);
         }
 
-        $this->admin = User::factory()->create(['email' => 'admin@example.com']);
+        $this->admin = User::factory()->create(['email' => 'admin@pdms.ph']);
         $this->admin->assignRole('Admin');
 
         $this->department = Department::create(['name' => 'Engineering', 'code' => 'ENG']);
         $this->position = JobPosition::create(['department_id' => $this->department->id, 'title' => 'Engineer', 'code' => 'ENG-1']);
-        $this->owner = $this->employee('Goal Owner', 'owner@example.com', 'EMP-001');
-        $this->otherEmployee = $this->employee('Other Employee', 'other@example.com', 'EMP-002');
+        $this->owner = $this->employee('Goal Owner', 'owner@pdms.ph', 'EMP-001');
+        $this->otherEmployee = $this->employee('Other Employee', 'other@pdms.ph', 'EMP-002');
     }
 
     public function test_archive_hides_goal_from_list_and_show_until_restored(): void
