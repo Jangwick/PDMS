@@ -27,6 +27,7 @@ function whenYouTubeReady(callback) {
 export default function VideoEmbed({ url, onEnded }) {
   const id = youtubeId(url)
   const holder = useRef(null)
+  const wrapper = useRef(null)
   const [watched, setWatched] = useState(false)
   const endedRef = useRef(onEnded)
   endedRef.current = onEnded
@@ -55,12 +56,13 @@ export default function VideoEmbed({ url, onEnded }) {
 
   return (
     <div className="mt-2 space-y-2">
-      <div className="group relative aspect-video w-full overflow-hidden rounded-lg border border-slate-200 bg-black">
+      <div ref={wrapper} className="group relative aspect-video w-full overflow-hidden rounded-lg border border-slate-200 bg-black">
         <div ref={holder} className="h-full w-full" title="Training video" />
-        {/* YouTube's own fullscreen control stays off (fs=0) — this fills the wrapper instead. */}
+        {/* YT.Player replaces `holder` with an iframe, so fullscreen hangs off
+            the wrapper ref instead — holder.current is detached after mount. */}
         <button
           type="button"
-          onClick={() => holder.current?.parentElement?.requestFullscreen?.()}
+          onClick={() => wrapper.current?.requestFullscreen?.()}
           aria-label="Watch in fullscreen"
           title="Fullscreen"
           className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-lg bg-black/60 text-white opacity-0 transition hover:bg-black/80 focus:opacity-100 group-hover:opacity-100"
