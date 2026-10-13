@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import Modal from '../ui/Modal'
 import ModuleMaterials from './ModuleMaterials'
+import VideoEmbed from './VideoEmbed'
+import { youtubeId } from '../../lib/learning'
 import { api } from '../../lib/api'
 import { apiError } from '../../lib/exams'
 
@@ -116,7 +118,8 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
               ) : (
                 <ol id={`module-${module.id}-lessons`} className="divide-y divide-slate-100 border-t border-slate-200">
                   {lessons.map((lesson, lessonIndex) => (
-                    <li key={lesson.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                    <li key={lesson.id} className="px-4 py-2.5">
+                      <div className="flex items-center justify-between gap-3">
                       <div className="flex min-w-0 items-center gap-3 text-sm text-slate-800">
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">{lessonIndex + 1}</span>
                         <span className="truncate font-medium">{lesson.title}</span>
@@ -141,6 +144,10 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
                             </button>
                           )}
                         </div>
+                      )}
+                      </div>
+                      {youtubeId(lesson.video_url) && (
+                        <div className="mt-2 pl-9"><VideoEmbed url={lesson.video_url} /></div>
                       )}
                     </li>
                   ))}
