@@ -18,6 +18,9 @@ function AttemptHistory({ examId }) {
   const exam = data?.exam ?? data ?? {}
   const attempts = exam.attempts ?? exam.my_attempts ?? data?.attempts ?? []
   const inProgress = attempts.find((attempt) => attempt.status === 'in_progress')
+  // A failed graded attempt gets a Retake link while attempts remain and none
+  // is still open — the server re-checks eligibility and the course gate.
+  const retakeAvailable = !inProgress && (exam.max_attempts == null || attempts.length < exam.max_attempts)
 
   if (attempts.length === 0) {
     return <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">No attempts yet.</p>
@@ -54,9 +57,16 @@ function AttemptHistory({ examId }) {
                 )}
               </td>
               <td className="py-1.5 pr-3 text-slate-600">
-                {attempt.status === 'graded' && attempt.score_points !== null ? `${attempt.score_points}/${attempt.max_points ?? '—'}` : '—'}
+                {attempt.status === 'graded' && attempt.score_points !== null && attempt.score_points !== undefined ? `${attempt.score_points}/${attempt.max_points ?? '—'}` : '—'}
               </td>
               <td className="py-1.5 text-slate-500">{formatAttemptDate(attempt.submitted_at)}</td>
+              {attempt.status === 'graded' && attempt.passed === false && retakeAvailable && (
+                <td className="py-1.5 pl-3 text-right">
+                  <Link to={`/exams/${examId}/take`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-blue hover:underline">
+                    <i className="fa-solid fa-rotate-right" aria-hidden="true" />Retake
+                  </Link>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

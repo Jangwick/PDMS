@@ -189,7 +189,7 @@ class ExamController extends Controller
             'attempts' => $exam->attempts()
                 ->where('employee_id', $employee->id)
                 ->latest('attempt_no')
-                ->get(['id', 'attempt_no', 'status', 'percent', 'passed', 'submitted_at']),
+                ->get(['id', 'attempt_no', 'status', 'percent', 'passed', 'score_points', 'max_points', 'submitted_at']),
         ]);
     }
 
