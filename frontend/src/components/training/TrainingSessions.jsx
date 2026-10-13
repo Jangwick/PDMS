@@ -4,6 +4,7 @@ import { formatDateTime, formatSessionEnd, sessionStatusLabel, sessionStatusTone
 import { downloadCsv } from '../../lib/csv'
 import { examStatusTones } from '../../lib/exams'
 import ExamCard from '../exam/ExamCard'
+import ExamPanel from '../exam/ExamPanel'
 
 const attended = (attendance) => ['present', 'late'].includes(attendance.status)
 
@@ -56,7 +57,7 @@ function exportSession(training, session) {
 // Modal body for one training: every session with the employees recorded on it.
 // `canManage` is the Admin's full control; `canAttend` also covers the training's
 // own trainer, who may mark attendance but not change sessions or certificates.
-export default function TrainingSessions({ training, canManage, canAttend, notice, onAddSession, onEditSession, onDeleteSession, onRestoreSession, onAddAttendance, onGrantCertificate, onRevokeCertificate, certificateBusyId }) {
+export default function TrainingSessions({ training, canManage, canAttend, canManageExams, showNotice, notice, onAddSession, onEditSession, onDeleteSession, onRestoreSession, onAddAttendance, onGrantCertificate, onRevokeCertificate, certificateBusyId }) {
   const sessions = training.sessions || []
   const groups = groupSessions(sessions)
   // Until a tab is picked, open on what matters now: today's sessions, else the next ones, else the past.
@@ -257,9 +258,20 @@ export default function TrainingSessions({ training, canManage, canAttend, notic
         </div>
       )}
 
-      {/* A published exam on this training is the employee's way in — the Admin
-          and the owner-trainer manage it from the card's Exams button instead. */}
-      {!canManage && !canAttend && <ExamCard examinableType="training" examinableId={training.id} />}
+      {/* Exams sit in the same view as the sessions they certify: the Admin and
+          owner-trainer get the manage panel, everyone else the taker card. */}
+      {canManageExams && !training.archived_at ? (
+        <section className="rounded-xl border border-slate-200 bg-white p-4" aria-label="Exams">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <i className="fa-solid fa-file-circle-question text-violet-600" aria-hidden="true" />Exams
+          </h3>
+          <div className="mt-3">
+            <ExamPanel examinableType="training" examinable={training} showNotice={showNotice} />
+          </div>
+        </section>
+      ) : (
+        !canManage && !canAttend && <ExamCard examinableType="training" examinableId={training.id} />
+      )}
     </div>
   )
 }

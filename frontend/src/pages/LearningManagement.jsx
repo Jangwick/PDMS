@@ -13,7 +13,7 @@ import CourseForm from '../components/learning/CourseForm'
 import ModuleForm from '../components/learning/ModuleForm'
 import LessonForm from '../components/learning/LessonForm'
 import EnrollmentForm from '../components/learning/EnrollmentForm'
-import ExamPanel from '../components/exam/ExamPanel'
+
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
 import { courseCategories } from '../lib/learning'
@@ -105,7 +105,7 @@ export default function LearningManagement() {
   const [enrollmentModal, setEnrollmentModal] = useState(false)
   const [openEnrollment, setOpenEnrollment] = useState(null)
   const [certificateCourse, setCertificateCourse] = useState(null)
-  const [examTarget, setExamTarget] = useState(null)
+
 
   const [editingCourseId, setEditingCourseId] = useState(null)
   const [editingModuleId, setEditingModuleId] = useState(null)
@@ -714,7 +714,7 @@ export default function LearningManagement() {
                     canManage={canManage}
                     canEditContent={canEditContent(course)}
                     onCertificates={setCertificateCourse}
-                    onExams={setExamTarget}
+                    showNotice={showNotice}
                     onEdit={startCourseEdit}
                     onDelete={handleDeleteCourse}
                     onRestore={handleRestoreCourse}
@@ -912,11 +912,6 @@ export default function LearningManagement() {
             showExam={!canManage && openEnrollment.course?.trainer_id !== user?.id}
           />
         )}
-      </Modal>
-
-      {/* The exams attached to one course, managed by the Admin or its trainer. */}
-      <Modal isOpen={!!examTarget} onClose={() => setExamTarget(null)} title={`${examTarget?.title || 'Course'}: exams`}>
-        {examTarget && <ExamPanel examinableType="course" examinable={examTarget} showNotice={showNotice} />}
       </Modal>
 
       <Modal isOpen={enrollmentModal} onClose={resetEnrollmentForm} title="Enroll employee">

@@ -1,19 +1,24 @@
 import { useState } from 'react'
 import CourseModules from './CourseModules'
 import CourseSessions from './CourseSessions'
+import ExamPanel from '../exam/ExamPanel'
+import ExamCard from '../exam/ExamCard'
 import Modal from '../ui/Modal'
 import { courseStatusLabel, courseStatusTone, formatCourseDate, formatCourseTimeSlot, formatDuration } from '../../lib/learning'
 
 // `canManage` is the Admin's control of the course record and certificates;
 // `canEditContent` also covers the course's own trainer, who manages its
 // modules, lessons, session attendance and exams but not the course itself.
-export default function CourseCard({ course, canManage, canEditContent, onCertificates, onExams, onEdit, onDelete, onRestore, onAddModule, onEditModule, onDeleteModule, onRestoreModule, onAddLesson, onEditLesson, onDeleteLesson, onRestoreLesson }) {
-  // One pop-up per course, with its modules and its daily sessions as tabs. Null while it is closed.
+export default function CourseCard({ course, canManage, canEditContent, showNotice, onCertificates, onEdit, onDelete, onRestore, onAddModule, onEditModule, onDeleteModule, onRestoreModule, onAddLesson, onEditLesson, onDeleteLesson, onRestoreLesson }) {
+  // One pop-up per course, with its modules, its daily sessions and its exams
+  // as tabs. Null while it is closed. The Exams tab is role-based: the Admin
+  // and owner-trainer manage exams; everyone else sees the taker view.
   const [openTab, setOpenTab] = useState(null)
   const modules = course.modules || []
   const contentTabs = [
     { key: 'modules', label: 'Modules & lessons', icon: 'fa-cubes' },
     { key: 'sessions', label: 'Sessions', icon: 'fa-calendar-days' },
+    { key: 'exams', label: 'Exams', icon: 'fa-file-circle-question' },
   ]
 
   return (
@@ -68,19 +73,8 @@ export default function CourseCard({ course, canManage, canEditContent, onCertif
               className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               <i className="fa-solid fa-cubes" aria-hidden="true" />
-              Modules &amp; sessions
+              Modules &amp; exams
             </button>
-            {canEditContent && !course.archived_at && (
-              <button
-                type="button"
-                onClick={() => onExams(course)}
-                aria-label={`Exams for ${course.title}`}
-                title="Exams"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-violet-600 hover:bg-violet-50"
-              >
-                <i className="fa-solid fa-file-circle-question" aria-hidden="true" />
-              </button>
-            )}
             {canEditContent && !course.archived_at && (
               <button
                 type="button"
@@ -161,7 +155,7 @@ export default function CourseCard({ course, canManage, canEditContent, onCertif
             </div>
 
             <div id={`course-${course.id}-panel`} role="tabpanel" aria-labelledby={`course-${course.id}-tab-${openTab}`}>
-              {openTab === 'modules' ? (
+              {openTab === 'modules' && (
                 <CourseModules
                   course={course}
                   canManage={canEditContent}
@@ -174,9 +168,21 @@ export default function CourseCard({ course, canManage, canEditContent, onCertif
                   onDeleteLesson={onDeleteLesson}
                   onRestoreLesson={onRestoreLesson}
                 />
-              ) : (
-                <CourseSessions course={course} canManage={canEditContent} />
               )}
+              {openTab === 'sessions' && <CourseSessions course={course} canManage={canEditContent} />}
+              {openTab === 'exams' &&
+                (canEditContent && !course.archived_at ? (
+                  <ExamPanel examinableType="course" examinable={course} showNotice={showNotice} />
+                ) : (
+                  <div>
+                    <p className="text-xs text-slate-500">
+                      Published exams for this course appear here — take one to unlock its certificate.
+                    </p>
+                    <div className="mt-3">
+                      <ExamCard examinableType="course" examinableId={course.id} />
+                    </div>
+                  </div>
+                ))}
             </div>
           </div>
         )}

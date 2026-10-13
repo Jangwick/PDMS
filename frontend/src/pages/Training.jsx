@@ -12,7 +12,7 @@ import TrainingForm from '../components/training/TrainingForm'
 import SessionForm from '../components/training/SessionForm'
 import AttendanceForm from '../components/training/AttendanceForm'
 import TrainersPanel from '../components/trainer/TrainersPanel'
-import ExamPanel from '../components/exam/ExamPanel'
+
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
 import { toDateTimeLocal } from '../lib/trainings'
@@ -101,7 +101,7 @@ export default function Training() {
   const [restoreTarget, setRestoreTarget] = useState(null)
   const [notice, setNotice] = useState(null)
   const [archived, setArchived] = useState('0')
-  const [examTarget, setExamTarget] = useState(null)
+
 
   useEffect(() => {
     const timeout = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 350)
@@ -514,13 +514,11 @@ export default function Training() {
                   key={training.id}
                   training={training}
                   canManage={canManage}
-                  canManageExams={canManage || training.trainer_id === user?.id}
                   onView={(item) => setViewTrainingId(item.id)}
                   onEdit={startTrainingEdit}
                   onDelete={handleDeleteTraining}
                   onRestore={handleRestoreTraining}
                   onAddSession={handleAddSession}
-                  onExams={setExamTarget}
                 />
               ))}
             </div>
@@ -548,6 +546,8 @@ export default function Training() {
             training={viewedTraining}
             canManage={canManage}
             canAttend={canManage || viewedTraining.trainer_id === user?.id}
+            canManageExams={canManage || viewedTraining.trainer_id === user?.id}
+            showNotice={showNotice}
             notice={notice}
             onAddSession={handleAddSession}
             onEditSession={startSessionEdit}
@@ -572,11 +572,6 @@ export default function Training() {
           onCancel={resetTrainingForm}
           trainerOptions={canManage ? trainerOptions : null}
         />
-      </Modal>
-
-      {/* The exams attached to one training, managed by the Admin or its trainer. */}
-      <Modal isOpen={!!examTarget} onClose={() => setExamTarget(null)} title={`${examTarget?.title || 'Training'}: exams`}>
-        {examTarget && <ExamPanel examinableType="training" examinable={examTarget} showNotice={showNotice} />}
       </Modal>
 
       <Modal isOpen={sessionModal} onClose={resetSessionForm} title={editingSessionId ? 'Edit session' : 'Create session'}>

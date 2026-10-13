@@ -1,4 +1,4 @@
-export default function TrainingCard({ training, canManage, canManageExams, onView, onEdit, onDelete, onRestore, onAddSession, onExams }) {
+export default function TrainingCard({ training, canManage, onView, onEdit, onDelete, onRestore, onAddSession }) {
   const sessions = training.sessions || []
   const attendeeCount = sessions.reduce((total, session) => total + (session.attendances?.length || 0), 0)
 
@@ -50,19 +50,8 @@ export default function TrainingCard({ training, canManage, canManageExams, onVi
               className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               <i className="fa-solid fa-users" aria-hidden="true" />
-              Sessions &amp; attendees
+              Sessions &amp; exams
             </button>
-            {canManageExams && !training.archived_at && (
-              <button
-                type="button"
-                onClick={() => onExams(training)}
-                aria-label={`Exams for ${training.title}`}
-                title="Exams"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-violet-600 hover:bg-violet-50"
-              >
-                <i className="fa-solid fa-file-circle-question" aria-hidden="true" />
-              </button>
-            )}
             {canManage && !training.archived_at && (
               <>
                 <button
