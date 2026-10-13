@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../../lib/api'
-import { apiError, asList, attemptStatusLabel, attemptStatusTone, formatAttemptDate, formatScore, formatWindowDate } from '../../lib/exams'
+import { apiError, asList, attemptStatusLabel, attemptStatusTone, formatAttemptDate, formatWindowDate } from '../../lib/exams'
 
 // The employee's own attempts on one exam — loaded only when the row expands.
 function AttemptHistory({ examId }) {
