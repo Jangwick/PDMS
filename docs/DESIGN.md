@@ -14,13 +14,37 @@ are meant to be copied exactly. When this document and a guess disagree, this do
 |---|---|
 | Company name | Archon Nell (full: "Archon Nell Incorporated") |
 | Browser tab title | `Archon Nell` |
-| Logo on light backgrounds | `/logo.png` (login card, documents) |
+| Logo on light backgrounds | `/logo.png` (login card, printable documents) |
 | Logo on the dark sidebar | `/logo-dark.png` (same logo with white lettering) |
 | Favicon / touch icon | `/favicon.png` |
 | Product subtitle pattern | "<System name>" under the company name, e.g. "Performance & Development Management" |
 | Footer text | `© {current year} Archon Nell. All rights reserved.` |
 
-Copy the three image files from the PDMS `frontend/public/` folder; do not redraw or recolor the logo.
+### 1.1 Logo files
+
+Three PNG files with transparent backgrounds. They live in `frontend/public/`, so the app serves them from the site root.
+
+| File | Size | Made for | Where it is used | How |
+|---|---|---|---|---|
+| `logo.png` | 900 × 329 px | White / light backgrounds | Login card; header of printable pages (receipts, invoices, statements, certificates) | Login: `<img src="/logo.png" alt="Archon Nell Incorporated" className="mx-auto mb-4 h-24 w-auto max-w-full" />` |
+| `logo-dark.png` | 900 × 329 px | The dark sidebar (`#0f172a`) | Sidebar logo bar | `<img src="/logo-dark.png" alt="Archon Nell Incorporated" className="h-14 w-auto shrink-0" />` |
+| `favicon.png` | 256 × 256 px | Browser tab, home-screen icon | `index.html` | `<link rel="icon" type="image/png" href="/favicon.png" />` and `<link rel="apple-touch-icon" href="/favicon.png" />` |
+
+What the logo looks like (so it is recognised and placed correctly): on the left, an atom symbol made of three crossing elliptical
+orbits in rainbow colors (blue, green, yellow-orange, red) around a gold coin with green "ANI" letters; on the right, the word mark
+"ARCHON NELL" in tall crimson-red capitals, "INCORPORATED" in spaced navy capitals beneath it, and the tagline
+"PARTNER • INNOVATOR • SOLUTIONS PROVIDER" in black. In `logo-dark.png` the navy and black lettering is white, so it reads on the
+dark sidebar. The favicon is the gold "ANI" coin with its orbits, cropped square.
+
+Colors sampled from the logo, used only on printable documents (certificates in PDMS): navy `#183664`, red `#b00f30`.
+They are not UI colors; the app UI uses the tokens in §2.1.
+
+Rules:
+- Use the files exactly as they are, through `<img>` with a fixed height and `w-auto` (aspect ratio about 2.74 : 1); minimum height 40 px.
+- Never redraw the logo in SVG, CSS or text, never recolor, stretch, crop, rotate, outline or add shadows to it, and never place
+  `logo.png` on a dark background or `logo-dark.png` on a light one.
+- Alt text is always "Archon Nell Incorporated".
+- A new system copies the three files unchanged from PDMS `frontend/public/` into its own `frontend/public/`.
 
 ---
 

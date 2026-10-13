@@ -30,8 +30,8 @@ return [
     ],
 
     'allowed_origins_patterns' => [
-        '/^http:\/\/localhost:5[0-9]{3}$/',
-        '/^http:\/\/127\.0\.0\.1:5[0-9]{3}$/',
+        '/^http:\/\/localhost:\d+$/',
+        '/^http:\/\/127\.0\.0\.1:\d+$/',
         '/^https:\/\/.*\.vercel\.app$/',
     ],
 

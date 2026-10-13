@@ -1,8 +1,10 @@
 .devin/
+.claude/
 screenshots/
 .commit-msg.txt
 *.log
 .playwright-mcp/
+backend/supabase/.temp/
 
 .vercel
 .env*
