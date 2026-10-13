@@ -80,6 +80,7 @@ class CourseController extends Controller
             'session_start_time' => 'nullable|date_format:H:i',
             'session_end_time' => 'nullable|date_format:H:i|after:session_start_time|required_with:session_start_time',
             'trainer_id' => 'nullable|exists:users,id',
+            'competency_id' => 'nullable|exists:competencies,id',
         ]);
 
         $validated['created_by'] = Auth::id();
@@ -114,6 +115,7 @@ class CourseController extends Controller
             'session_start_time' => 'nullable|date_format:H:i',
             'session_end_time' => 'nullable|date_format:H:i|after:session_start_time|required_with:session_start_time',
             'trainer_id' => 'nullable|exists:users,id',
+            'competency_id' => 'nullable|exists:competencies,id',
         ]);
 
         // Assigning the trainer account is an Admin call; anyone else who

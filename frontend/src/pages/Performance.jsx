@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
@@ -149,6 +150,29 @@ export default function Performance() {
     queryKey: ['performance-review-details', detailId],
     queryFn: async () => (await api.get(`/performance-reviews/${detailId}`)).data,
     enabled: detailId !== null,
+  })
+
+  // Employee-only: open development recommendations ("your next steps").
+  const { data: recommendationsPayload } = useQuery({
+    queryKey: ['my-recommendations'],
+    queryFn: async () => (await api.get('/recommendations?scope=open&per_page=10')).data,
+    enabled: !canManage,
+  })
+  const recommendations = asList(recommendationsPayload)
+
+  const acceptRecommendation = useMutation({
+    mutationFn: async (id) => api.post(`/recommendations/${id}/accept`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['my-recommendations'] })
+      showNotice('Added to your development plan.')
+    },
+    onError: (err) => showNotice(apiError(err, 'Failed to accept the recommendation.'), 'error'),
+  })
+
+  const dismissRecommendation = useMutation({
+    mutationFn: async (id) => api.post(`/recommendations/${id}/dismiss`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['my-recommendations'] }),
+    onError: (err) => showNotice(apiError(err, 'Failed to dismiss the recommendation.'), 'error'),
   })
 
   const employees = asList(employeePayload)
@@ -361,6 +385,60 @@ export default function Performance() {
             <i className={`fa-solid ${notice.type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}`} aria-hidden="true" />
             {notice.message}
           </div>
+        )}
+
+        {!canManage && recommendations.length > 0 && (
+          <section aria-labelledby="next-steps-heading" className="rounded-xl border border-blue-200 bg-blue-50/50 p-4">
+            <div className="flex items-center justify-between">
+              <h2 id="next-steps-heading" className="text-sm font-semibold text-blue-900">
+                <i className="fa-solid fa-route mr-2" aria-hidden="true" />
+                Your next steps
+              </h2>
+              <span className="text-xs text-blue-500">{recommendations.length}</span>
+            </div>
+            <ul className="mt-3 space-y-2">
+              {recommendations.map((rec) => (
+                <li key={rec.id} className="flex flex-col gap-2 rounded-lg border border-blue-100 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900">
+                      {rec.title}
+                      <span className="ml-2 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-brand-blue">
+                        {rec.course_id ? 'Course' : 'Training'}
+                      </span>
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">{rec.reason}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {rec.course_id && (
+                      <Link
+                        to={`/learning?course=${rec.course_id}`}
+                        onClick={() => acceptRecommendation.mutate(rec.id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-brand-dark px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                      >
+                        <i className="fa-solid fa-play" aria-hidden="true" />Start
+                      </Link>
+                    )}
+                    {rec.training_id && (
+                      <button
+                        type="button"
+                        onClick={() => acceptRecommendation.mutate(rec.id)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-brand-dark px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                      >
+                        <i className="fa-solid fa-check" aria-hidden="true" />Plan to attend
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => dismissRecommendation.mutate(rec.id)}
+                      className="text-xs font-medium text-slate-400 hover:text-slate-600"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
 
         <div className="flex items-center gap-4 border-b border-slate-200">

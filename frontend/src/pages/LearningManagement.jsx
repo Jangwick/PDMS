@@ -53,6 +53,7 @@ const initialCourseForm = {
   category: '',
   is_published: false,
   trainer_id: '',
+  competency_id: '',
   start_date: '',
   end_date: '',
   session_start_time: '',
@@ -201,11 +202,20 @@ export default function LearningManagement() {
     enabled: canManage,
   })
 
+  // Active competencies feed the course's "Develops competency" select — what
+  // review recommendations match on before falling back to keyword search.
+  const { data: competencySelect } = useQuery({
+    queryKey: ['competency-options'],
+    queryFn: async () => (await api.get('/competencies?archived=0&per_page=100')).data,
+    enabled: canManage,
+  })
+
   const employeeList = asList(employeeSelect)
   const trainerOptions = asList(trainerSelect).map((profile) => ({
     id: profile.user_id ?? profile.user?.id,
     name: profile.user?.name || 'Trainer',
   }))
+  const competencyOptions = asList(competencySelect)
   // An Admin manages everything; the assigned trainer manages a course's own
   // modules, lessons, materials, session attendance and exams — not the course record.
   const canEditContent = (course) => canManage || course.trainer_id === user?.id
@@ -388,6 +398,7 @@ export default function LearningManagement() {
       category: course.category || '',
       is_published: course.is_published,
       trainer_id: course.trainer_id || '',
+      competency_id: course.competency_id || '',
       start_date: course.start_date || '',
       end_date: course.end_date || '',
       // The server stores HH:MM:SS; the time input works in HH:MM.
@@ -429,6 +440,7 @@ export default function LearningManagement() {
     const payload = {
       ...courseForm,
       trainer_id: courseForm.trainer_id ? Number(courseForm.trainer_id) : null,
+      competency_id: courseForm.competency_id ? Number(courseForm.competency_id) : null,
       // No duration here: the server takes it from the daily session times.
       start_date: courseForm.start_date || null,
       end_date: courseForm.end_date || null,
@@ -868,6 +880,7 @@ export default function LearningManagement() {
           onSubmit={submitCourse}
           onCancel={resetCourseForm}
           trainerOptions={canManage ? trainerOptions : null}
+          competencyOptions={canManage ? competencyOptions : null}
         />
       </Modal>
 

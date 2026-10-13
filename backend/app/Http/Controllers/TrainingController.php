@@ -66,6 +66,7 @@ class TrainingController extends Controller
             'trainer' => 'nullable|string|max:255',
             'trainer_id' => 'nullable|exists:users,id',
             'course_id' => 'nullable|exists:courses,id',
+            'competency_id' => 'nullable|exists:competencies,id',
             'location' => 'nullable|string|max:255',
             'is_mandatory' => 'nullable|boolean',
         ]);
@@ -97,6 +98,7 @@ class TrainingController extends Controller
             'trainer' => 'nullable|string|max:255',
             'trainer_id' => 'nullable|exists:users,id',
             'course_id' => 'sometimes|nullable|exists:courses,id',
+            'competency_id' => 'sometimes|nullable|exists:competencies,id',
             'location' => 'nullable|string|max:255',
             'is_mandatory' => 'sometimes|boolean',
         ]);

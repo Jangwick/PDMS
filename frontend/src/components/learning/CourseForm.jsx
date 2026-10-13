@@ -15,7 +15,7 @@ function Field({ label, htmlFor, children }) {
   )
 }
 
-export default function CourseForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel, trainerOptions = null }) {
+export default function CourseForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel, trainerOptions = null, competencyOptions = null }) {
   const update = (field) => (event) =>
     setForm({ ...form, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
   const dailyMinutes = minutesBetween(form.session_start_time, form.session_end_time)
@@ -54,6 +54,20 @@ export default function CourseForm({ form, setForm, formError, editingId, isPend
           ))}
         </select>
       </Field>
+
+      {competencyOptions && (
+        <Field label="Develops competency" htmlFor="course-competency">
+          <select id="course-competency" value={form.competency_id ?? ''} onChange={update('competency_id')} className={fieldClass}>
+            <option value="">None — keyword matching only</option>
+            {competencyOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-slate-400">Weak review scores on this competency will recommend this course.</p>
+        </Field>
+      )}
 
       {trainerOptions && (
         <Field label="Trainer (account)" htmlFor="course-trainer">

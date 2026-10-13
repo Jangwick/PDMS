@@ -18,7 +18,7 @@ function Field({ label, htmlFor, children }) {
   )
 }
 
-export default function TrainingForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel, trainerOptions = null }) {
+export default function TrainingForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel, trainerOptions = null, competencyOptions = null }) {
   const update = (field) => (event) =>
     setForm({ ...form, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
 
@@ -93,6 +93,22 @@ export default function TrainingForm({ form, setForm, formError, editingId, isPe
             ))}
           </select>
         </Field>
+
+        {competencyOptions && (
+          <Field label="Develops competency" htmlFor="training-competency">
+            <select
+              id="training-competency"
+              value={form.competency_id ?? ''}
+              onChange={update('competency_id')}
+              className={fieldClass}
+            >
+              <option value="">None — keyword matching only</option>
+              {competencyOptions.map((option) => (
+                <option key={option.id} value={option.id}>{option.name}</option>
+              ))}
+            </select>
+          </Field>
+        )}
 
         <Field label="Location" htmlFor="training-location">
           <input

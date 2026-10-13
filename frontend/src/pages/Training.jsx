@@ -52,6 +52,7 @@ const initialTrainingForm = {
   trainer: '',
   trainer_id: '',
   course_id: '',
+  competency_id: '',
   location: '',
   is_mandatory: false,
 }
@@ -143,6 +144,14 @@ export default function Training() {
     enabled: canManage,
   })
 
+  // Active competencies feed the "Develops competency" select — what review
+  // recommendations match on before falling back to keyword search.
+  const { data: competencySelect } = useQuery({
+    queryKey: ['competency-options'],
+    queryFn: async () => (await api.get('/competencies?archived=0&per_page=100')).data,
+    enabled: canManage,
+  })
+
   // Shares the list's key prefix, so refresh() also reloads it when attendance or a session changes.
   const { data: myCertificates = [] } = useQuery({
     queryKey: ['trainings', 'my-certificates'],
@@ -156,6 +165,7 @@ export default function Training() {
     id: profile.user_id ?? profile.user?.id,
     name: profile.user?.name || 'Trainer',
   }))
+  const competencyOptions = asList(competencySelect)
   const trainingList = asList(trainings)
   // Looked up from the live list so the open modal follows attendance and session changes.
   const viewedTraining = trainingList.find((training) => training.id === viewTrainingId)
@@ -265,6 +275,7 @@ export default function Training() {
       trainer: training.trainer || '',
       trainer_id: training.trainer_id || '',
       course_id: training.course_id || '',
+      competency_id: training.competency_id || '',
       location: training.location || '',
       is_mandatory: training.is_mandatory,
     })
@@ -289,7 +300,7 @@ export default function Training() {
   const submitTraining = (event) => {
     event.preventDefault()
     setTrainingError('')
-    const payload = { ...trainingForm, trainer_id: trainingForm.trainer_id ? Number(trainingForm.trainer_id) : null, course_id: trainingForm.course_id ? Number(trainingForm.course_id) : null }
+    const payload = { ...trainingForm, trainer_id: trainingForm.trainer_id ? Number(trainingForm.trainer_id) : null, course_id: trainingForm.course_id ? Number(trainingForm.course_id) : null, competency_id: trainingForm.competency_id ? Number(trainingForm.competency_id) : null }
     if (editingTrainingId) updateTraining.mutate({ id: editingTrainingId, payload })
     else createTraining.mutate(payload)
   }
@@ -573,6 +584,7 @@ export default function Training() {
           onSubmit={submitTraining}
           onCancel={resetTrainingForm}
           trainerOptions={canManage ? trainerOptions : null}
+          competencyOptions={canManage ? competencyOptions : null}
         />
       </Modal>
 

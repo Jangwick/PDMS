@@ -40,6 +40,9 @@ export default function PerformanceReviewDetails({
   const status = reviewStatuses[review.status] || reviewStatuses.pending
   const feedbackList = Array.isArray(review.feedbacks) ? review.feedbacks : []
   const assessorList = Array.isArray(review.assessors) ? review.assessors : []
+  const learning = review.learning_summary
+  const training = review.training_summary
+  const recommendations = Array.isArray(review.recommendations) ? review.recommendations : []
 
   return (
     <div className="space-y-6">
@@ -108,6 +111,51 @@ export default function PerformanceReviewDetails({
         <Detail label="Cycle" value={review.cycle?.name} icon="fa-calendar-day" />
         <Detail label="Overall score" value={review.overall_score !== null ? Number(review.overall_score).toFixed(2) : '—'} icon="fa-star" />
       </div>
+
+      {(learning || training) && (
+        <section aria-labelledby="evidence-heading" className="rounded-xl border border-slate-200 bg-white p-4">
+          <h3 id="evidence-heading" className="text-sm font-semibold text-slate-900">
+            <i className="fa-solid fa-graduation-cap mr-2 text-brand-blue" aria-hidden="true" />
+            Learning &amp; training evidence
+          </h3>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Detail label="Courses done" value={learning ? `${learning.courses_completed} (${learning.courses_in_progress} in progress)` : '—'} icon="fa-book-open" />
+            <Detail label="Lessons done" value={learning ? String(learning.lessons_completed) : '—'} icon="fa-list-check" />
+            <Detail label="Exam pass rate" value={learning?.exam_pass_rate === null || learning?.exam_pass_rate === undefined ? '—' : `${learning.exam_pass_rate}%`} icon="fa-file-circle-question" />
+            <Detail label="Sessions attended" value={training ? `${training.sessions_attended} of ${training.sessions_scheduled}` : '—'} icon="fa-chalkboard-user" />
+            <Detail label="Certificates" value={String((learning?.certificates ?? 0) + (training?.certificates ?? 0))} icon="fa-certificate" />
+          </div>
+        </section>
+      )}
+
+      {recommendations.length > 0 && (
+        <section aria-labelledby="recommendations-heading">
+          <div className="flex items-center justify-between">
+            <h3 id="recommendations-heading" className="text-sm font-semibold text-slate-900">
+              Development recommendations
+            </h3>
+            <span className="text-xs text-slate-400">{recommendations.length}</span>
+          </div>
+          <ul className="mt-3 space-y-2">
+            {recommendations.map((rec) => (
+              <li key={rec.id} className="flex items-start justify-between gap-3 rounded-lg border border-slate-200 bg-white p-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900">
+                    {rec.title}
+                    <span className="ml-2 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-brand-blue">
+                      {rec.course_id ? 'Course' : rec.training_id ? 'Training' : rec.type}
+                    </span>
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">{rec.reason}</p>
+                </div>
+                <span className="shrink-0 text-xs font-medium text-slate-400">
+                  {rec.is_accepted ? 'Accepted' : rec.dismissed_at ? 'Dismissed' : 'Open'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section aria-labelledby="assessors-heading">
         <div className="flex items-center justify-between">
