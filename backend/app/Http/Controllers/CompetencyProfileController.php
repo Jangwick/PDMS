@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Employee;
 use App\Models\EmployeeCompetency;
 use App\Services\NotificationService;
@@ -11,10 +12,16 @@ use Illuminate\Support\Facades\Auth;
 
 class CompetencyProfileController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = EmployeeCompetency::class;
+
     public function index(Request $request)
     {
         $user = $request->user();
-        $listQuery = EmployeeCompetency::query();
+        $listQuery = EmployeeCompetency::query()
+            ->whereHas('employee')
+            ->whereHas('competency');
 
         if (! $user->hasAnyRole(['Admin'])) {
             $employeeId = $user->employee?->id;
@@ -47,7 +54,10 @@ class CompetencyProfileController extends Controller
         $summary = $this->summary($listQuery);
 
         $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $profiles = $listQuery->with(['employee.user', 'competency.category', 'assessor'])->latest('assessed_at')->paginate($perPage);
+        $profiles = $this->applyArchivedFilter($listQuery, $request)
+            ->with(['employee.user', 'competency.category', 'assessor'])
+            ->latest('assessed_at')
+            ->paginate($perPage);
 
         return response()->json([
             ...$profiles->toArray(),
@@ -104,15 +114,6 @@ class CompetencyProfileController extends Controller
         $competencyProfile->update($validated);
 
         return response()->json($competencyProfile->load(['employee.user', 'competency.category', 'assessor']));
-    }
-
-    public function destroy(Request $request, EmployeeCompetency $competencyProfile)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $competencyProfile->delete();
-
-        return response()->json(['message' => 'Competency profile entry deleted successfully.']);
     }
 
     /**
@@ -187,7 +188,10 @@ class CompetencyProfileController extends Controller
     {
         $this->requireAdminOrOwner($request, $employee->id);
 
-        $competencies = $employee->competencies()->with(['competency.category', 'assessor'])->paginate(20);
+        $competencies = $this->applyArchivedFilter(
+            EmployeeCompetency::where('employee_id', $employee->id)->whereHas('competency'),
+            $request
+        )->with(['competency.category', 'assessor'])->paginate(20);
 
         return response()->json($competencies);
     }

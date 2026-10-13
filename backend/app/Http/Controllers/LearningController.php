@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Attendance;
 use App\Models\Course;
 use App\Models\CourseAttendance;
+use App\Models\Employee;
 use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\Progress;
@@ -16,12 +18,17 @@ use Illuminate\Support\Facades\Auth;
 
 class LearningController extends Controller
 {
+    use HandlesArchive;
+
     /**
      * List all enrollments (managers+) or filtered by employee/course/status.
      */
     public function enrollments(Request $request)
     {
-        $listQuery = Enrollment::with(['employee.user', 'course']);
+        // An enrollment hides while its course or employee is archived.
+        $listQuery = $this->applyArchivedFilter(Enrollment::with(['employee.user', 'course']), $request)
+            ->whereHas('course')
+            ->whereHas('employee');
 
         // Employees only see their own enrollments (0 matches nothing without an employee profile).
         if (! $request->user()->hasAnyRole(['Admin'])) {
@@ -60,15 +67,27 @@ class LearningController extends Controller
     }
 
     /**
-     * Remove an enrollment.
+     * Archive an enrollment instead of deleting it.
      */
-    public function destroyEnrollment(Request $request, Enrollment $enrollment)
+    public function archiveEnrollment(Request $request, $id)
+    {
+        $this->requireManagerOrHigher($request);
+        $request->validate(['reason' => 'nullable|string|max:255']);
+
+        $enrollment = Enrollment::findOrFail($id);
+        $enrollment->archive($request->user(), $request->string('reason')->trim()->value() ?: null);
+
+        return response()->json(['message' => 'Enrollment archived.', 'data' => $enrollment]);
+    }
+
+    public function restoreEnrollment(Request $request, $id)
     {
         $this->requireManagerOrHigher($request);
 
-        $enrollment->delete();
+        $enrollment = Enrollment::withArchived()->findOrFail($id);
+        $enrollment->restore();
 
-        return response()->json(['message' => 'Enrollment removed successfully.']);
+        return response()->json(['message' => 'Enrollment restored.', 'data' => $enrollment]);
     }
 
     /**
@@ -96,6 +115,10 @@ class LearningController extends Controller
             'employee_id' => 'required|exists:employees,id',
             'course_id' => 'required|exists:courses,id',
         ]);
+
+        // Archived rows pass the exists check (it reads the table, not the scope), so check here.
+        abort_if(Course::withArchived()->findOrFail($validated['course_id'])->isArchived(), 422, 'This course is archived.');
+        abort_if(Employee::withArchived()->findOrFail($validated['employee_id'])->isArchived(), 422, 'This employee is archived.');
 
         $enrollment = Enrollment::firstOrCreate(
             [
@@ -173,7 +196,7 @@ class LearningController extends Controller
         ]);
 
         $enrollment = Enrollment::with(['employee', 'course.modules.lessons', 'progress.lesson'])
-            ->find($request->input('enrollment_id'));
+            ->findOrFail($request->input('enrollment_id'));
         $this->authorizeEnrollment($request, $enrollment);
 
         $course = $enrollment->course;
@@ -296,9 +319,13 @@ class LearningController extends Controller
     /**
      * Log (or correct) the attendance of one daily session. Sending a session again replaces what was there.
      */
-    public function recordCourseAttendance(Request $request, Course $course)
+    public function recordCourseAttendance(Request $request, $course)
     {
         $this->requireManagerOrHigher($request);
+
+        // Writes under an archived course are a 422, not a 404.
+        $course = Course::withArchived()->findOrFail($course);
+        abort_if($course->isArchived(), 422, 'This course is archived.');
 
         $validated = $request->validate([
             'session_date' => 'required|date_format:Y-m-d',

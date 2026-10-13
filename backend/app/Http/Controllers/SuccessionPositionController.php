@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Employee;
 use App\Models\SuccessionPosition;
 use App\Services\AiEngineService;
@@ -10,9 +11,14 @@ use Illuminate\Http\Request;
 
 class SuccessionPositionController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = SuccessionPosition::class;
+
     public function index(Request $request)
     {
         $listQuery = SuccessionPosition::query();
+        $listQuery = $this->applyArchivedFilter($listQuery, $request);
 
         if ($request->filled('job_position_id')) {
             $listQuery->where('job_position_id', $request->input('job_position_id'));
@@ -110,15 +116,6 @@ class SuccessionPositionController extends Controller
         $successionPosition->update($validated);
 
         return response()->json($successionPosition->load(['jobPosition', 'successors.employee']));
-    }
-
-    public function destroy(Request $request, SuccessionPosition $successionPosition)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $successionPosition->delete();
-
-        return response()->json(['message' => 'Succession position deleted successfully.']);
     }
 
     public function matchCandidates(Request $request, SuccessionPosition $successionPosition)

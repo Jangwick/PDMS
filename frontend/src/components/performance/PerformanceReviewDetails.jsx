@@ -21,6 +21,7 @@ export default function PerformanceReviewDetails({
   canManage,
   onEdit,
   onDelete,
+  onRestore,
   onAddFeedback,
   onAddAssessor,
   feedbackPending,
@@ -54,6 +55,11 @@ export default function PerformanceReviewDetails({
                   Score: {Number(review.overall_score).toFixed(2)}
                 </span>
               )}
+              {review.archived_at && (
+                <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-slate-200">
+                  <i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived
+                </span>
+              )}
             </div>
             <h3 className="mt-3 text-xl font-bold">{reviewEmployeeName(review)}</h3>
             <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">
@@ -62,22 +68,35 @@ export default function PerformanceReviewDetails({
           </div>
           {canManage && (
             <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => onEdit(review)}
-                className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/15"
-              >
-                <i className="fa-regular fa-pen-to-square mr-2" aria-hidden="true" />
-                Edit
-              </button>
-              <button
-                type="button"
-                onClick={() => onDelete(review)}
-                className="rounded-lg border border-red-300/30 bg-red-500/15 px-3 py-2 text-xs font-semibold text-red-100 hover:bg-red-500/25"
-              >
-                <i className="fa-regular fa-trash-can mr-2" aria-hidden="true" />
-                Delete
-              </button>
+              {!review.archived_at && (
+                <button
+                  type="button"
+                  onClick={() => onEdit(review)}
+                  className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/15"
+                >
+                  <i className="fa-regular fa-pen-to-square mr-2" aria-hidden="true" />
+                  Edit
+                </button>
+              )}
+              {review.archived_at ? (
+                <button
+                  type="button"
+                  onClick={() => onRestore(review)}
+                  className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold hover:bg-white/15"
+                >
+                  <i className="fa-solid fa-rotate-left mr-2" aria-hidden="true" />
+                  Restore
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onDelete(review)}
+                  className="rounded-lg border border-amber-300/30 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-500/25"
+                >
+                  <i className="fa-solid fa-box-archive mr-2" aria-hidden="true" />
+                  Archive
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -127,7 +146,7 @@ export default function PerformanceReviewDetails({
             })}
           </ul>
         )}
-        {canManage && (
+        {canManage && !review.archived_at && (
           <PerformanceAssessorForm employees={employees} onSubmit={onAddAssessor} isPending={assessorPending} />
         )}
       </section>
@@ -162,7 +181,7 @@ export default function PerformanceReviewDetails({
             })}
           </ul>
         )}
-        <PerformanceFeedbackForm review={review} onSubmit={onAddFeedback} isPending={feedbackPending} />
+        {!review.archived_at && <PerformanceFeedbackForm review={review} onSubmit={onAddFeedback} isPending={feedbackPending} />}
       </section>
     </div>
   )

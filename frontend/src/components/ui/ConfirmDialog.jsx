@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import Modal from './Modal'
 
 export default function ConfirmDialog({
@@ -9,7 +10,13 @@ export default function ConfirmDialog({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   variant = 'danger',
+  showReason = false,
 }) {
+  const [reason, setReason] = useState('')
+
+  useEffect(() => {
+    if (isOpen) setReason('')
+  }, [isOpen])
   const confirmBtn = {
     danger: 'bg-red-600 hover:bg-red-700 text-white',
     primary: 'bg-brand-blue hover:bg-blue-700 text-white',
@@ -31,6 +38,22 @@ export default function ConfirmDialog({
           </div>
           <p className="text-sm text-slate-600 pt-2">{message}</p>
         </div>
+        {showReason && (
+          <div>
+            <label htmlFor="confirm-reason" className="block text-sm font-medium text-slate-700 mb-1">
+              Reason <span className="font-normal text-slate-400">(optional)</span>
+            </label>
+            <input
+              id="confirm-reason"
+              type="text"
+              maxLength={255}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Why is this being archived?"
+              className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue/50 transition-all"
+            />
+          </div>
+        )}
         <div className="flex justify-end gap-3 pt-2">
           <button
             onClick={onClose}
@@ -40,7 +63,7 @@ export default function ConfirmDialog({
           </button>
           <button
             onClick={() => {
-              onConfirm()
+              onConfirm(reason.trim() || undefined)
               onClose()
             }}
             className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${confirmBtn}`}

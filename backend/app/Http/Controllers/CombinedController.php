@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\AppliesArchivedFilter;
 use App\Models\Badge;
 use App\Models\Employee;
 use App\Models\Recognition;
@@ -10,6 +11,8 @@ use Illuminate\Http\Request;
 
 class CombinedController extends Controller
 {
+    use AppliesArchivedFilter;
+
     /**
      * Returns all data needed by the Social Recognition page
      * in a single request. The primary resource (recognitions)
@@ -25,6 +28,8 @@ class CombinedController extends Controller
         $page = (int) $request->input('page', 1);
 
         $recognitions = Recognition::with(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver'])
+            ->whereHas('fromEmployee')->whereHas('toEmployee');
+        $recognitions = $this->applyArchivedFilter($recognitions, $request)
             ->paginate($perPage, ['*'], 'page', $page);
 
         // Lookup tables — return all records (small tables)
@@ -53,11 +58,16 @@ class CombinedController extends Controller
         $perPage = (int) $request->input('per_page', 20);
         $page = (int) $request->input('page', 1);
 
-        $competencies = \App\Models\Competency::with('category')
-            ->paginate($perPage, ['*'], 'page', $page);
+        $competencies = $this->applyArchivedFilter(
+            \App\Models\Competency::with('category')->whereHas('category'),
+            $request
+        )->paginate($perPage, ['*'], 'page', $page);
 
-        $profiles = \App\Models\EmployeeCompetency::with(['employee.user', 'competency.category', 'assessor'])
-            ->paginate($perPage, ['*'], 'profile_page', $page);
+        $profiles = $this->applyArchivedFilter(
+            \App\Models\EmployeeCompetency::with(['employee.user', 'competency.category', 'assessor'])
+                ->whereHas('employee')->whereHas('competency'),
+            $request
+        )->paginate($perPage, ['*'], 'profile_page', $page);
 
         $categories = \App\Models\CompetencyCategory::withCount('competencies')->get();
         $employees = Employee::with(['user', 'department', 'jobPosition'])->get();
@@ -83,11 +93,16 @@ class CombinedController extends Controller
         $perPage = (int) $request->input('per_page', 20);
         $page = (int) $request->input('page', 1);
 
-        $courses = \App\Models\Course::with(['modules.lessons', 'creator'])
-            ->paginate($perPage, ['*'], 'page', $page);
+        $courses = $this->applyArchivedFilter(
+            \App\Models\Course::with(['modules.lessons', 'creator']),
+            $request
+        )->paginate($perPage, ['*'], 'page', $page);
 
-        $enrollments = \App\Models\Enrollment::with(['employee.user', 'course'])
-            ->paginate($perPage, ['*'], 'enrollment_page', $page);
+        $enrollments = $this->applyArchivedFilter(
+            \App\Models\Enrollment::with(['employee.user', 'course'])
+                ->whereHas('course')->whereHas('employee'),
+            $request
+        )->paginate($perPage, ['*'], 'enrollment_page', $page);
 
         $employees = Employee::with(['user', 'department', 'jobPosition'])->get();
 
@@ -111,11 +126,16 @@ class CombinedController extends Controller
         $perPage = (int) $request->input('per_page', 20);
         $page = (int) $request->input('page', 1);
 
-        $reviews = \App\Models\PerformanceReview::with(['cycle', 'employee.user', 'manager', 'assessors.assessor', 'feedbacks'])
-            ->paginate($perPage, ['*'], 'page', $page);
+        $reviews = $this->applyArchivedFilter(
+            \App\Models\PerformanceReview::with(['cycle', 'employee.user', 'manager', 'assessors.assessor', 'feedbacks'])
+                ->whereHas('employee')->whereHas('cycle')->whereHas('manager'),
+            $request
+        )->paginate($perPage, ['*'], 'page', $page);
 
-        $cycles = \App\Models\PerformanceCycle::with('creator')
-            ->paginate($perPage, ['*'], 'cycle_page', $page);
+        $cycles = $this->applyArchivedFilter(
+            \App\Models\PerformanceCycle::with('creator'),
+            $request
+        )->paginate($perPage, ['*'], 'cycle_page', $page);
 
         $employees = Employee::with(['user', 'department', 'jobPosition'])->get();
 

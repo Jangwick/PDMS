@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
+use App\Models\SuccessionPosition;
 use App\Models\SuccessorPool;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -9,11 +11,17 @@ use Illuminate\Support\Facades\Auth;
 
 class SuccessorController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = SuccessorPool::class;
+
     public function index(Request $request)
     {
         $this->requireManagerOrHigher($request);
 
-        $listQuery = SuccessorPool::query();
+        // Pool rows go with their position and their employee.
+        $listQuery = SuccessorPool::query()->whereHas('successionPosition')->whereHas('employee');
+        $listQuery = $this->applyArchivedFilter($listQuery, $request);
 
         if ($request->filled('succession_position_id')) {
             $listQuery->where('succession_position_id', $request->input('succession_position_id'));
@@ -64,6 +72,15 @@ class SuccessorController extends Controller
             'notes' => 'nullable|string',
         ]);
 
+        // `exists` ignores the archive scope, so an archived position passes validation; reject it here.
+        if (isset($validated['succession_position_id'])) {
+            abort_if(
+                SuccessionPosition::withArchived()->findOrFail($validated['succession_position_id'])->isArchived(),
+                422,
+                'This succession position is archived.'
+            );
+        }
+
         $validated['added_by'] = Auth::id();
         $validated['status'] = $validated['status'] ?? 'active';
         $validated['readiness_level'] = $validated['readiness_level'] ?? 'not_ready';
@@ -97,23 +114,22 @@ class SuccessorController extends Controller
         return response()->json($successor->load(['successionPosition.jobPosition', 'employee.user', 'addedBy']));
     }
 
-    public function destroy(Request $request, SuccessorPool $successor)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $successor->delete();
-
-        return response()->json(['message' => 'Successor candidate removed successfully.']);
-    }
-
     public function addCandidate(Request $request)
     {
         return $this->store($request);
     }
 
+    // The route stays a DELETE, but the row is archived, not destroyed.
     public function removeCandidate(Request $request, SuccessorPool $successor)
     {
-        return $this->destroy($request, $successor);
+        $this->requireManagerOrHigher($request);
+
+        $successor->archive($request->user(), 'Removed from candidate pool');
+
+        return response()->json([
+            'message' => 'Successor candidate removed from the pool.',
+            'data' => $successor,
+        ]);
     }
 
     public function updateReadiness(Request $request, SuccessorPool $successor)

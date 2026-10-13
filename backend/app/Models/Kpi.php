@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Model;
 
 class Kpi extends Model
 {
+    use Archivable;
     /**
      * Module metrics a KPI can be calculated from. The part before the dot is
      * the module; KpiCalculator holds the formula for each key.

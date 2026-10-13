@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import ArchiveTabs from '../components/ui/ArchiveTabs'
 import Pagination from '../components/ui/Pagination'
 import SuccessionPositionCard from '../components/succession/SuccessionPositionCard'
 import SuccessionCandidates from '../components/succession/SuccessionCandidates'
@@ -82,23 +83,25 @@ export default function SuccessionPlanning() {
   const [successorError, setSuccessorError] = useState('')
 
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [restoreTarget, setRestoreTarget] = useState(null)
   const [notice, setNotice] = useState(null)
+  const [archived, setArchived] = useState('0')
 
   useEffect(() => {
     const timeout = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 350)
     return () => clearTimeout(timeout)
   }, [searchInput])
 
-  useEffect(() => { setPage(1) }, [statusFilter, urgencyFilter, criticalFilter])
+  useEffect(() => { setPage(1) }, [statusFilter, urgencyFilter, criticalFilter, archived])
 
   const params = useMemo(() => {
-    const query = new URLSearchParams({ page: String(page) })
+    const query = new URLSearchParams({ page: String(page), archived })
     if (search) query.set('search', search)
     if (statusFilter) query.set('status', statusFilter)
     if (urgencyFilter) query.set('urgency', urgencyFilter)
     if (criticalFilter !== '') query.set('is_critical', criticalFilter)
     return query.toString()
-  }, [page, search, statusFilter, urgencyFilter, criticalFilter])
+  }, [page, search, statusFilter, urgencyFilter, criticalFilter, archived])
 
   const {
     data: positions,
@@ -108,7 +111,7 @@ export default function SuccessionPlanning() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ['succession-positions', page, search, statusFilter, urgencyFilter, { is_critical: criticalFilter }],
+    queryKey: ['succession-positions', page, search, statusFilter, urgencyFilter, { is_critical: criticalFilter }, archived],
     queryFn: async () => (await api.get(`/succession-positions?${params}`)).data,
     placeholderData: keepPreviousData,
   })
@@ -163,10 +166,16 @@ export default function SuccessionPlanning() {
     onError: (err) => setPositionError(apiError(err, 'Failed to update position.')),
   })
 
-  const deletePosition = useMutation({
-    mutationFn: (id) => api.delete(`/succession-positions/${id}`),
-    onSuccess: () => { refresh(); showNotice('Succession position deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete position.'), 'error'),
+  const archivePosition = useMutation({
+    mutationFn: ({ id, reason }) => api.post(`/succession-positions/${id}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refresh(); setViewPositionId(null); showNotice('Succession position archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive position.'), 'error'),
+  })
+
+  const restorePosition = useMutation({
+    mutationFn: (id) => api.post(`/succession-positions/${id}/restore`),
+    onSuccess: () => { refresh(); showNotice('Succession position restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore position.'), 'error'),
   })
 
   const createSuccessor = useMutation({
@@ -181,10 +190,17 @@ export default function SuccessionPlanning() {
     onError: (err) => showNotice(apiError(err, 'Failed to update readiness.'), 'error'),
   })
 
+  // The pool row is archived server-side by this DELETE (see API contract: /successors/candidate/{id}).
   const deleteSuccessor = useMutation({
-    mutationFn: (id) => api.delete(`/successors/${id}`),
-    onSuccess: () => { refresh(); showNotice('Candidate removed successfully.') },
+    mutationFn: (id) => api.delete(`/successors/candidate/${id}`),
+    onSuccess: () => { refresh(); showNotice('Candidate removed from the pool.') },
     onError: (err) => showNotice(apiError(err, 'Failed to remove candidate.'), 'error'),
+  })
+
+  const restoreSuccessor = useMutation({
+    mutationFn: (id) => api.post(`/successors/${id}/restore`),
+    onSuccess: () => { refresh(); showNotice('Candidate restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore candidate.'), 'error'),
   })
 
   const startPositionEdit = (position) => {
@@ -236,11 +252,21 @@ export default function SuccessionPlanning() {
   const handleDeletePosition = (position) => setDeleteTarget({ type: 'position', id: position.id, name: position.job_position?.title || 'this position' })
   const handleDeleteSuccessor = (position, successor) => setDeleteTarget({ type: 'successor', id: successor.id, name: successor.employee?.user?.name || 'this candidate' })
 
-  const confirmDelete = () => {
+  const handleRestorePosition = (position) => setRestoreTarget({ type: 'position', id: position.id, name: position.job_position?.title || 'this position' })
+  const handleRestoreSuccessor = (position, successor) => setRestoreTarget({ type: 'successor', id: successor.id, name: successor.employee?.user?.name || 'this candidate' })
+
+  const confirmDelete = (reason) => {
     if (!deleteTarget) return
-    if (deleteTarget.type === 'position') deletePosition.mutate(deleteTarget.id)
+    if (deleteTarget.type === 'position') archivePosition.mutate({ id: deleteTarget.id, reason })
     else deleteSuccessor.mutate(deleteTarget.id)
     setDeleteTarget(null)
+  }
+
+  const confirmRestore = () => {
+    if (!restoreTarget) return
+    if (restoreTarget.type === 'position') restorePosition.mutate(restoreTarget.id)
+    else restoreSuccessor.mutate(restoreTarget.id)
+    setRestoreTarget(null)
   }
 
   const clearFilters = () => {
@@ -294,7 +320,8 @@ export default function SuccessionPlanning() {
         </section>
 
         <section aria-labelledby="succession-list-heading">
-          <div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between">
+          <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div>
               <h2 id="succession-list-heading" className="text-base font-semibold text-slate-900">Succession positions</h2>
               <p className="mt-0.5 text-xs text-slate-500">{positions?.total ?? 0} matching positions</p>
@@ -355,6 +382,8 @@ export default function SuccessionPlanning() {
                 Clear
               </button>
             </div>
+            </div>
+            <div className="mt-4 max-w-sm"><ArchiveTabs value={archived} onChange={setArchived} label="Position archive filter" /></div>
           </div>
 
           {isError ? (
@@ -384,6 +413,7 @@ export default function SuccessionPlanning() {
                   onView={(viewed) => setViewPositionId(viewed.id)}
                   onEdit={startPositionEdit}
                   onDelete={handleDeletePosition}
+                  onRestore={handleRestorePosition}
                   onAddCandidate={handleAddCandidate}
                 />
               ))}
@@ -412,6 +442,7 @@ export default function SuccessionPlanning() {
             onAddCandidate={handleAddCandidate}
             onEditCandidate={handleEditCandidate}
             onDeleteCandidate={handleDeleteSuccessor}
+            onRestoreCandidate={handleRestoreSuccessor}
           />
         )}
       </Modal>
@@ -445,15 +476,31 @@ export default function SuccessionPlanning() {
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
-        title={deleteTarget?.type === 'position' ? 'Delete Succession Plan' : 'Remove Candidate'}
+        title={deleteTarget?.type === 'position' ? 'Archive succession plan' : 'Remove Candidate'}
         message={
           deleteTarget?.type === 'position'
-            ? `Delete succession plan for "${deleteTarget?.name}"?`
-            : `Remove ${deleteTarget?.name} from the successor pool?`
+            ? `Archive the succession plan for "${deleteTarget?.name}"? You can restore it later from the Archived view.`
+            : `Remove ${deleteTarget?.name} from the successor pool? The record is archived rather than deleted.`
         }
-        confirmLabel={deleteTarget?.type === 'position' ? 'Delete' : 'Remove'}
+        confirmLabel={deleteTarget?.type === 'position' ? 'Archive' : 'Remove'}
         cancelLabel="Cancel"
-        variant="danger"
+        variant={deleteTarget?.type === 'position' ? 'warning' : 'danger'}
+        showReason={deleteTarget?.type === 'position'}
+      />
+
+      <ConfirmDialog
+        isOpen={!!restoreTarget}
+        onClose={() => setRestoreTarget(null)}
+        onConfirm={confirmRestore}
+        title={restoreTarget?.type === 'position' ? 'Restore succession plan' : 'Restore candidate'}
+        message={
+          restoreTarget?.type === 'position'
+            ? `Restore the succession plan for "${restoreTarget?.name}"? It returns to the active list.`
+            : `Restore ${restoreTarget?.name} to the successor pool?`
+        }
+        confirmLabel="Restore"
+        cancelLabel="Cancel"
+        variant="primary"
       />
     </MainLayout>
   )

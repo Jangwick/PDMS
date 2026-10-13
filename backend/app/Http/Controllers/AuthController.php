@@ -63,7 +63,9 @@ class AuthController extends Controller
 
         // Eager-load roles and permissions to avoid N+1 queries
         // Each extra query is ~200ms round trip to Supabase Singapore
-        $user = User::where('email', $validated['email'])
+        // withArchived: a deactivated (archived) account must answer 403, not look like a wrong email.
+        $user = User::withArchived()
+            ->where('email', $validated['email'])
             ->with(['roles.permissions', 'permissions'])
             ->first();
 
@@ -73,6 +75,13 @@ class AuthController extends Controller
             ]);
 
             return $this->failedAttempt($validated['email'], 'The provided credentials are incorrect.', 401);
+        }
+
+        // Checked after the password so the status is only told to someone who knows it.
+        if ($user->isArchived()) {
+            $this->logAuthEvent($user, 'failed_login', 'failure', 'Deactivated account tried to sign in');
+
+            return response()->json(['message' => 'This account is deactivated.'], 403);
         }
 
         // The password is right. Where a code is required, it is the code that signs the user in.

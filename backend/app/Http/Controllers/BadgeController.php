@@ -2,15 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Badge;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class BadgeController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = Badge::class;
+
     public function index(Request $request)
     {
         $listQuery = Badge::query();
+        $listQuery = $this->applyArchivedFilter($listQuery, $request);
 
         if ($request->filled('search')) {
             $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
@@ -72,15 +78,6 @@ class BadgeController extends Controller
         $badge->update($validated);
 
         return response()->json($badge->load('recognitions'));
-    }
-
-    public function destroy(Request $request, Badge $badge)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $badge->delete();
-
-        return response()->json(['message' => 'Badge deleted successfully.']);
     }
 
     private function summary(Builder $query): array

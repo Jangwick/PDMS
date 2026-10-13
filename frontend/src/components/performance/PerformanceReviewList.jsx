@@ -65,11 +65,11 @@ export default function PerformanceReviewList({
                       </button>
                       <button
                         onClick={() => onDelete(review)}
-                        title="Delete"
-                        aria-label="Delete"
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-red hover:bg-red-50 transition-colors"
+                        title="Archive"
+                        aria-label="Archive"
+                        className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
                       >
-                        <i className="bi bi-trash"></i>
+                        <i className="bi bi-archive"></i>
                       </button>
                     </div>
                   </td>

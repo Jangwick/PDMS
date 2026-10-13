@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Employee;
 use App\Models\Recognition;
 use App\Models\User;
@@ -12,6 +13,10 @@ use Illuminate\Support\Facades\Hash;
 
 class EmployeeController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = Employee::class;
+
     public function index(Request $request)
     {
         $query = $this->filteredQuery($request)
@@ -142,23 +147,6 @@ class EmployeeController extends Controller
         return response()->json($employee->fresh()->load(['user.roles', 'department', 'jobPosition']));
     }
 
-    public function destroy(Request $request, Employee $employee)
-    {
-        $this->requireManagerOrHigher($request);
-
-        if ($request->user()?->id === $employee->user_id) {
-            abort(422, 'You cannot delete your own employee account.');
-        }
-
-        DB::transaction(function () use ($employee) {
-            $user = $employee->user;
-            $employee->delete();
-            $user?->delete();
-        });
-
-        return response()->json(['message' => 'Employee and linked account deleted successfully.']);
-    }
-
     public function bulkStatus(Request $request)
     {
         $this->requireManagerOrHigher($request);
@@ -238,7 +226,7 @@ class EmployeeController extends Controller
             });
         }
 
-        return $query;
+        return $this->applyArchivedFilter($query, $request);
     }
 
     private function csvCell(mixed $value): string

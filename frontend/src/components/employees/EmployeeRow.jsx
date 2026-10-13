@@ -9,7 +9,7 @@ function roleName(employee) {
   return typeof role === 'string' ? role : role?.name || 'Employee'
 }
 
-export default function EmployeeRow({ emp, onView }) {
+export default function EmployeeRow({ emp, canManage, onView, onRestore }) {
   const initials = emp.user?.name?.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase() || 'NA'
 
   return (
@@ -34,10 +34,14 @@ export default function EmployeeRow({ emp, onView }) {
       <td className="py-3.5 pr-4 text-slate-500">{emp.hire_date ? new Date(String(emp.hire_date).slice(0, 10) + 'T00:00:00').toLocaleDateString() : '—'}</td>
       <td className="py-3.5 pr-4">
         <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold capitalize ring-1 ring-inset ${statusColors[emp.status] || statusColors.inactive}`}>{emp.status}</span>
+        {emp.archived_at && <span className="ml-1.5 inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-500/20"><i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived</span>}
       </td>
       <td className="py-3.5 pr-4">
         <div className="flex items-center justify-end gap-1">
           <button type="button" onClick={() => onView(emp)} title="View employee" aria-label={`View ${emp.user?.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300"><i className="fa-regular fa-eye" aria-hidden="true" /></button>
+          {canManage && emp.archived_at && (
+            <button type="button" onClick={() => onRestore(emp)} title="Restore employee" aria-label={`Restore ${emp.user?.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-300"><i className="fa-solid fa-rotate-left" aria-hidden="true" /></button>
+          )}
         </div>
       </td>
     </tr>

@@ -5,6 +5,7 @@ export default function RecognitionCard({
   canManage,
   onEdit,
   onDelete,
+  onRestore,
   onApprove,
   onReject,
 }) {
@@ -32,6 +33,11 @@ export default function RecognitionCard({
                   {recognition.badge.name}
                 </span>
               )}
+              {recognition.archived_at && (
+                <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                  <i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived
+                </span>
+              )}
             </div>
             {recognition.description && <p className="mt-1 text-sm text-slate-500">{recognition.description}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
@@ -45,7 +51,7 @@ export default function RecognitionCard({
         </div>
 
         <div className="flex items-center gap-1">
-          {canManage && recognition.status === 'pending' && (
+          {canManage && !recognition.archived_at && recognition.status === 'pending' && (
             <>
               <button
                 type="button"
@@ -67,7 +73,7 @@ export default function RecognitionCard({
               </button>
             </>
           )}
-          {canManage && (
+          {canManage && !recognition.archived_at && (
             <>
               <button
                 type="button"
@@ -81,13 +87,24 @@ export default function RecognitionCard({
               <button
                 type="button"
                 onClick={() => onDelete(recognition)}
-                aria-label="Delete recognition"
-                title="Delete recognition"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
+                aria-label="Archive recognition"
+                title="Archive recognition"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               >
-                <i className="fa-regular fa-trash-can" aria-hidden="true" />
+                <i className="fa-solid fa-box-archive" aria-hidden="true" />
               </button>
             </>
+          )}
+          {canManage && recognition.archived_at && (
+            <button
+              type="button"
+              onClick={() => onRestore(recognition)}
+              aria-label="Restore recognition"
+              title="Restore recognition"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <i className="fa-solid fa-rotate-left" aria-hidden="true" />
+            </button>
           )}
         </div>
       </div>

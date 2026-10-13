@@ -87,7 +87,7 @@ class SuccessionPlanningTest extends TestCase
 
         $successor = SuccessorPool::first();
         $this->withToken($token)
-            ->deleteJson("/api/successors/{$successor->id}")
+            ->deleteJson("/api/successors/candidate/{$successor->id}")
             ->assertOk();
     }
 

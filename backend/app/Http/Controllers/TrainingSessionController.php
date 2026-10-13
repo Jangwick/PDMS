@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Attendance;
 use App\Models\Evaluation;
 use App\Models\TrainingSession;
@@ -11,9 +12,15 @@ use Illuminate\Http\Request;
 
 class TrainingSessionController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = TrainingSession::class;
+
     public function index(Request $request)
     {
-        $listQuery = TrainingSession::query();
+        // Sessions under an archived training go with it.
+        $listQuery = TrainingSession::query()->whereHas('training');
+        $listQuery = $this->applyArchivedFilter($listQuery, $request);
 
         if ($request->filled('training_id')) {
             $listQuery->where('training_id', $request->input('training_id'));
@@ -95,15 +102,6 @@ class TrainingSessionController extends Controller
         $trainingSession->update($validated);
 
         return response()->json($trainingSession->load(['training', 'attendances.employee']));
-    }
-
-    public function destroy(Request $request, TrainingSession $trainingSession)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $trainingSession->delete();
-
-        return response()->json(['message' => 'Training session deleted successfully.']);
     }
 
     public function getAttendees(Request $request, TrainingSession $trainingSession)

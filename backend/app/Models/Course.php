@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 class Course extends Model
 {
+    use Archivable;
     protected $fillable = [
         'title',
         'description',

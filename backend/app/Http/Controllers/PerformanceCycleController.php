@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\PerformanceCycle;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -9,9 +10,13 @@ use Illuminate\Support\Facades\Auth;
 
 class PerformanceCycleController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = PerformanceCycle::class;
+
     public function index(Request $request)
     {
-        $baseQuery = PerformanceCycle::query();
+        $baseQuery = $this->applyArchivedFilter(PerformanceCycle::query(), $request);
 
         $listQuery = clone $baseQuery;
 
@@ -78,15 +83,6 @@ class PerformanceCycleController extends Controller
         $performanceCycle->update($validated);
 
         return response()->json($performanceCycle->load('creator'));
-    }
-
-    public function destroy(Request $request, PerformanceCycle $performanceCycle)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $performanceCycle->delete();
-
-        return response()->json(['message' => 'Performance cycle deleted successfully.']);
     }
 
     private function summary(Builder $query): array

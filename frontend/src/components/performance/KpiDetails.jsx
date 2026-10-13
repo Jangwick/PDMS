@@ -33,11 +33,12 @@ export default function KpiDetails({ kpi, source, loading, canManage, onMeasure,
               <span className="text-xs capitalize text-slate-500">{kpi.frequency}</span>
               {source && <span className="rounded-full bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-700"><i className="fa-solid fa-bolt mr-1" aria-hidden="true" />Auto · {source.module}: {source.label}</span>}
               {lowerIsBetter && <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-700"><i className="fa-solid fa-arrow-down mr-1" aria-hidden="true" />Lower is better</span>}
+              {kpi.archived_at && <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600"><i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived</span>}
             </div>
             <h3 className="mt-2 text-lg font-bold text-slate-900">{kpi.name}</h3>
             <p className="mt-1 text-sm leading-6 text-slate-600">{kpi.description || 'No description provided.'}</p>
           </div>
-          {canManage && <button type="button" onClick={() => onEdit(kpi)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><i className="fa-regular fa-pen-to-square mr-2" aria-hidden="true" />Edit</button>}
+          {canManage && !kpi.archived_at && <button type="button" onClick={() => onEdit(kpi)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><i className="fa-regular fa-pen-to-square mr-2" aria-hidden="true" />Edit</button>}
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div><dt className="text-xs text-slate-500">{lowerIsBetter ? 'Target (at most)' : 'Target'}</dt><dd className="mt-1 font-semibold text-slate-900">{formatValue(kpi.target_value, kpi.unit)}</dd></div>
@@ -55,7 +56,7 @@ export default function KpiDetails({ kpi, source, loading, canManage, onMeasure,
               : 'Newest measurements appear first.'}
           </p>
         </div>
-        {canManage && (source
+        {canManage && !kpi.archived_at && (source
           ? <button type="button" onClick={() => onRecalculate(kpi)} disabled={recalculating} className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"><i className={`fa-solid fa-rotate mr-2 ${recalculating ? 'animate-spin' : ''}`} aria-hidden="true" />{recalculating ? 'Recalculating...' : 'Recalculate'}</button>
           : <button type="button" onClick={() => onMeasure(kpi)} className="shrink-0 rounded-lg bg-brand-blue px-3 py-2 text-sm font-semibold text-white hover:bg-blue-900"><i className="fa-solid fa-plus mr-2" aria-hidden="true" />Record</button>)}
       </div>

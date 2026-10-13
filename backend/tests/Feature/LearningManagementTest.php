@@ -128,11 +128,12 @@ class LearningManagementTest extends TestCase
         $this->assertSame("attachment; filename=Safety_handbook.pdf; filename*=utf-8''Safety%20handbook.pdf", $download->headers->get('Content-Disposition'));
         $this->assertSame('nosniff', $download->headers->get('X-Content-Type-Options'));
         $this->postJson($url, ['url' => 'https://example.com/video'])->assertForbidden();
-        $this->deleteJson("{$url}/{$fileId}")->assertForbidden();
+        $this->postJson("{$url}/{$fileId}/archive")->assertForbidden();
 
         $this->app['auth']->forgetGuards();
         $this->withToken($this->manager->createToken('api')->plainTextToken);
-        $this->deleteJson("{$url}/{$fileId}")->assertOk();
+        // Removing a material is archiving it now; an archived material no longer downloads.
+        $this->postJson("{$url}/{$fileId}/archive")->assertOk();
         $this->getJson("/api/learning/materials/{$fileId}/download")->assertNotFound();
     }
 

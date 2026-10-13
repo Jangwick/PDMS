@@ -1,4 +1,4 @@
-export default function TrainingCard({ training, canManage, onView, onEdit, onDelete, onAddSession }) {
+export default function TrainingCard({ training, canManage, onView, onEdit, onDelete, onRestore, onAddSession }) {
   const sessions = training.sessions || []
   const attendeeCount = sessions.reduce((total, session) => total + (session.attendances?.length || 0), 0)
 
@@ -16,6 +16,11 @@ export default function TrainingCard({ training, canManage, onView, onEdit, onDe
               >
                 {training.is_mandatory ? 'Mandatory' : 'Optional'}
               </span>
+              {training.archived_at && (
+                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                  <i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived
+                </span>
+              )}
             </div>
             <p className="mt-1 line-clamp-2 text-sm text-slate-500">{training.description || 'No description provided.'}</p>
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
@@ -47,7 +52,7 @@ export default function TrainingCard({ training, canManage, onView, onEdit, onDe
               <i className="fa-solid fa-users" aria-hidden="true" />
               Sessions &amp; attendees
             </button>
-            {canManage && (
+            {canManage && !training.archived_at && (
               <>
                 <button
                   type="button"
@@ -70,13 +75,24 @@ export default function TrainingCard({ training, canManage, onView, onEdit, onDe
                 <button
                   type="button"
                   onClick={() => onDelete(training)}
-                  aria-label={`Delete ${training.title}`}
-                  title="Delete training"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
+                  aria-label={`Archive ${training.title}`}
+                  title="Archive training"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                 >
-                  <i className="fa-regular fa-trash-can" aria-hidden="true" />
+                  <i className="fa-solid fa-box-archive" aria-hidden="true" />
                 </button>
               </>
+            )}
+            {canManage && training.archived_at && (
+              <button
+                type="button"
+                onClick={() => onRestore(training)}
+                aria-label={`Restore ${training.title}`}
+                title="Restore training"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <i className="fa-solid fa-rotate-left" aria-hidden="true" />
+              </button>
             )}
           </div>
         </div>

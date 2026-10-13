@@ -2,15 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Competency;
+use App\Models\CompetencyCategory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class CompetencyController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = Competency::class;
+
     public function index(Request $request)
     {
-        $listQuery = Competency::query();
+        $listQuery = Competency::query()->whereHas('category');
 
         if ($request->filled('competency_category_id')) {
             $listQuery->where('competency_category_id', $request->input('competency_category_id'));
@@ -35,7 +41,7 @@ class CompetencyController extends Controller
         $summary = $this->summary($listQuery);
 
         $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $competencies = $listQuery->with('category')->latest()->paginate($perPage);
+        $competencies = $this->applyArchivedFilter($listQuery, $request)->with('category')->latest()->paginate($perPage);
 
         return response()->json([
             ...$competencies->toArray(),
@@ -54,6 +60,12 @@ class CompetencyController extends Controller
             'proficiency_levels' => 'nullable|array',
             'is_active' => 'nullable|boolean',
         ]);
+
+        abort_if(
+            CompetencyCategory::withArchived()->findOrFail($validated['competency_category_id'])->isArchived(),
+            422,
+            'This category is archived.'
+        );
 
         $validated['is_active'] = $validated['is_active'] ?? true;
 
@@ -79,18 +91,17 @@ class CompetencyController extends Controller
             'is_active' => 'sometimes|boolean',
         ]);
 
+        if (isset($validated['competency_category_id'])) {
+            abort_if(
+                CompetencyCategory::withArchived()->findOrFail($validated['competency_category_id'])->isArchived(),
+                422,
+                'This category is archived.'
+            );
+        }
+
         $competency->update($validated);
 
         return response()->json($competency->load('category'));
-    }
-
-    public function destroy(Request $request, Competency $competency)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $competency->delete();
-
-        return response()->json(['message' => 'Competency deleted successfully.']);
     }
 
     private function summary(Builder $query): array

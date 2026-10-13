@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import ArchiveTabs from '../components/ui/ArchiveTabs'
 import Pagination from '../components/ui/Pagination'
 import TrainingCard from '../components/training/TrainingCard'
 import TrainingSessions from '../components/training/TrainingSessions'
@@ -93,7 +94,9 @@ export default function Training() {
   const [attendanceError, setAttendanceError] = useState('')
 
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [restoreTarget, setRestoreTarget] = useState(null)
   const [notice, setNotice] = useState(null)
+  const [archived, setArchived] = useState('0')
 
   useEffect(() => {
     const timeout = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 350)
@@ -103,11 +106,11 @@ export default function Training() {
   useEffect(() => { setPage(1) }, [mandatoryFilter])
 
   const params = useMemo(() => {
-    const query = new URLSearchParams({ page: String(page) })
+    const query = new URLSearchParams({ page: String(page), archived })
     if (search) query.set('search', search)
     if (mandatoryFilter !== '') query.set('is_mandatory', mandatoryFilter)
     return query.toString()
-  }, [page, search, mandatoryFilter])
+  }, [page, search, mandatoryFilter, archived])
 
   const {
     data: trainings,
@@ -117,7 +120,7 @@ export default function Training() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ['trainings', page, search, { is_mandatory: mandatoryFilter }],
+    queryKey: ['trainings', page, search, { is_mandatory: mandatoryFilter }, archived],
     queryFn: async () => (await api.get(`/trainings?${params}`)).data,
     placeholderData: keepPreviousData,
   })
@@ -181,10 +184,16 @@ export default function Training() {
     onError: (err) => setTrainingError(apiError(err, 'Failed to update training.')),
   })
 
-  const deleteTraining = useMutation({
-    mutationFn: (id) => api.delete(`/trainings/${id}`),
-    onSuccess: () => { refresh(); showNotice('Training deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete training.'), 'error'),
+  const archiveTraining = useMutation({
+    mutationFn: ({ id, reason }) => api.post(`/trainings/${id}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refresh(); showNotice('Training archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive training.'), 'error'),
+  })
+
+  const restoreTraining = useMutation({
+    mutationFn: (id) => api.post(`/trainings/${id}/restore`),
+    onSuccess: () => { refresh(); showNotice('Training restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore training.'), 'error'),
   })
 
   const createSession = useMutation({
@@ -199,10 +208,16 @@ export default function Training() {
     onError: (err) => setSessionError(apiError(err, 'Failed to update session.')),
   })
 
-  const deleteSession = useMutation({
-    mutationFn: ({ trainingId, sessionId }) => api.delete(`/trainings/${trainingId}/sessions/${sessionId}`),
-    onSuccess: () => { refresh(); showNotice('Session deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete session.'), 'error'),
+  const archiveSession = useMutation({
+    mutationFn: ({ trainingId, sessionId, reason }) => api.post(`/trainings/${trainingId}/sessions/${sessionId}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refresh(); showNotice('Session archived. You can restore it later.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive session.'), 'error'),
+  })
+
+  const restoreSession = useMutation({
+    mutationFn: ({ trainingId, sessionId }) => api.post(`/trainings/${trainingId}/sessions/${sessionId}/restore`),
+    onSuccess: () => { refresh(); showNotice('Session restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore session.'), 'error'),
   })
 
   const markAttendance = useMutation({
@@ -303,11 +318,22 @@ export default function Training() {
   const handleDeleteSession = (training, session) =>
     setDeleteTarget({ type: 'session', trainingId: training.id, id: session.id, name: session.start_time })
 
-  const confirmDelete = () => {
+  const handleRestoreTraining = (training) => setRestoreTarget({ type: 'training', id: training.id, name: training.title })
+  const handleRestoreSession = (training, session) =>
+    setRestoreTarget({ type: 'session', trainingId: training.id, id: session.id, name: session.start_time })
+
+  const confirmDelete = (reason) => {
     if (!deleteTarget) return
-    if (deleteTarget.type === 'training') deleteTraining.mutate(deleteTarget.id)
-    else if (deleteTarget.type === 'session') deleteSession.mutate({ trainingId: deleteTarget.trainingId, sessionId: deleteTarget.id })
+    if (deleteTarget.type === 'training') archiveTraining.mutate({ id: deleteTarget.id, reason })
+    else if (deleteTarget.type === 'session') archiveSession.mutate({ trainingId: deleteTarget.trainingId, sessionId: deleteTarget.id, reason })
     setDeleteTarget(null)
+  }
+
+  const confirmRestore = () => {
+    if (!restoreTarget) return
+    if (restoreTarget.type === 'training') restoreTraining.mutate(restoreTarget.id)
+    else if (restoreTarget.type === 'session') restoreSession.mutate({ trainingId: restoreTarget.trainingId, sessionId: restoreTarget.id })
+    setRestoreTarget(null)
   }
 
   const clearFilters = () => {
@@ -382,7 +408,8 @@ export default function Training() {
         )}
 
         <section aria-labelledby="training-list-heading">
-          <div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between">
+          <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div>
               <h2 id="training-list-heading" className="text-base font-semibold text-slate-900">Training portfolio</h2>
               <p className="mt-0.5 text-xs text-slate-500">{trainings?.total ?? 0} matching trainings</p>
@@ -417,6 +444,8 @@ export default function Training() {
                 Clear
               </button>
             </div>
+            </div>
+            <div className="mt-4 max-w-sm"><ArchiveTabs value={archived} onChange={(value) => { setArchived(value); setPage(1) }} label="Training archive filter" /></div>
           </div>
 
           {isError ? (
@@ -446,6 +475,7 @@ export default function Training() {
                   onView={(item) => setViewTrainingId(item.id)}
                   onEdit={startTrainingEdit}
                   onDelete={handleDeleteTraining}
+                  onRestore={handleRestoreTraining}
                   onAddSession={handleAddSession}
                 />
               ))}
@@ -474,6 +504,7 @@ export default function Training() {
             onAddSession={handleAddSession}
             onEditSession={startSessionEdit}
             onDeleteSession={handleDeleteSession}
+            onRestoreSession={handleRestoreSession}
             onAddAttendance={handleAddAttendance}
             onGrantCertificate={(attendance) => grantCertificate.mutate(attendance.id)}
             onRevokeCertificate={(attendance) => revokeCertificate.mutate(attendance.id)}
@@ -522,15 +553,31 @@ export default function Training() {
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
-        title="Confirm Delete"
+        title={deleteTarget?.type === 'training' ? 'Archive training' : 'Archive session'}
         message={
           deleteTarget?.type === 'training'
-            ? `Delete training "${deleteTarget?.name || ''}"?`
-            : `Delete this session?`
+            ? `Archive "${deleteTarget?.name || ''}"? You can restore it later from the Archived view.`
+            : 'Archive this session? You can restore it later.'
         }
-        confirmLabel="Delete"
+        confirmLabel="Archive"
         cancelLabel="Cancel"
-        variant="danger"
+        variant="warning"
+        showReason
+      />
+
+      <ConfirmDialog
+        isOpen={!!restoreTarget}
+        onClose={() => setRestoreTarget(null)}
+        onConfirm={confirmRestore}
+        title={restoreTarget?.type === 'training' ? 'Restore training' : 'Restore session'}
+        message={
+          restoreTarget?.type === 'training'
+            ? `Restore "${restoreTarget?.name || ''}"? It returns to the active list.`
+            : 'Restore this session?'
+        }
+        confirmLabel="Restore"
+        cancelLabel="Cancel"
+        variant="primary"
       />
     </MainLayout>
   )

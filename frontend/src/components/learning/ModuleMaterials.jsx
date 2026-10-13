@@ -3,7 +3,7 @@ import { downloadMaterial, formatFileSize } from '../../lib/learning'
 
 // The learning materials of one module: uploaded files to download and video links to open.
 // With onRemove (an Admin editing the module) each one can be taken off.
-export default function ModuleMaterials({ materials, onRemove, removingId }) {
+export default function ModuleMaterials({ materials, onRemove, removingId, onRestore, restoringId }) {
   const [busyId, setBusyId] = useState(null)
   const [error, setError] = useState('')
 
@@ -34,7 +34,10 @@ export default function ModuleMaterials({ materials, onRemove, removingId }) {
                   <i className={`fa-solid ${isLink ? 'fa-circle-play' : 'fa-file-lines'}`} aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-900">{material.title}</p>
+                  <p className="truncate text-sm font-medium text-slate-900">
+                    {material.title}
+                    {material.archived_at && <span className="ml-2 inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600"><i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived</span>}
+                  </p>
                   <p className="truncate text-xs text-slate-500">{isLink ? material.url : formatFileSize(material.size_bytes)}</p>
                 </div>
               </div>
@@ -48,9 +51,13 @@ export default function ModuleMaterials({ materials, onRemove, removingId }) {
                     <i className={`fa-solid ${busyId === material.id ? 'fa-circle-notch animate-spin' : 'fa-download'}`} aria-hidden="true" />Download
                   </button>
                 )}
-                {onRemove && (
-                  <button type="button" onClick={() => onRemove(material)} disabled={removingId != null} aria-label={`Remove ${material.title}`} title="Remove" className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 disabled:opacity-60">
-                    <i className={`fa-solid ${removingId === material.id ? 'fa-circle-notch animate-spin' : 'fa-xmark'}`} aria-hidden="true" />
+                {onRestore && material.archived_at ? (
+                  <button type="button" onClick={() => onRestore(material)} disabled={restoringId != null} aria-label={`Restore ${material.title}`} title="Restore" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60">
+                    <i className={`fa-solid ${restoringId === material.id ? 'fa-circle-notch animate-spin' : 'fa-rotate-left'}`} aria-hidden="true" />
+                  </button>
+                ) : onRemove && (
+                  <button type="button" onClick={() => onRemove(material)} disabled={removingId != null} aria-label={`Archive ${material.title}`} title="Archive" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60">
+                    <i className={`fa-solid ${removingId === material.id ? 'fa-circle-notch animate-spin' : 'fa-box-archive'}`} aria-hidden="true" />
                   </button>
                 )}
               </div>

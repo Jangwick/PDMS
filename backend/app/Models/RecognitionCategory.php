@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Model;
 
 class RecognitionCategory extends Model
 {
+    use Archivable;
     protected $fillable = [
         'name',
         'description',

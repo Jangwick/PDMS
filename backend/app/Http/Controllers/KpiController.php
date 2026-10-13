@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Kpi;
@@ -17,6 +18,10 @@ use Illuminate\Validation\Rule;
 
 class KpiController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = Kpi::class;
+
     public function index(Request $request)
     {
         $employeeId = $this->visibleEmployeeId($request);
@@ -47,7 +52,7 @@ class KpiController extends Controller
 
         $summary = $this->summary($baseQuery, $visible);
         $perPage = min(max((int) $request->input('per_page', 12), 1), 100);
-        $kpis = $listQuery
+        $kpis = $this->applyArchivedFilter($listQuery, $request)
             ->with($employeeId === null ? ['department', 'latestMeasurement.employee.user'] : ['department'])
             ->withCount(['measurements' => $visible])
             ->latest()
@@ -172,14 +177,6 @@ class KpiController extends Controller
         app(KpiCalculator::class)->backfill($kpi);
 
         return response()->json($kpi->load(['department', 'latestMeasurement.employee.user']));
-    }
-
-    public function destroy(Request $request, Kpi $kpi)
-    {
-        $this->requireManagerOrHigher($request);
-        $kpi->delete();
-
-        return response()->json(['message' => 'KPI deleted successfully.']);
     }
 
     public function addMeasurement(Request $request, Kpi $kpi)

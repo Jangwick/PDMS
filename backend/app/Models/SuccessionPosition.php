@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Model;
 
 class SuccessionPosition extends Model
 {
+    use Archivable;
     protected $fillable = [
         'job_position_id',
         'is_critical',

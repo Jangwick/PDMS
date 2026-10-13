@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Model;
 
 class Employee extends Model
 {
+    use Archivable { archive as private archiveRow; restore as private restoreRow; }
+
     protected $fillable = [
         'user_id',
         'department_id',
@@ -18,6 +21,25 @@ class Employee extends Model
     protected $casts = [
         'hire_date' => 'date',
     ];
+
+    /**
+     * Archiving an employee also deactivates the linked account (it cannot
+     * sign in) and restoring reverses both. The user may already be archived,
+     * so the relation is looked up past the scope.
+     */
+    public function archive(User $by, ?string $reason = null): bool
+    {
+        $this->user()->withArchived()->first()?->archive($by, 'Employee archived');
+
+        return $this->archiveRow($by, $reason);
+    }
+
+    public function restore(): bool
+    {
+        $this->user()->withArchived()->first()?->restore();
+
+        return $this->restoreRow();
+    }
 
     public function user()
     {

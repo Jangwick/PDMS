@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Course;
 use App\Models\CourseModule;
 use App\Models\Lesson;
@@ -14,9 +15,13 @@ use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class CourseController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = Course::class;
+
     public function index(Request $request)
     {
-        $listQuery = Course::query();
+        $listQuery = $this->applyArchivedFilter(Course::query(), $request);
 
         if ($request->filled('category')) {
             $listQuery->where('category', $request->input('category'));
@@ -106,18 +111,13 @@ class CourseController extends Controller
         return response()->json($course->load(['modules.lessons', 'creator']));
     }
 
-    public function destroy(Request $request, Course $course)
+    public function addModule(Request $request, $course)
     {
         $this->requireManagerOrHigher($request);
 
-        $course->delete();
-
-        return response()->json(['message' => 'Course deleted successfully.']);
-    }
-
-    public function addModule(Request $request, Course $course)
-    {
-        $this->requireManagerOrHigher($request);
+        // An archived course is a 422, not a 404: it cannot take new modules until restored.
+        $course = Course::withArchived()->findOrFail($course);
+        abort_if($course->isArchived(), 422, 'This course is archived.');
 
         $validated = $request->validate([
             'title' => 'required|string|max:255',
@@ -152,21 +152,44 @@ class CourseController extends Controller
         return response()->json($module->load('lessons'));
     }
 
-    public function destroyModule(Request $request, Course $course, CourseModule $module)
+    public function archiveModule(Request $request, $course, $module)
+    {
+        $this->requireManagerOrHigher($request);
+        $request->validate(['reason' => 'nullable|string|max:255']);
+
+        $module = CourseModule::findOrFail($module);
+        abort_unless($module->course_id === (int) $course, 404);
+
+        $reason = $request->string('reason')->trim()->value() ?: null;
+        $module->archive($request->user(), $reason);
+
+        return response()->json(['message' => class_basename($module).' archived.', 'data' => $module]);
+    }
+
+    public function restoreModule(Request $request, $course, $module)
     {
         $this->requireManagerOrHigher($request);
 
-        $module->delete();
+        $module = CourseModule::withArchived()->findOrFail($module);
+        abort_unless($module->course_id === (int) $course, 404);
 
-        return response()->json(['message' => 'Module deleted successfully.']);
+        $module->restore();
+
+        return response()->json(['message' => class_basename($module).' restored.', 'data' => $module]);
     }
 
     /**
      * Add a learning material to a module: an uploaded file, or a link to a video.
      */
-    public function addMaterial(Request $request, Course $course, CourseModule $module)
+    public function addMaterial(Request $request, $course, $module)
     {
         $this->requireManagerOrHigher($request);
+
+        // Archived parents answer 422: they cannot take new materials until restored.
+        $course = Course::withArchived()->findOrFail($course);
+        abort_if($course->isArchived(), 422, 'This course is archived.');
+        $module = CourseModule::withArchived()->findOrFail($module);
+        abort_if($module->isArchived(), 422, 'This module is archived.');
         abort_unless($module->course_id === $course->id, 404);
 
         $validated = $request->validate([
@@ -195,14 +218,34 @@ class CourseController extends Controller
         return response()->json($material, 201);
     }
 
-    public function destroyMaterial(Request $request, Course $course, CourseModule $module, ModuleMaterial $material)
+    public function archiveMaterial(Request $request, $course, $module, $material)
     {
         $this->requireManagerOrHigher($request);
-        abort_unless($module->course_id === $course->id && $material->course_module_id === $module->id, 404);
+        $request->validate(['reason' => 'nullable|string|max:255']);
 
-        $material->delete();
+        $module = CourseModule::findOrFail($module);
+        abort_unless($module->course_id === (int) $course, 404);
+        $material = ModuleMaterial::findOrFail($material);
+        abort_unless($material->course_module_id === $module->id, 404);
 
-        return response()->json(['message' => 'Material removed.']);
+        $reason = $request->string('reason')->trim()->value() ?: null;
+        $material->archive($request->user(), $reason);
+
+        return response()->json(['message' => class_basename($material).' archived.', 'data' => $material]);
+    }
+
+    public function restoreMaterial(Request $request, $course, $module, $material)
+    {
+        $this->requireManagerOrHigher($request);
+
+        $module = CourseModule::withArchived()->findOrFail($module);
+        abort_unless($module->course_id === (int) $course, 404);
+        $material = ModuleMaterial::withArchived()->findOrFail($material);
+        abort_unless($material->course_module_id === $module->id, 404);
+
+        $material->restore();
+
+        return response()->json(['message' => class_basename($material).' restored.', 'data' => $material]);
     }
 
     /**
@@ -230,9 +273,16 @@ class CourseController extends Controller
         return response()->json($module->lessons()->orderBy('order_index')->get());
     }
 
-    public function addLesson(Request $request, Course $course, CourseModule $module)
+    public function addLesson(Request $request, $course, $module)
     {
         $this->requireManagerOrHigher($request);
+
+        // Archived parents answer 422: they cannot take new lessons until restored.
+        $course = Course::withArchived()->findOrFail($course);
+        abort_if($course->isArchived(), 422, 'This course is archived.');
+        $module = CourseModule::withArchived()->findOrFail($module);
+        abort_if($module->isArchived(), 422, 'This module is archived.');
+        abort_unless($module->course_id === $course->id, 404);
 
         $validated = $request->validate([
             'title' => 'required|string|max:255',
@@ -268,13 +318,34 @@ class CourseController extends Controller
         return response()->json($lesson);
     }
 
-    public function destroyLesson(Request $request, Course $course, CourseModule $module, Lesson $lesson)
+    public function archiveLesson(Request $request, $course, $module, $lesson)
+    {
+        $this->requireManagerOrHigher($request);
+        $request->validate(['reason' => 'nullable|string|max:255']);
+
+        $module = CourseModule::findOrFail($module);
+        abort_unless($module->course_id === (int) $course, 404);
+        $lesson = Lesson::findOrFail($lesson);
+        abort_unless($lesson->course_module_id === $module->id, 404);
+
+        $reason = $request->string('reason')->trim()->value() ?: null;
+        $lesson->archive($request->user(), $reason);
+
+        return response()->json(['message' => class_basename($lesson).' archived.', 'data' => $lesson]);
+    }
+
+    public function restoreLesson(Request $request, $course, $module, $lesson)
     {
         $this->requireManagerOrHigher($request);
 
-        $lesson->delete();
+        $module = CourseModule::withArchived()->findOrFail($module);
+        abort_unless($module->course_id === (int) $course, 404);
+        $lesson = Lesson::withArchived()->findOrFail($lesson);
+        abort_unless($lesson->course_module_id === $module->id, 404);
 
-        return response()->json(['message' => 'Lesson deleted successfully.']);
+        $lesson->restore();
+
+        return response()->json(['message' => class_basename($lesson).' restored.', 'data' => $lesson]);
     }
 
     private function summary(Builder $query): array

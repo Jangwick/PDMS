@@ -2,12 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\CompetencyCategory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class CompetencyCategoryController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = CompetencyCategory::class;
+
     public function index(Request $request)
     {
         $listQuery = CompetencyCategory::query();
@@ -21,7 +26,7 @@ class CompetencyCategoryController extends Controller
         }
 
         $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $categories = $listQuery->withCount('competencies')->latest()->paginate($perPage);
+        $categories = $this->applyArchivedFilter($listQuery, $request)->withCount('competencies')->latest()->paginate($perPage);
 
         return response()->json([
             ...$categories->toArray(),
@@ -63,20 +68,5 @@ class CompetencyCategoryController extends Controller
         $competencyCategory->update($validated);
 
         return response()->json($competencyCategory->load('competencies'));
-    }
-
-    public function destroy(Request $request, CompetencyCategory $competencyCategory)
-    {
-        $this->requireManagerOrHigher($request);
-
-        if ($competencyCategory->competencies()->exists()) {
-            return response()->json([
-                'message' => 'Cannot delete category because it contains competencies.',
-            ], 422);
-        }
-
-        $competencyCategory->delete();
-
-        return response()->json(['message' => 'Competency category deleted successfully.']);
     }
 }

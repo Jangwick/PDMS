@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Feedback;
 use App\Models\PerformanceReview;
 use App\Models\ReviewAssessor;
@@ -13,10 +14,18 @@ use Illuminate\Support\Facades\Auth;
 
 class PerformanceReviewController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = PerformanceReview::class;
+
     public function index(Request $request)
     {
         $user = $request->user();
-        $baseQuery = $this->visibleQuery($user);
+        // A review hides while its employee or cycle is archived.
+        $baseQuery = $this->applyArchivedFilter(
+            $this->visibleQuery($user)->whereHas('employee')->whereHas('cycle'),
+            $request
+        );
 
         $listQuery = clone $baseQuery;
 
@@ -108,15 +117,6 @@ class PerformanceReviewController extends Controller
         $performanceReview->update($validated);
 
         return response()->json($this->loadReview($performanceReview->fresh()));
-    }
-
-    public function destroy(Request $request, PerformanceReview $performanceReview)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $performanceReview->delete();
-
-        return response()->json(['message' => 'Performance review deleted successfully.']);
     }
 
     public function addAssessor(Request $request, PerformanceReview $performanceReview)

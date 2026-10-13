@@ -19,6 +19,8 @@ use Illuminate\Support\Facades\DB;
 
 class ReportController extends Controller
 {
+    // Every DB::table() query here carries ->whereNull('…archived_at'):
+    // raw queries bypass the Archivable global scope, so exclusions are explicit.
     public function dashboard(Request $request)
     {
         $departmentId = $request->filled('department_id') ? (int) $request->input('department_id') : null;
@@ -91,11 +93,13 @@ class ReportController extends Controller
         $statusQuery = function (string $table, string $alias, string $employeeColumn = null) use ($departmentId, $dateFrom, $dateTo) {
             $query = DB::table("{$table} as {$alias}")
                 ->selectRaw("? AS tbl, {$alias}.status, count(*) AS cnt", [$alias])
+                ->whereNull("{$alias}.archived_at")
                 ->groupBy("{$alias}.status");
 
             if ($departmentId && $employeeColumn) {
                 $query->join('employees as e', "{$alias}.{$employeeColumn}", '=', 'e.id')
-                    ->where('e.department_id', $departmentId);
+                    ->where('e.department_id', $departmentId)
+                    ->whereNull('e.archived_at');
             }
 
             if ($dateFrom && $dateTo) {
@@ -123,6 +127,7 @@ class ReportController extends Controller
             ->join('departments', 'employees.department_id', '=', 'departments.id')
             ->select('departments.name as department', DB::raw('count(*) as count'))
             ->where('employees.status', 'active')
+            ->whereNull('employees.archived_at')
             ->when($departmentId, fn (Builder $q) => $q->where('employees.department_id', $departmentId))
             ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('employees.created_at', [$dateFrom, $dateTo]))
             ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('employees.created_at', '>=', $dateFrom))
@@ -139,6 +144,8 @@ class ReportController extends Controller
             ->join('recognition_categories', 'recognitions.recognition_category_id', '=', 'recognition_categories.id')
             ->join('employees', 'recognitions.to_employee_id', '=', 'employees.id')
             ->select('recognition_categories.name as category', DB::raw('count(*) as count'))
+            ->whereNull('recognitions.archived_at')
+            ->whereNull('employees.archived_at')
             ->when($departmentId, fn (Builder $q) => $q->where('employees.department_id', $departmentId))
             ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('recognitions.created_at', [$dateFrom, $dateTo]))
             ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('recognitions.created_at', '>=', $dateFrom))
@@ -152,25 +159,29 @@ class ReportController extends Controller
     private function aggregateStats(?int $departmentId, ?string $dateFrom, ?string $dateTo): object
     {
         $courseQuery = DB::table('courses')
+            ->whereNull('archived_at')
             ->selectRaw('count(*) filter (where is_published = ?) as published, count(*) filter (where is_published = ?) as draft', [true, false])
             ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('created_at', [$dateFrom, $dateTo]))
             ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('created_at', '>=', $dateFrom))
             ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('created_at', '<=', $dateTo));
 
         $successionQuery = DB::table('successor_pools')
+            ->whereNull('successor_pools.archived_at')
             ->selectRaw("count(*) filter (where readiness_level = 'ready') as ready_now, count(*) filter (where readiness_level = 'high_potential') as ready_1_2, count(*) filter (where readiness_level = 'not_ready') as ready_3_5")
-            ->when($departmentId, fn (Builder $q) => $q->join('employees', 'successor_pools.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId))
+            ->when($departmentId, fn (Builder $q) => $q->join('employees', 'successor_pools.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId)->whereNull('employees.archived_at'))
             ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('successor_pools.created_at', [$dateFrom, $dateTo]))
             ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('successor_pools.created_at', '>=', $dateFrom))
             ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('successor_pools.created_at', '<=', $dateTo));
 
         $enrollmentQuery = DB::table('enrollments')
+            ->whereNull('archived_at')
             ->selectRaw("count(*) filter (where status = 'in_progress') as enr_in_progress, count(*) filter (where status = 'completed') as enr_completed, count(*) filter (where status = 'enrolled') as enr_not_started")
             ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('created_at', [$dateFrom, $dateTo]))
             ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('created_at', '>=', $dateFrom))
             ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('created_at', '<=', $dateTo));
 
         $perfQuery = DB::table('performance_reviews')
+            ->whereNull('performance_reviews.archived_at')
             ->whereNotNull('overall_score')
             ->selectRaw("
                 count(*) filter (where overall_score >= 0 and overall_score < 25) as bucket_1,
@@ -178,7 +189,7 @@ class ReportController extends Controller
                 count(*) filter (where overall_score >= 50 and overall_score < 75) as bucket_3,
                 count(*) filter (where overall_score >= 75 and overall_score <= 100) as bucket_4
             ")
-            ->when($departmentId, fn (Builder $q) => $q->join('employees', 'performance_reviews.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId))
+            ->when($departmentId, fn (Builder $q) => $q->join('employees', 'performance_reviews.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId)->whereNull('employees.archived_at'))
             ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('performance_reviews.created_at', [$dateFrom, $dateTo]))
             ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('performance_reviews.created_at', '>=', $dateFrom))
             ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('performance_reviews.created_at', '<=', $dateTo));
@@ -203,7 +214,8 @@ class ReportController extends Controller
     {
         $query = DB::table('successor_pools')
             ->select('readiness_level', DB::raw('count(*) as count'))
-            ->when($departmentId, fn (Builder $q) => $q->join('employees', 'successor_pools.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId))
+            ->whereNull('successor_pools.archived_at')
+            ->when($departmentId, fn (Builder $q) => $q->join('employees', 'successor_pools.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId)->whereNull('employees.archived_at'))
             ->groupBy('readiness_level');
 
         return $query->get()->map(fn ($row) => [
@@ -216,6 +228,7 @@ class ReportController extends Controller
     {
         $query = DB::table('enrollments')
             ->select('status', DB::raw('count(*) as count'))
+            ->whereNull('archived_at')
             ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('created_at', [$dateFrom, $dateTo]))
             ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('created_at', '>=', $dateFrom))
             ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('created_at', '<=', $dateTo))
@@ -239,6 +252,7 @@ class ReportController extends Controller
     private function performanceDistribution(?int $departmentId, ?string $dateFrom, ?string $dateTo): array
     {
         $stats = DB::table('performance_reviews')
+            ->whereNull('performance_reviews.archived_at')
             ->whereNotNull('overall_score')
             ->selectRaw("
                 count(*) filter (where overall_score >= 0 and overall_score < 25) as bucket_1,
@@ -246,7 +260,7 @@ class ReportController extends Controller
                 count(*) filter (where overall_score >= 50 and overall_score < 75) as bucket_3,
                 count(*) filter (where overall_score >= 75 and overall_score <= 100) as bucket_4
             ")
-            ->when($departmentId, fn (Builder $q) => $q->join('employees', 'performance_reviews.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId))
+            ->when($departmentId, fn (Builder $q) => $q->join('employees', 'performance_reviews.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId)->whereNull('employees.archived_at'))
             ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween('performance_reviews.created_at', [$dateFrom, $dateTo]))
             ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where('performance_reviews.created_at', '>=', $dateFrom))
             ->when(!$dateFrom && $dateTo, fn (Builder $q) => $q->where('performance_reviews.created_at', '<=', $dateTo))
@@ -268,21 +282,21 @@ class ReportController extends Controller
                 ->when(!$dateFrom && $dateTo, fn (Builder $inner) => $inner->where($col, '<=', $dateTo));
         };
 
-        $employees = DB::table('employees')->when($departmentId, fn (Builder $q) => $q->where('department_id', $departmentId));
-        $goals = DB::table('goals')->when($departmentId, fn (Builder $q) => $q->join('employees', 'goals.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId));
-        $reviews = DB::table('performance_reviews')->when($departmentId, fn (Builder $q) => $q->join('employees', 'performance_reviews.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId));
-        $recognitions = DB::table('recognitions')->when($departmentId, fn (Builder $q) => $q->join('employees', 'recognitions.to_employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId));
+        $employees = DB::table('employees')->whereNull('employees.archived_at')->when($departmentId, fn (Builder $q) => $q->where('department_id', $departmentId));
+        $goals = DB::table('goals')->whereNull('goals.archived_at')->when($departmentId, fn (Builder $q) => $q->join('employees', 'goals.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId)->whereNull('employees.archived_at'));
+        $reviews = DB::table('performance_reviews')->whereNull('performance_reviews.archived_at')->when($departmentId, fn (Builder $q) => $q->join('employees', 'performance_reviews.employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId)->whereNull('employees.archived_at'));
+        $recognitions = DB::table('recognitions')->whereNull('recognitions.archived_at')->when($departmentId, fn (Builder $q) => $q->join('employees', 'recognitions.to_employee_id', '=', 'employees.id')->where('employees.department_id', $departmentId)->whereNull('employees.archived_at'));
 
         $dateWhere($employees);
         $dateWhere($goals);
         $dateWhere($reviews);
         $dateWhere($recognitions);
 
-        $courses = DB::table('courses')->tap(fn (Builder $q) => $dateWhere($q));
-        $trainings = DB::table('trainings')->tap(fn (Builder $q) => $dateWhere($q));
-        $kpis = DB::table('kpis')->tap(fn (Builder $q) => $dateWhere($q));
-        $competencies = DB::table('competencies')->tap(fn (Builder $q) => $dateWhere($q));
-        $succession = DB::table('succession_positions')->tap(fn (Builder $q) => $dateWhere($q));
+        $courses = DB::table('courses')->whereNull('archived_at')->tap(fn (Builder $q) => $dateWhere($q));
+        $trainings = DB::table('trainings')->whereNull('archived_at')->tap(fn (Builder $q) => $dateWhere($q));
+        $kpis = DB::table('kpis')->whereNull('archived_at')->tap(fn (Builder $q) => $dateWhere($q));
+        $competencies = DB::table('competencies')->whereNull('archived_at')->tap(fn (Builder $q) => $dateWhere($q));
+        $succession = DB::table('succession_positions')->whereNull('archived_at')->tap(fn (Builder $q) => $dateWhere($q));
 
         return [
             'employees' => (clone $employees)->count(),
@@ -324,9 +338,11 @@ class ReportController extends Controller
         $table = (new $model)->getTable();
         $query = DB::table($table)
             ->selectRaw("{$table}.{$column} as status, count(*) as count")
+            ->whereNull("{$table}.archived_at")
             ->when($departmentId, function (Builder $q) use ($table, $employeeColumn, $departmentId) {
                 $q->join('employees', "{$table}.{$employeeColumn}", '=', 'employees.id')
-                    ->where('employees.department_id', $departmentId);
+                    ->where('employees.department_id', $departmentId)
+                    ->whereNull('employees.archived_at');
             })
             ->when($dateFrom && $dateTo, fn (Builder $q) => $q->whereBetween("{$table}.created_at", [$dateFrom, $dateTo]))
             ->when($dateFrom && !$dateTo, fn (Builder $q) => $q->where("{$table}.created_at", '>=', $dateFrom))
@@ -359,6 +375,8 @@ class ReportController extends Controller
             ->selectRaw("'goal' as type, g.id, g.title as description, g.status, g.created_at, u.name as employee_name")
             ->leftJoin('employees as e', 'g.employee_id', '=', 'e.id')
             ->leftJoin('users as u', 'e.user_id', '=', 'u.id')
+            ->whereNull('g.archived_at')
+            ->whereNull('e.archived_at')
             ->when($departmentId, fn (Builder $q) => $q->where('e.department_id', $departmentId))
             ->tap(fn (Builder $q) => $dateRange($q, 'g.created_at'))
             ->orderByDesc('g.created_at')
@@ -368,6 +386,8 @@ class ReportController extends Controller
             ->selectRaw("'review' as type, pr.id, 'Performance review submitted' as description, pr.status, pr.created_at, u.name as employee_name")
             ->leftJoin('employees as e', 'pr.employee_id', '=', 'e.id')
             ->leftJoin('users as u', 'e.user_id', '=', 'u.id')
+            ->whereNull('pr.archived_at')
+            ->whereNull('e.archived_at')
             ->when($departmentId, fn (Builder $q) => $q->where('e.department_id', $departmentId))
             ->tap(fn (Builder $q) => $dateRange($q, 'pr.created_at'))
             ->orderByDesc('pr.created_at')
@@ -377,6 +397,8 @@ class ReportController extends Controller
             ->selectRaw("'recognition' as type, r.id, r.title as description, r.status, r.created_at, u_to.name as employee_name")
             ->leftJoin('employees as e_to', 'r.to_employee_id', '=', 'e_to.id')
             ->leftJoin('users as u_to', 'e_to.user_id', '=', 'u_to.id')
+            ->whereNull('r.archived_at')
+            ->whereNull('e_to.archived_at')
             ->when($departmentId, fn (Builder $q) => $q->where('e_to.department_id', $departmentId))
             ->tap(fn (Builder $q) => $dateRange($q, 'r.created_at'))
             ->orderByDesc('r.created_at')
@@ -385,12 +407,14 @@ class ReportController extends Controller
         $courses = DB::table('courses as c')
             ->selectRaw("'course' as type, c.id, c.title as description, CASE WHEN c.is_published THEN 'published' ELSE 'draft' END as status, c.created_at, COALESCE(u.name, 'System') as employee_name")
             ->leftJoin('users as u', 'c.created_by', '=', 'u.id')
+            ->whereNull('c.archived_at')
             ->tap(fn (Builder $q) => $dateRange($q, 'c.created_at'))
             ->orderByDesc('c.created_at')
             ->limit(3);
 
         $trainings = DB::table('trainings as t')
             ->selectRaw("'training' as type, t.id, t.title as description, 'scheduled' as status, t.created_at, t.trainer as employee_name")
+            ->whereNull('t.archived_at')
             ->tap(fn (Builder $q) => $dateRange($q, 't.created_at'))
             ->orderByDesc('t.created_at')
             ->limit(3);

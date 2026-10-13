@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Badge;
 use App\Models\Recognition;
 use App\Models\RecognitionCategory;
@@ -12,9 +13,15 @@ use Illuminate\Support\Facades\Auth;
 
 class RecognitionController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = Recognition::class;
+
     public function index(Request $request)
     {
-        $listQuery = Recognition::query();
+        // A recognition disappears with either employee it belongs to.
+        $listQuery = Recognition::query()->whereHas('fromEmployee')->whereHas('toEmployee');
+        $listQuery = $this->applyArchivedFilter($listQuery, $request);
 
         if ($request->filled('from_employee_id')) {
             $listQuery->where('from_employee_id', $request->input('from_employee_id'));
@@ -138,15 +145,6 @@ class RecognitionController extends Controller
         $recognition->update($validated);
 
         return response()->json($recognition->load(['fromEmployee.user', 'toEmployee.user', 'category', 'badge', 'approver']));
-    }
-
-    public function destroy(Request $request, Recognition $recognition)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $recognition->delete();
-
-        return response()->json(['message' => 'Recognition deleted successfully.']);
     }
 
     public function approve(Request $request, Recognition $recognition)

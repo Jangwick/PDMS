@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Model;
 
 class PerformanceReview extends Model
 {
+    use Archivable;
     protected $fillable = [
         'performance_cycle_id',
         'employee_id',

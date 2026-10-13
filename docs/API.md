@@ -27,6 +27,14 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | `POST` | `/refresh` | Refresh token |
 | `GET`  | `/user` | Authenticated user from Sanctum |
 
+## Archiving
+
+Deletes were replaced by archives (panel revisions, Phase 1). Every business resource answers `POST /<resource>/{id}/archive` (Admin; optional JSON `reason` up to 255 chars) and `POST /<resource>/{id}/restore` (Admin only). Every list endpoint takes `?archived=0|1|all` — `0` (default) hides archived rows, `1` lists only archived ones, `all` lists both. Archived rows carry `archived_at`, `archived_by` and `archive_reason` fields.
+
+An archived row is invisible everywhere else: `GET`/`PUT`/`PATCH` on it answer 404, it is dropped from counts, summaries, reports, charts, pickers and AI suggestions, and its children hide with it (a course takes its modules, lessons, materials and enrollments; a training its sessions; a category its competencies). Creating children under an archived parent answers `422` ("This course is archived."). Archiving an employee also deactivates the linked login (sign-in answers `403 This account is deactivated.`); restoring reverses both. Every archive and restore is written to the audit log as `archived`/`restored` with the reason.
+
+Real deletes remain only where a row is meant to vanish: `DELETE /notifications/{id}`, the certificate revocations, and `DELETE /successors/candidate/{id}` (which internally archives the pool row).
+
 ## Dashboard & reports
 
 | Method | Path | Description |
@@ -41,17 +49,20 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | `POST` | `/departments` | Create department |
 | `GET`  | `/departments/{id}` | Get department |
 | `PUT`  | `/departments/{id}` | Update department |
-| `DELETE` | `/departments/{id}` | Delete department |
+| `POST` | `/departments/{id}/archive` | Archive department (Admin; body may carry `reason`) |
+| `POST` | `/departments/{id}/restore` | Restore department (Admin only) |
 | `GET`  | `/job-positions` | List job positions |
 | `POST` | `/job-positions` | Create job position |
 | `GET`  | `/job-positions/{id}` | Get job position |
 | `PUT`  | `/job-positions/{id}` | Update job position |
-| `DELETE` | `/job-positions/{id}` | Delete job position |
+| `POST` | `/job-positions/{id}/archive` | Archive job position (Admin; body may carry `reason`) |
+| `POST` | `/job-positions/{id}/restore` | Restore job position (Admin only) |
 | `GET`  | `/employees` | List employees |
 | `POST` | `/employees` | Create employee |
 | `GET`  | `/employees/{id}` | Get employee |
 | `PUT`  | `/employees/{id}` | Update employee |
-| `DELETE` | `/employees/{id}` | Delete employee |
+| `POST` | `/employees/{id}/archive` | Archive employee — also deactivates the linked login (Admin; body may carry `reason`) |
+| `POST` | `/employees/{id}/restore` | Restore employee and reactivate the login (Admin only) |
 
 ## Goals & KPIs
 
@@ -61,13 +72,15 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | `POST` | `/goals` | Create goal |
 | `GET`  | `/goals/{id}` | Get goal |
 | `PUT`  | `/goals/{id}` | Update goal |
-| `DELETE` | `/goals/{id}` | Delete goal |
+| `POST` | `/goals/{id}/archive` | Archive goal (Admin; body may carry `reason`) |
+| `POST` | `/goals/{id}/restore` | Restore goal (Admin only) |
 | `POST` | `/goals/{id}/updates` | Add progress update |
 | `GET`  | `/kpis` | List KPIs |
 | `POST` | `/kpis` | Create KPI |
 | `GET`  | `/kpis/{id}` | Get KPI |
 | `PUT`  | `/kpis/{id}` | Update KPI |
-| `DELETE` | `/kpis/{id}` | Delete KPI |
+| `POST` | `/kpis/{id}/archive` | Archive KPI (Admin; body may carry `reason`) |
+| `POST` | `/kpis/{id}/restore` | Restore KPI (Admin only) |
 | `POST` | `/kpis/{id}/measurements` | Add KPI measurement (manual KPIs only; 422 for a sourced KPI) |
 | `POST` | `/kpis/{id}/recalculate` | Admin: recalculate a sourced KPI for every employee it applies to |
 | `POST` | `/kpis/{id}/employees/{employeeId}/insight` | AI note on that employee's current value. Stored and reused; send `refresh: true` to regenerate. Admin, or the employee themselves. Throttled to 10 per minute. |
@@ -94,14 +107,16 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | `POST` | `/performance-reviews` | Create review |
 | `GET`  | `/performance-reviews/{id}` | Get review |
 | `PUT`  | `/performance-reviews/{id}` | Update review |
-| `DELETE` | `/performance-reviews/{id}` | Delete review |
+| `POST` | `/performance-reviews/{id}/archive` | Archive review (Admin; body may carry `reason`) |
+| `POST` | `/performance-reviews/{id}/restore` | Restore review (Admin only) |
 | `POST` | `/performance-reviews/{id}/assessors` | Add assessor |
 | `POST` | `/performance-reviews/{id}/feedbacks` | Submit feedback |
 | `GET`  | `/feedbacks` | List feedback |
 | `POST` | `/feedbacks` | Create feedback |
 | `GET`  | `/feedbacks/{id}` | Get feedback |
 | `PUT`  | `/feedbacks/{id}` | Update feedback |
-| `DELETE` | `/feedbacks/{id}` | Delete feedback |
+| `POST` | `/feedbacks/{id}/archive` | Archive feedback (Admin; body may carry `reason`) |
+| `POST` | `/feedbacks/{id}/restore` | Restore feedback (Admin only) |
 
 ## Access rules
 
@@ -126,18 +141,21 @@ Row-level rules are enforced in the controllers, not in the database: the API co
 | `POST` | `/competency-categories` | Create category |
 | `GET`  | `/competency-categories/{id}` | Get category |
 | `PUT`  | `/competency-categories/{id}` | Update category |
-| `DELETE` | `/competency-categories/{id}` | Delete category |
+| `POST` | `/competency-categories/{id}/archive` | Archive category (Admin; body may carry `reason`) |
+| `POST` | `/competency-categories/{id}/restore` | Restore category (Admin only) |
 | `GET`  | `/competencies` | List competencies |
 | `POST` | `/competencies` | Create competency |
 | `GET`  | `/competencies/{id}` | Get competency |
 | `PUT`  | `/competencies/{id}` | Update competency |
-| `DELETE` | `/competencies/{id}` | Delete competency |
+| `POST` | `/competencies/{id}/archive` | Archive competency (Admin; body may carry `reason`) |
+| `POST` | `/competencies/{id}/restore` | Restore competency (Admin only) |
 | `GET`  | `/competency-profiles` | List competency profiles |
 | `POST` | `/competency-profiles` | Create profile |
 | `GET`  | `/competency-profiles/{id}` | Get profile |
 | `GET`  | `/competency-profiles/employee/{id}` | Profile for employee |
 | `PUT`  | `/competency-profiles/{id}` | Update profile |
-| `DELETE` | `/competency-profiles/{id}` | Delete profile |
+| `POST` | `/competency-profiles/{id}/archive` | Archive profile (Admin; body may carry `reason`) |
+| `POST` | `/competency-profiles/{id}/restore` | Restore profile (Admin only) |
 | `POST` | `/competency-profiles/{id}/certificate` | Grant a certificate of competency (Admin only; 422 below level 4) |
 | `DELETE` | `/competency-profiles/{id}/certificate` | Revoke the certificate (Admin only) |
 | `GET`  | `/competency-profiles/{id}/certificate` | Certificate data (the assessed employee or Admin only; 404 until granted) |
@@ -152,11 +170,17 @@ Row-level rules are enforced in the controllers, not in the database: the API co
 | `POST` | `/courses` | Create course |
 | `GET`  | `/courses/{id}` | Get course |
 | `PUT`  | `/courses/{id}` | Update course |
-| `DELETE` | `/courses/{id}` | Delete course |
+| `POST` | `/courses/{id}/archive` | Archive course — its modules, lessons, materials and enrollments hide too (Admin; body may carry `reason`) |
+| `POST` | `/courses/{id}/restore` | Restore course and its children (Admin only) |
 | `GET`  | `/courses/{id}/modules` | List modules |
 | `POST` | `/courses/{id}/modules` | Add module (`title`; it is placed after the existing ones) |
 | `POST` | `/courses/{id}/modules/{moduleId}/materials` | Admin: add a learning material, either a `file` upload (multipart) or a video `url` |
-| `DELETE` | `/courses/{id}/modules/{moduleId}/materials/{materialId}` | Admin: remove a material |
+| `POST` | `/courses/{id}/modules/{moduleId}/archive` | Archive a module (Admin; body may carry `reason`) |
+| `POST` | `/courses/{id}/modules/{moduleId}/restore` | Restore a module (Admin only) |
+| `POST` | `/courses/{id}/modules/{moduleId}/materials/{materialId}/archive` | Archive a material (Admin; body may carry `reason`) |
+| `POST` | `/courses/{id}/modules/{moduleId}/materials/{materialId}/restore` | Restore a material (Admin only) |
+| `POST` | `/courses/{id}/modules/{moduleId}/lessons/{lessonId}/archive` | Archive a lesson (Admin; body may carry `reason`) |
+| `POST` | `/courses/{id}/modules/{moduleId}/lessons/{lessonId}/restore` | Restore a lesson (Admin only) |
 | `GET`  | `/learning/materials/{materialId}/download` | Download an uploaded material (any signed-in user) |
 | `GET`  | `/learning/courses` | Available courses |
 | `POST` | `/learning/enroll` | Enroll in a course |
@@ -169,6 +193,8 @@ Row-level rules are enforced in the controllers, not in the database: the API co
 | `POST` | `/learning/enrollments/{id}/certificate` | Grant the certificate (Admin only; 422 with the reason while something is missing) |
 | `DELETE` | `/learning/enrollments/{id}/certificate` | Revoke the certificate (Admin only) |
 | `GET`  | `/learning/enrollments/{id}/certificate` | Certificate data (learner or Admin only; 404 until granted) |
+| `POST` | `/learning/enrollments/{id}/archive` | Archive an enrollment (Admin; body may carry `reason`) |
+| `POST` | `/learning/enrollments/{id}/restore` | Restore an enrollment (Admin only) |
 
 **Course duration.** `duration_minutes` is not entered: whenever a course has a daily time slot it is set to the length of that session on save. A course certificate reports the total over all days.
 
@@ -186,14 +212,18 @@ Row-level rules are enforced in the controllers, not in the database: the API co
 | `POST` | `/trainings` | Create training |
 | `GET`  | `/trainings/{id}` | Get training |
 | `PUT`  | `/trainings/{id}` | Update training |
-| `DELETE` | `/trainings/{id}` | Delete training |
+| `POST` | `/trainings/{id}/archive` | Archive training — its sessions hide too (Admin; body may carry `reason`) |
+| `POST` | `/trainings/{id}/restore` | Restore training and its sessions (Admin only) |
 | `GET`  | `/trainings/{id}/sessions` | List sessions |
-| `POST` | `/trainings/{id}/sessions` | Add session |
+| `POST` | `/trainings/{id}/sessions` | Add session (422 on an archived training) |
+| `POST` | `/trainings/{id}/sessions/{sessionId}/archive` | Archive a session (Admin; body may carry `reason`) |
+| `POST` | `/trainings/{id}/sessions/{sessionId}/restore` | Restore a session (Admin only) |
 | `GET`  | `/training-sessions` | List training sessions |
 | `POST` | `/training-sessions` | Create training session |
 | `GET`  | `/training-sessions/{id}` | Get session |
 | `PUT`  | `/training-sessions/{id}` | Update session |
-| `DELETE` | `/training-sessions/{id}` | Delete session |
+| `POST` | `/training-sessions/{id}/archive` | Archive session (Admin; body may carry `reason`) |
+| `POST` | `/training-sessions/{id}/restore` | Restore session (Admin only) |
 | `POST` | `/training-sessions/{id}/attendance` | Mark attendance |
 | `GET`  | `/training-certificates` | Training certificates the caller has earned |
 | `GET`  | `/training-attendance/{id}/certificate` | Certificate data for one attendance record (attendee or Admin only; 404 until granted) |
@@ -216,12 +246,14 @@ Session times are sent as exact instants (ISO 8601 with a zone). Sessions saved 
 | `POST` | `/badges` | Create badge |
 | `GET`  | `/badges/{id}` | Get badge |
 | `PUT`  | `/badges/{id}` | Update badge |
-| `DELETE` | `/badges/{id}` | Delete badge |
+| `POST` | `/badges/{id}/archive` | Archive badge (Admin; body may carry `reason`) |
+| `POST` | `/badges/{id}/restore` | Restore badge (Admin only) |
 | `GET`  | `/recognitions` | List recognitions |
 | `POST` | `/recognitions` | Create recognition |
 | `GET`  | `/recognitions/{id}` | Get recognition |
 | `PUT`  | `/recognitions/{id}` | Update recognition |
-| `DELETE` | `/recognitions/{id}` | Delete recognition |
+| `POST` | `/recognitions/{id}/archive` | Archive recognition (Admin; body may carry `reason`) |
+| `POST` | `/recognitions/{id}/restore` | Restore recognition (Admin only) |
 | `POST` | `/recognitions/{id}/approve` | Approve recognition |
 | `POST` | `/recognitions/{id}/reject` | Reject recognition |
 
@@ -235,7 +267,8 @@ Session times are sent as exact instants (ISO 8601 with a zone). Sessions saved 
 | `POST` | `/succession-positions` | Create position |
 | `GET`  | `/succession-positions/{id}` | Get position |
 | `PUT`  | `/succession-positions/{id}` | Update position |
-| `DELETE` | `/succession-positions/{id}` | Delete position |
+| `POST` | `/succession-positions/{id}/archive` | Archive position (Admin; body may carry `reason`) |
+| `POST` | `/succession-positions/{id}/restore` | Restore position (Admin only) |
 | `GET`  | `/succession-positions/{id}/match` | Match candidates |
 | `GET`  | `/successors` | List successors |
 | `POST` | `/successors` | Create successor record |
@@ -243,12 +276,15 @@ Session times are sent as exact instants (ISO 8601 with a zone). Sessions saved 
 | `GET`  | `/successors/{id}` | Get successor |
 | `PUT`  | `/successors/{id}` | Update successor |
 | `PUT`  | `/successors/{id}/readiness` | Update readiness |
-| `DELETE` | `/successors/candidate/{id}` | Remove candidate |
+| `POST` | `/successors/{id}/archive` | Archive a candidate row (Admin; body may carry `reason`) |
+| `POST` | `/successors/{id}/restore` | Restore a candidate row (Admin only) |
+| `DELETE` | `/successors/candidate/{id}` | Remove candidate (archives the pool row; restorable) |
 | `GET`  | `/career-plans` | List career plans |
 | `POST` | `/career-plans` | Create career plan (Admin). Fields: `employee_id`, `title`, `objectives`, `target_job_position_id`, `status` (`active`, `completed`, `cancelled`), `progress` (0-100) |
 | `GET`  | `/career-plans/{id}` | Get career plan |
 | `PUT`  | `/career-plans/{id}` | Update career plan |
-| `DELETE` | `/career-plans/{id}` | Delete career plan |
+| `POST` | `/career-plans/{id}/archive` | Archive career plan (Admin; body may carry `reason`) |
+| `POST` | `/career-plans/{id}/restore` | Restore career plan (Admin only) |
 
 ## AI & analytics
 

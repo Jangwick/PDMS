@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Model;
 
 class Recognition extends Model
 {
+    use Archivable;
     protected $fillable = [
         'from_employee_id',
         'to_employee_id',

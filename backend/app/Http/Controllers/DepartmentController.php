@@ -2,14 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Department;
 use Illuminate\Http\Request;
 
 class DepartmentController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = Department::class;
+
     public function index(Request $request)
     {
         $query = Department::with(['manager', 'positions', 'employees']);
+        $query = $this->applyArchivedFilter($query, $request);
 
         if ($request->has('is_active')) {
             $query->where('is_active', $request->input('is_active'));
@@ -57,14 +63,5 @@ class DepartmentController extends Controller
         $department->update($validated);
 
         return response()->json($department->load(['manager', 'positions', 'employees']));
-    }
-
-    public function destroy(Request $request, Department $department)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $department->delete();
-
-        return response()->json(['message' => 'Department deleted successfully.']);
     }
 }

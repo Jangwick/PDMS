@@ -78,23 +78,33 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::get('/employees', [EmployeeController::class, 'index'])->middleware('cache.api:60');
     Route::get('/employees/export', [EmployeeController::class, 'export']);
     Route::patch('/employees/bulk-status', [EmployeeController::class, 'bulkStatus']);
-    Route::apiResource('employees', EmployeeController::class)->except(['index']);
+    Route::post('/employees/{id}/archive', [EmployeeController::class, 'archive']);
+    Route::post('/employees/{id}/restore', [EmployeeController::class, 'restore']);
+    Route::apiResource('employees', EmployeeController::class)->except(['index', 'destroy']);
 
     // Departments
     Route::get('/departments', [DepartmentController::class, 'index'])->middleware('cache.api:120');
-    Route::apiResource('departments', DepartmentController::class)->except(['index']);
+    Route::post('/departments/{id}/archive', [DepartmentController::class, 'archive']);
+    Route::post('/departments/{id}/restore', [DepartmentController::class, 'restore']);
+    Route::apiResource('departments', DepartmentController::class)->except(['index', 'destroy']);
 
     // Job positions
     Route::get('/job-positions', [JobPositionController::class, 'index'])->middleware('cache.api:120');
-    Route::apiResource('job-positions', JobPositionController::class)->except(['index']);
+    Route::post('/job-positions/{id}/archive', [JobPositionController::class, 'archive']);
+    Route::post('/job-positions/{id}/restore', [JobPositionController::class, 'restore']);
+    Route::apiResource('job-positions', JobPositionController::class)->except(['index', 'destroy']);
 
     // Competency categories
     Route::get('/competency-categories', [CompetencyCategoryController::class, 'index'])->middleware('cache.api:120');
-    Route::apiResource('competency-categories', CompetencyCategoryController::class)->except(['index']);
+    Route::post('/competency-categories/{id}/archive', [CompetencyCategoryController::class, 'archive']);
+    Route::post('/competency-categories/{id}/restore', [CompetencyCategoryController::class, 'restore']);
+    Route::apiResource('competency-categories', CompetencyCategoryController::class)->except(['index', 'destroy']);
 
     // Competencies
     Route::get('/competencies', [CompetencyController::class, 'index'])->middleware('cache.api:60');
-    Route::apiResource('competencies', CompetencyController::class)->except(['index']);
+    Route::post('/competencies/{id}/archive', [CompetencyController::class, 'archive']);
+    Route::post('/competencies/{id}/restore', [CompetencyController::class, 'restore']);
+    Route::apiResource('competencies', CompetencyController::class)->except(['index', 'destroy']);
 
     // Competency profiles
     Route::get('/competency-profiles/employee/{employee}', [CompetencyProfileController::class, 'forEmployee']);
@@ -102,13 +112,17 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/competency-profiles/{competencyProfile}/certificate', [CompetencyProfileController::class, 'grantCertificate']);
     Route::delete('/competency-profiles/{competencyProfile}/certificate', [CompetencyProfileController::class, 'revokeCertificate']);
     Route::get('/competency-profiles', [CompetencyProfileController::class, 'index'])->middleware('cache.api:60');
-    Route::apiResource('competency-profiles', CompetencyProfileController::class)->except(['index']);
+    Route::post('/competency-profiles/{id}/archive', [CompetencyProfileController::class, 'archive']);
+    Route::post('/competency-profiles/{id}/restore', [CompetencyProfileController::class, 'restore']);
+    Route::apiResource('competency-profiles', CompetencyProfileController::class)->except(['index', 'destroy']);
 
     // Goals
     Route::post('/goals/{goal}/updates', [GoalController::class, 'addUpdate']);
     Route::put('/goals/{goal}/tasks/{task}', [GoalController::class, 'updateTask']);
     Route::get('/goals', [GoalController::class, 'index'])->middleware('cache.api:60');
-    Route::apiResource('goals', GoalController::class)->except(['index']);
+    Route::post('/goals/{id}/archive', [GoalController::class, 'archive']);
+    Route::post('/goals/{id}/restore', [GoalController::class, 'restore']);
+    Route::apiResource('goals', GoalController::class)->except(['index', 'destroy']);
 
     // KPIs
     Route::post('/kpis/{kpi}/measurements', [KpiController::class, 'addMeasurement']);
@@ -117,33 +131,46 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/kpis/suggestions', [KpiController::class, 'suggest'])->middleware('throttle:10,1');
     Route::post('/kpis/ask', [KpiController::class, 'ask'])->middleware('throttle:10,1');
     Route::get('/kpis', [KpiController::class, 'index'])->middleware('cache.api:60');
-    Route::apiResource('kpis', KpiController::class)->except(['index']);
+    Route::post('/kpis/{id}/archive', [KpiController::class, 'archive']);
+    Route::post('/kpis/{id}/restore', [KpiController::class, 'restore']);
+    Route::apiResource('kpis', KpiController::class)->except(['index', 'destroy']);
 
     // Performance cycles & reviews
     Route::get('/performance-cycles', [PerformanceCycleController::class, 'index'])->middleware('cache.api:120');
-    Route::apiResource('performance-cycles', PerformanceCycleController::class)->except(['index']);
+    Route::post('/performance-cycles/{id}/archive', [PerformanceCycleController::class, 'archive']);
+    Route::post('/performance-cycles/{id}/restore', [PerformanceCycleController::class, 'restore']);
+    Route::apiResource('performance-cycles', PerformanceCycleController::class)->except(['index', 'destroy']);
     Route::post('/performance-reviews/{performanceReview}/assessors', [PerformanceReviewController::class, 'addAssessor']);
     Route::post('/performance-reviews/{performanceReview}/feedbacks', [PerformanceReviewController::class, 'submitFeedback']);
     Route::get('/performance-reviews', [PerformanceReviewController::class, 'index'])->middleware('cache.api:60');
-    Route::apiResource('performance-reviews', PerformanceReviewController::class)->except(['index']);
+    Route::post('/performance-reviews/{id}/archive', [PerformanceReviewController::class, 'archive']);
+    Route::post('/performance-reviews/{id}/restore', [PerformanceReviewController::class, 'restore']);
+    Route::apiResource('performance-reviews', PerformanceReviewController::class)->except(['index', 'destroy']);
 
     // Feedback
-    Route::apiResource('feedbacks', FeedbackController::class);
+    Route::post('/feedbacks/{id}/archive', [FeedbackController::class, 'archive']);
+    Route::post('/feedbacks/{id}/restore', [FeedbackController::class, 'restore']);
+    Route::apiResource('feedbacks', FeedbackController::class)->except(['destroy']);
 
     // Courses & modules
     Route::get('/courses/{course}/modules', [CourseController::class, 'getModules']);
     Route::post('/courses/{course}/modules', [CourseController::class, 'addModule']);
     Route::put('/courses/{course}/modules/{module}', [CourseController::class, 'updateModule']);
-    Route::delete('/courses/{course}/modules/{module}', [CourseController::class, 'destroyModule']);
+    Route::post('/courses/{course}/modules/{module}/archive', [CourseController::class, 'archiveModule']);
+    Route::post('/courses/{course}/modules/{module}/restore', [CourseController::class, 'restoreModule']);
     Route::post('/courses/{course}/modules/{module}/materials', [CourseController::class, 'addMaterial']);
-    Route::delete('/courses/{course}/modules/{module}/materials/{material}', [CourseController::class, 'destroyMaterial']);
+    Route::post('/courses/{course}/modules/{module}/materials/{material}/archive', [CourseController::class, 'archiveMaterial']);
+    Route::post('/courses/{course}/modules/{module}/materials/{material}/restore', [CourseController::class, 'restoreMaterial']);
     Route::get('/learning/materials/{material}/download', [CourseController::class, 'downloadMaterial']);
     Route::get('/courses/{course}/modules/{module}/lessons', [CourseController::class, 'getLessons']);
     Route::post('/courses/{course}/modules/{module}/lessons', [CourseController::class, 'addLesson']);
     Route::put('/courses/{course}/modules/{module}/lessons/{lesson}', [CourseController::class, 'updateLesson']);
-    Route::delete('/courses/{course}/modules/{module}/lessons/{lesson}', [CourseController::class, 'destroyLesson']);
+    Route::post('/courses/{course}/modules/{module}/lessons/{lesson}/archive', [CourseController::class, 'archiveLesson']);
+    Route::post('/courses/{course}/modules/{module}/lessons/{lesson}/restore', [CourseController::class, 'restoreLesson']);
     Route::get('/courses', [CourseController::class, 'index']);
-    Route::apiResource('courses', CourseController::class)->except(['index']);
+    Route::post('/courses/{id}/archive', [CourseController::class, 'archive']);
+    Route::post('/courses/{id}/restore', [CourseController::class, 'restore']);
+    Route::apiResource('courses', CourseController::class)->except(['index', 'destroy']);
 
     // Learning
     Route::get('/learning/enrollments', [LearningController::class, 'enrollments'])->middleware('cache.api:60');
@@ -153,7 +180,8 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::get('/learning/courses/{course}/enrollments', [LearningController::class, 'courseRoster']);
     Route::get('/learning/courses/{course}/attendance', [LearningController::class, 'courseAttendance']);
     Route::post('/learning/courses/{course}/attendance', [LearningController::class, 'recordCourseAttendance']);
-    Route::delete('/learning/enrollments/{enrollment}', [LearningController::class, 'destroyEnrollment']);
+    Route::post('/learning/enrollments/{id}/archive', [LearningController::class, 'archiveEnrollment']);
+    Route::post('/learning/enrollments/{id}/restore', [LearningController::class, 'restoreEnrollment']);
     Route::get('/learning/courses', [LearningController::class, 'courses'])->middleware('cache.api:120');
     Route::post('/learning/enroll', [LearningController::class, 'enroll']);
     Route::post('/learning/complete-lesson', [LearningController::class, 'completeLesson']);
@@ -163,9 +191,12 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::get('/trainings/{training}/sessions', [TrainingController::class, 'getSessions']);
     Route::post('/trainings/{training}/sessions', [TrainingController::class, 'addSession']);
     Route::put('/trainings/{training}/sessions/{session}', [TrainingController::class, 'updateSession']);
-    Route::delete('/trainings/{training}/sessions/{session}', [TrainingController::class, 'destroySession']);
+    Route::post('/trainings/{training}/sessions/{session}/archive', [TrainingController::class, 'archiveSession']);
+    Route::post('/trainings/{training}/sessions/{session}/restore', [TrainingController::class, 'restoreSession']);
     Route::get('/trainings', [TrainingController::class, 'index'])->middleware('cache.api:60');
-    Route::apiResource('trainings', TrainingController::class)->except(['index']);
+    Route::post('/trainings/{id}/archive', [TrainingController::class, 'archive']);
+    Route::post('/trainings/{id}/restore', [TrainingController::class, 'restore']);
+    Route::apiResource('trainings', TrainingController::class)->except(['index', 'destroy']);
 
     // Training sessions
     Route::get('/training-sessions/{trainingSession}/attendees', [TrainingSessionController::class, 'getAttendees']);
@@ -175,35 +206,49 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::get('/training-attendance/{attendance}/certificate', [TrainingSessionController::class, 'certificate']);
     Route::post('/training-attendance/{attendance}/certificate', [TrainingSessionController::class, 'grantCertificate']);
     Route::delete('/training-attendance/{attendance}/certificate', [TrainingSessionController::class, 'revokeCertificate']);
-    Route::apiResource('training-sessions', TrainingSessionController::class);
+    Route::post('/training-sessions/{id}/archive', [TrainingSessionController::class, 'archive']);
+    Route::post('/training-sessions/{id}/restore', [TrainingSessionController::class, 'restore']);
+    Route::apiResource('training-sessions', TrainingSessionController::class)->except(['destroy']);
 
     // Recognitions
     Route::post('/recognitions/{recognition}/approve', [RecognitionController::class, 'approve']);
     Route::post('/recognitions/{recognition}/reject', [RecognitionController::class, 'reject']);
     Route::get('/recognitions', [RecognitionController::class, 'index'])->middleware('cache.api:60');
-    Route::apiResource('recognitions', RecognitionController::class)->except(['index']);
+    Route::post('/recognitions/{id}/archive', [RecognitionController::class, 'archive']);
+    Route::post('/recognitions/{id}/restore', [RecognitionController::class, 'restore']);
+    Route::apiResource('recognitions', RecognitionController::class)->except(['index', 'destroy']);
 
     // Recognition categories
     Route::get('/recognition-categories', [RecognitionCategoryController::class, 'index'])->middleware('cache.api:120');
-    Route::apiResource('recognition-categories', RecognitionCategoryController::class)->except(['index']);
+    Route::post('/recognition-categories/{id}/archive', [RecognitionCategoryController::class, 'archive']);
+    Route::post('/recognition-categories/{id}/restore', [RecognitionCategoryController::class, 'restore']);
+    Route::apiResource('recognition-categories', RecognitionCategoryController::class)->except(['index', 'destroy']);
 
     // Badges
     Route::get('/badges', [BadgeController::class, 'index'])->middleware('cache.api:120');
-    Route::apiResource('badges', BadgeController::class)->except(['index']);
+    Route::post('/badges/{id}/archive', [BadgeController::class, 'archive']);
+    Route::post('/badges/{id}/restore', [BadgeController::class, 'restore']);
+    Route::apiResource('badges', BadgeController::class)->except(['index', 'destroy']);
 
     // Succession planning
     Route::get('/succession-positions/{successionPosition}/match', [SuccessionPositionController::class, 'matchCandidates']);
     Route::get('/succession-positions', [SuccessionPositionController::class, 'index'])->middleware('cache.api:60');
-    Route::apiResource('succession-positions', SuccessionPositionController::class)->except(['index']);
+    Route::post('/succession-positions/{id}/archive', [SuccessionPositionController::class, 'archive']);
+    Route::post('/succession-positions/{id}/restore', [SuccessionPositionController::class, 'restore']);
+    Route::apiResource('succession-positions', SuccessionPositionController::class)->except(['index', 'destroy']);
 
     // Successor pool
-    Route::apiResource('successors', SuccessorController::class);
+    Route::post('/successors/{id}/archive', [SuccessorController::class, 'archive']);
+    Route::post('/successors/{id}/restore', [SuccessorController::class, 'restore']);
+    Route::apiResource('successors', SuccessorController::class)->except(['destroy']);
     Route::post('/successors/candidate', [SuccessorController::class, 'addCandidate']);
     Route::delete('/successors/candidate/{successor}', [SuccessorController::class, 'removeCandidate']);
     Route::put('/successors/{successor}/readiness', [SuccessorController::class, 'updateReadiness']);
 
     // Career development plans
-    Route::apiResource('career-plans', CareerPlanController::class);
+    Route::post('/career-plans/{id}/archive', [CareerPlanController::class, 'archive']);
+    Route::post('/career-plans/{id}/restore', [CareerPlanController::class, 'restore']);
+    Route::apiResource('career-plans', CareerPlanController::class)->except(['destroy']);
 
     // AI engine
     Route::get('/ai/analyze/{employee}', [AiEngineController::class, 'analyze']);

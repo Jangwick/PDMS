@@ -2,15 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\RecognitionCategory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class RecognitionCategoryController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = RecognitionCategory::class;
+
     public function index(Request $request)
     {
         $listQuery = RecognitionCategory::query();
+        $listQuery = $this->applyArchivedFilter($listQuery, $request);
 
         if ($request->filled('search')) {
             $search = '%'.strtolower(trim((string) $request->input('search'))).'%';
@@ -66,15 +72,6 @@ class RecognitionCategoryController extends Controller
         $recognitionCategory->update($validated);
 
         return response()->json($recognitionCategory);
-    }
-
-    public function destroy(Request $request, RecognitionCategory $recognitionCategory)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $recognitionCategory->delete();
-
-        return response()->json(['message' => 'Recognition category deleted successfully.']);
     }
 
     private function summary(Builder $query): array

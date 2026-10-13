@@ -1,32 +1,53 @@
-export default function CompetencyCategoryCard({ category, canManage, onEdit, onDelete }) {
+export default function CompetencyCategoryCard({ category, canManage, onEdit, onDelete, onRestore }) {
   const count = category.competencies_count ?? category.competencies?.length ?? 0
 
   return (
     <article className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="truncate text-base font-semibold text-slate-900">{category.name}</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="truncate text-base font-semibold text-slate-900">{category.name}</h3>
+            {category.archived_at && (
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                <i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived
+              </span>
+            )}
+          </div>
         </div>
         {canManage && (
           <div className="flex flex-shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => onEdit(category)}
-              aria-label={`Edit ${category.name}`}
-              title="Edit category"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-blue hover:bg-blue-50"
-            >
-              <i className="fa-regular fa-pen-to-square" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onDelete(category)}
-              aria-label={`Delete ${category.name}`}
-              title="Delete category"
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
-            >
-              <i className="fa-regular fa-trash-can" aria-hidden="true" />
-            </button>
+            {!category.archived_at && (
+              <button
+                type="button"
+                onClick={() => onEdit(category)}
+                aria-label={`Edit ${category.name}`}
+                title="Edit category"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-blue hover:bg-blue-50"
+              >
+                <i className="fa-regular fa-pen-to-square" aria-hidden="true" />
+              </button>
+            )}
+            {category.archived_at ? (
+              <button
+                type="button"
+                onClick={() => onRestore(category)}
+                aria-label={`Restore ${category.name}`}
+                title="Restore category"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <i className="fa-solid fa-rotate-left" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onDelete(category)}
+                aria-label={`Archive ${category.name}`}
+                title="Archive category"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <i className="fa-solid fa-box-archive" aria-hidden="true" />
+              </button>
+            )}
           </div>
         )}
       </div>

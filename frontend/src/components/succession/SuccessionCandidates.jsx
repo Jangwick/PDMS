@@ -1,7 +1,7 @@
 import { readinessLevels, readinessLabel, readinessTone, successorStatusLabel, successorStatusTone } from '../../lib/succession'
 
 // Modal body for one succession position: its successor candidates.
-export default function SuccessionCandidates({ position, canManage, onAddCandidate, onEditCandidate, onDeleteCandidate }) {
+export default function SuccessionCandidates({ position, canManage, onAddCandidate, onEditCandidate, onDeleteCandidate, onRestoreCandidate }) {
   const successors = position.successors || []
 
   return (
@@ -41,7 +41,10 @@ export default function SuccessionCandidates({ position, canManage, onAddCandida
                       {successor.employee?.user?.name?.charAt(0) || '?'}
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-900">{name}</p>
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {name}
+                        {successor.archived_at && <span className="ml-2 inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600"><i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived</span>}
+                      </p>
                       <p className="truncate text-xs text-slate-500">{successor.employee?.job_position?.title || '-'}</p>
                     </div>
                   </div>
@@ -50,9 +53,14 @@ export default function SuccessionCandidates({ position, canManage, onAddCandida
                       {successorStatusLabel(successor.status)}
                     </span>
                     {successor.match_score > 0 && <span className="text-xs font-semibold text-slate-500">Match: {Number(successor.match_score).toFixed(0)}%</span>}
-                    {canManage && (
+                    {canManage && !successor.archived_at && (
                       <button type="button" onClick={() => onDeleteCandidate(position, successor)} aria-label={`Remove ${name}`} title="Remove candidate" className="flex h-7 w-7 items-center justify-center rounded-lg text-red-600 hover:bg-red-50">
                         <i className="fa-regular fa-trash-can" aria-hidden="true" />
+                      </button>
+                    )}
+                    {canManage && successor.archived_at && (
+                      <button type="button" onClick={() => onRestoreCandidate(position, successor)} aria-label={`Restore ${name}`} title="Restore candidate" className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+                        <i className="fa-solid fa-rotate-left" aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -60,7 +68,7 @@ export default function SuccessionCandidates({ position, canManage, onAddCandida
 
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <span className="text-xs font-semibold text-slate-500">Readiness</span>
-                  {canManage ? (
+                  {canManage && !successor.archived_at ? (
                     Object.keys(readinessLevels).map((level) => (
                       <button
                         key={level}

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -9,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
  */
 class ModuleMaterial extends Model
 {
+    use Archivable;
     /** Everything but the file's bytes, which are only read to download it. */
     public const LISTED = ['id', 'course_module_id', 'type', 'title', 'url', 'file_name', 'mime_type', 'size_bytes', 'created_at'];
 

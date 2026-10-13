@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import ArchiveTabs from '../components/ui/ArchiveTabs'
 import Pagination from '../components/ui/Pagination'
 import PerformanceCycleCard from '../components/performance/PerformanceCycleCard'
 import PerformanceCycleForm from '../components/performance/PerformanceCycleForm'
@@ -89,7 +90,10 @@ export default function Performance() {
   const [cycleFormError, setCycleFormError] = useState('')
   const [detailId, setDetailId] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [restoreTarget, setRestoreTarget] = useState(null)
   const [notice, setNotice] = useState(null)
+  const [reviewArchived, setReviewArchived] = useState('0')
+  const [cycleArchived, setCycleArchived] = useState('0')
 
   useEffect(() => {
     const timeout = setTimeout(() => { setReviewSearch(reviewSearchInput.trim()); setReviewPage(1) }, 350)
@@ -110,28 +114,28 @@ export default function Performance() {
   }, [cycleFilters])
 
   const reviewParams = useMemo(() => {
-    const params = new URLSearchParams({ page: String(reviewPage) })
+    const params = new URLSearchParams({ page: String(reviewPage), archived: reviewArchived })
     if (reviewSearch) params.set('search', reviewSearch)
     if (reviewFilters.status) params.set('status', reviewFilters.status)
     if (reviewFilters.performance_cycle_id) params.set('performance_cycle_id', reviewFilters.performance_cycle_id)
     return params.toString()
-  }, [reviewPage, reviewSearch, reviewFilters])
+  }, [reviewPage, reviewSearch, reviewFilters, reviewArchived])
 
   const cycleParams = useMemo(() => {
-    const params = new URLSearchParams({ page: String(cyclePage) })
+    const params = new URLSearchParams({ page: String(cyclePage), archived: cycleArchived })
     if (cycleSearch) params.set('search', cycleSearch)
     if (cycleFilters.status) params.set('status', cycleFilters.status)
     return params.toString()
-  }, [cyclePage, cycleSearch, cycleFilters])
+  }, [cyclePage, cycleSearch, cycleFilters, cycleArchived])
 
   const { data: reviews, isLoading: reviewsLoading, isFetching: reviewsFetching, isError: reviewsError, error: reviewsErrorObj, refetch: refetchReviews } = useQuery({
-    queryKey: ['performance-reviews', reviewPage, reviewSearch, reviewFilters],
+    queryKey: ['performance-reviews', reviewPage, reviewSearch, reviewFilters, reviewArchived],
     queryFn: async () => (await api.get(`/performance-reviews?${reviewParams}`)).data,
     placeholderData: keepPreviousData,
   })
 
   const { data: cycles, isLoading: cyclesLoading, isFetching: cyclesFetching, isError: cyclesError, error: cyclesErrorObj, refetch: refetchCycles } = useQuery({
-    queryKey: ['performance-cycles', cyclePage, cycleSearch, cycleFilters],
+    queryKey: ['performance-cycles', cyclePage, cycleSearch, cycleFilters, cycleArchived],
     queryFn: async () => (await api.get(`/performance-cycles?${cycleParams}`)).data,
     placeholderData: keepPreviousData,
   })
@@ -188,10 +192,16 @@ export default function Performance() {
     onError: (err) => setReviewFormError(apiError(err, 'Failed to update review.')),
   })
 
-  const deleteReview = useMutation({
-    mutationFn: (id) => api.delete(`/performance-reviews/${id}`),
-    onSuccess: () => { refreshReviews(); setDetailId(null); showNotice('Review deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete review.'), 'error'),
+  const archiveReview = useMutation({
+    mutationFn: ({ id, reason }) => api.post(`/performance-reviews/${id}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refreshReviews(); setDetailId(null); showNotice('Review archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive review.'), 'error'),
+  })
+
+  const restoreReview = useMutation({
+    mutationFn: (id) => api.post(`/performance-reviews/${id}/restore`),
+    onSuccess: () => { refreshReviews(); refreshReviewDetails(); showNotice('Review restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore review.'), 'error'),
   })
 
   const createCycle = useMutation({
@@ -206,10 +216,16 @@ export default function Performance() {
     onError: (err) => setCycleFormError(apiError(err, 'Failed to update cycle.')),
   })
 
-  const deleteCycle = useMutation({
-    mutationFn: (id) => api.delete(`/performance-cycles/${id}`),
-    onSuccess: () => { refreshCycles(); showNotice('Cycle deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete cycle.'), 'error'),
+  const archiveCycle = useMutation({
+    mutationFn: ({ id, reason }) => api.post(`/performance-cycles/${id}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refreshCycles(); showNotice('Cycle archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive cycle.'), 'error'),
+  })
+
+  const restoreCycle = useMutation({
+    mutationFn: (id) => api.post(`/performance-cycles/${id}/restore`),
+    onSuccess: () => { refreshCycles(); showNotice('Cycle restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore cycle.'), 'error'),
   })
 
   const addFeedback = useMutation({
@@ -278,11 +294,18 @@ export default function Performance() {
   const updateCycleFilter = (key, value) => setCycleFilters((current) => ({ ...current, [key]: value }))
   const clearCycleFilters = () => { setCycleSearchInput(''); setCycleSearch(''); setCycleFilters(emptyCycleFilters) }
 
-  const confirmDelete = () => {
+  const confirmDelete = (reason) => {
     if (!deleteTarget) return
-    if (deleteTarget.type === 'review') deleteReview.mutate(deleteTarget.id)
-    else if (deleteTarget.type === 'cycle') deleteCycle.mutate(deleteTarget.id)
+    if (deleteTarget.type === 'review') archiveReview.mutate({ id: deleteTarget.id, reason })
+    else if (deleteTarget.type === 'cycle') archiveCycle.mutate({ id: deleteTarget.id, reason })
     setDeleteTarget(null)
+  }
+
+  const confirmRestore = () => {
+    if (!restoreTarget) return
+    if (restoreTarget.type === 'review') restoreReview.mutate(restoreTarget.id)
+    else if (restoreTarget.type === 'cycle') restoreCycle.mutate(restoreTarget.id)
+    setRestoreTarget(null)
   }
 
   const summaryForReviews = [
@@ -368,7 +391,8 @@ export default function Performance() {
         </section>
 
         <section aria-labelledby="performance-list-heading">
-          <div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between">
+          <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div>
               <h2 id="performance-list-heading" className="text-base font-semibold text-slate-900">
                 {activeTab === 'reviews' ? 'Review portfolio' : 'Cycle portfolio'}
@@ -409,6 +433,8 @@ export default function Performance() {
                 Clear
               </button>
             </div>
+            </div>
+            <div className="mt-4 max-w-sm"><ArchiveTabs value={activeTab === 'reviews' ? reviewArchived : cycleArchived} onChange={(value) => { if (activeTab === 'reviews') { setReviewArchived(value); setReviewPage(1) } else { setCycleArchived(value); setCyclePage(1) } }} label={`${activeTab} archive filter`} /></div>
           </div>
 
           {isError ? (
@@ -438,6 +464,7 @@ export default function Performance() {
                   onView={(item) => setDetailId(item.id)}
                   onEdit={startReviewEdit}
                   onDelete={(item) => setDeleteTarget({ type: 'review', id: item.id, name: reviewEmployeeName(item) })}
+                  onRestore={(item) => setRestoreTarget({ type: 'review', id: item.id, name: reviewEmployeeName(item) })}
                 />
               ))}
             </div>
@@ -450,6 +477,7 @@ export default function Performance() {
                   canManage={canManage}
                   onEdit={startCycleEdit}
                   onDelete={(item) => setDeleteTarget({ type: 'cycle', id: item.id, name: item.name })}
+                  onRestore={(item) => setRestoreTarget({ type: 'cycle', id: item.id, name: item.name })}
                 />
               ))}
             </div>
@@ -499,6 +527,7 @@ export default function Performance() {
           canManage={canManage}
           onEdit={startReviewEdit}
           onDelete={(item) => setDeleteTarget({ type: 'review', id: item.id, name: reviewEmployeeName(item) })}
+          onRestore={(item) => { setDetailId(null); setRestoreTarget({ type: 'review', id: item.id, name: reviewEmployeeName(item) }) }}
           onAddFeedback={addFeedback.mutate}
           onAddAssessor={addAssessor.mutate}
           feedbackPending={addFeedback.isPending}
@@ -510,15 +539,22 @@ export default function Performance() {
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
-        title="Confirm Delete"
-        message={
-          deleteTarget?.type === 'review'
-            ? `Delete review for ${deleteTarget?.name || 'this employee'}?`
-            : `Delete cycle "${deleteTarget?.name || ''}"?`
-        }
-        confirmLabel="Delete"
+        title={deleteTarget?.type === 'review' ? 'Archive review' : 'Archive cycle'}
+        message={`Archive ${deleteTarget?.type === 'review' ? `review for ${deleteTarget?.name || 'this employee'}` : `"${deleteTarget?.name || ''}"`}? You can restore it later from the Archived view.`}
+        confirmLabel="Archive"
         cancelLabel="Cancel"
-        variant="danger"
+        variant="warning"
+        showReason
+      />
+      <ConfirmDialog
+        isOpen={!!restoreTarget}
+        onClose={() => setRestoreTarget(null)}
+        onConfirm={confirmRestore}
+        title={restoreTarget?.type === 'review' ? 'Restore review' : 'Restore cycle'}
+        message={`Restore ${restoreTarget?.type === 'review' ? `the review for ${restoreTarget?.name || 'this employee'}` : `"${restoreTarget?.name || ''}"`}? It returns to the active list.`}
+        confirmLabel="Restore"
+        cancelLabel="Cancel"
+        variant="primary"
       />
     </MainLayout>
   )

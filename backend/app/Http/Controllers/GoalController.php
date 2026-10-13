@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Employee;
 use App\Models\Goal;
 use App\Models\GoalTask;
@@ -13,9 +14,15 @@ use Illuminate\Support\Facades\Auth;
 
 class GoalController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = Goal::class;
+
     public function index(Request $request)
     {
-        $visibleGoals = $this->visibleQuery($request->user());
+        $visibleGoals = $this->visibleQuery($request->user())
+            ->whereHas('employee')
+            ->whereHas('manager');
         $statusCounts = (clone $visibleGoals)
             ->selectRaw('status, count(*) as aggregate')
             ->groupBy('status')
@@ -25,7 +32,7 @@ class GoalController extends Controller
             ->whereNotIn('status', ['completed', 'cancelled'])
             ->count();
 
-        $query = $this->applyFilters(clone $visibleGoals, $request)
+        $query = $this->applyArchivedFilter($this->applyFilters(clone $visibleGoals, $request), $request)
             ->with([
                 'employee.user',
                 'manager',
@@ -131,14 +138,6 @@ class GoalController extends Controller
         $this->syncPeopleAndTasks($request, $goal, $validated);
 
         return response()->json($this->loadGoal($goal->fresh()));
-    }
-
-    public function destroy(Request $request, Goal $goal)
-    {
-        $this->requireManagerOrHigher($request);
-        $goal->delete();
-
-        return response()->json(['message' => 'Goal deleted successfully.']);
     }
 
     public function addUpdate(Request $request, Goal $goal)

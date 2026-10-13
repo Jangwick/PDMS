@@ -4,7 +4,7 @@ import CourseSessions from './CourseSessions'
 import Modal from '../ui/Modal'
 import { courseStatusLabel, courseStatusTone, formatCourseDate, formatCourseTimeSlot, formatDuration } from '../../lib/learning'
 
-export default function CourseCard({ course, canManage, onCertificates, onEdit, onDelete, onAddModule, onEditModule, onDeleteModule, onAddLesson, onEditLesson, onDeleteLesson }) {
+export default function CourseCard({ course, canManage, onCertificates, onEdit, onDelete, onRestore, onAddModule, onEditModule, onDeleteModule, onRestoreModule, onAddLesson, onEditLesson, onDeleteLesson, onRestoreLesson }) {
   // One pop-up per course, with its modules and its daily sessions as tabs. Null while it is closed.
   const [openTab, setOpenTab] = useState(null)
   const modules = course.modules || []
@@ -23,6 +23,11 @@ export default function CourseCard({ course, canManage, onCertificates, onEdit, 
               <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${course.is_published ? courseStatusTone('published') : courseStatusTone('draft')}`}>
                 {course.is_published ? courseStatusLabel('published') : courseStatusLabel('draft')}
               </span>
+              {course.archived_at && (
+                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                  <i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived
+                </span>
+              )}
             </div>
             <p className="mt-1 line-clamp-2 text-sm text-slate-500">{course.description || 'No description provided.'}</p>
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
@@ -62,7 +67,7 @@ export default function CourseCard({ course, canManage, onCertificates, onEdit, 
               <i className="fa-solid fa-cubes" aria-hidden="true" />
               Modules &amp; sessions
             </button>
-            {canManage && (
+            {canManage && !course.archived_at && (
               <>
                 <button
                   type="button"
@@ -94,13 +99,24 @@ export default function CourseCard({ course, canManage, onCertificates, onEdit, 
                 <button
                   type="button"
                   onClick={() => onDelete(course)}
-                  aria-label="Delete course"
-                  title="Delete course"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
+                  aria-label="Archive course"
+                  title="Archive course"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                 >
-                  <i className="fa-regular fa-trash-can" aria-hidden="true" />
+                  <i className="fa-solid fa-box-archive" aria-hidden="true" />
                 </button>
               </>
+            )}
+            {canManage && course.archived_at && (
+              <button
+                type="button"
+                onClick={() => onRestore(course)}
+                aria-label={`Restore ${course.title}`}
+                title="Restore course"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <i className="fa-solid fa-rotate-left" aria-hidden="true" />
+              </button>
             )}
           </div>
         </div>
@@ -136,9 +152,11 @@ export default function CourseCard({ course, canManage, onCertificates, onEdit, 
                   onAddModule={onAddModule}
                   onEditModule={onEditModule}
                   onDeleteModule={onDeleteModule}
+                  onRestoreModule={onRestoreModule}
                   onAddLesson={onAddLesson}
                   onEditLesson={onEditLesson}
                   onDeleteLesson={onDeleteLesson}
+                  onRestoreLesson={onRestoreLesson}
                 />
               ) : (
                 <CourseSessions course={course} canManage={canManage} />

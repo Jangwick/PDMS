@@ -18,7 +18,14 @@ class AuditLogObserver
         $old = $model->getOriginal();
         $new = $model->getAttributes();
 
-        $this->log($model, 'updated', $this->redact($old), $this->redact($new));
+        // An archived_at transition is an archive/restore, not a plain edit;
+        // the reason travels in new_values because archive_reason is a column.
+        $action = 'updated';
+        if (array_key_exists('archived_at', $model->getChanges())) {
+            $action = $model->archived_at === null ? 'restored' : 'archived';
+        }
+
+        $this->log($model, $action, $this->redact($old), $this->redact($new));
     }
 
     public function deleted(Model $model): void

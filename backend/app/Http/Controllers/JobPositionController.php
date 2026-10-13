@@ -2,11 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\JobPosition;
 use Illuminate\Http\Request;
 
 class JobPositionController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = JobPosition::class;
+
     public function index(Request $request)
     {
         $query = JobPosition::with(['department', 'employees']);
@@ -18,6 +23,8 @@ class JobPositionController extends Controller
         if ($request->has('is_active')) {
             $query->where('is_active', $request->input('is_active'));
         }
+
+        $query = $this->applyArchivedFilter($query, $request);
 
         // In the company's own order; the list used to come back in whatever order the database kept the rows.
         $query->orderBy('sort_order')->orderBy('title');
@@ -66,14 +73,5 @@ class JobPositionController extends Controller
         $jobPosition->update($validated);
 
         return response()->json($jobPosition->load(['department', 'employees']));
-    }
-
-    public function destroy(Request $request, JobPosition $jobPosition)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $jobPosition->delete();
-
-        return response()->json(['message' => 'Job position deleted successfully.']);
     }
 }

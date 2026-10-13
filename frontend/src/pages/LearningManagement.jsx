@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import ArchiveTabs from '../components/ui/ArchiveTabs'
 import Pagination from '../components/ui/Pagination'
 import CourseCard from '../components/learning/CourseCard'
 import EnrollmentCard from '../components/learning/EnrollmentCard'
@@ -122,7 +123,10 @@ export default function LearningManagement() {
   const [enrollmentError, setEnrollmentError] = useState('')
 
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [restoreTarget, setRestoreTarget] = useState(null)
   const [notice, setNotice] = useState(null)
+  const [courseArchived, setCourseArchived] = useState('0')
+  const [enrollmentArchived, setEnrollmentArchived] = useState('0')
 
   useEffect(() => {
     const timeout = setTimeout(() => { setCourseSearch(courseSearchInput.trim()); setCoursePage(1) }, 350)
@@ -139,21 +143,21 @@ export default function LearningManagement() {
   useEffect(() => { setEnrollmentPage(1) }, [enrollmentEmployeeId, enrollmentCourseId, enrollmentStatus])
 
   const courseParams = useMemo(() => {
-    const query = new URLSearchParams({ page: String(coursePage) })
+    const query = new URLSearchParams({ page: String(coursePage), archived: courseArchived })
     if (courseSearch) query.set('search', courseSearch)
     if (courseCategory) query.set('category', courseCategory)
     if (coursePublished !== '') query.set('is_published', coursePublished)
     return query.toString()
-  }, [coursePage, courseSearch, courseCategory, coursePublished])
+  }, [coursePage, courseSearch, courseCategory, coursePublished, courseArchived])
 
   const enrollmentParams = useMemo(() => {
-    const query = new URLSearchParams({ page: String(enrollmentPage) })
+    const query = new URLSearchParams({ page: String(enrollmentPage), archived: enrollmentArchived })
     if (enrollmentSearch) query.set('search', enrollmentSearch)
     if (enrollmentEmployeeId) query.set('employee_id', enrollmentEmployeeId)
     if (enrollmentCourseId) query.set('course_id', enrollmentCourseId)
     if (enrollmentStatus) query.set('status', enrollmentStatus)
     return query.toString()
-  }, [enrollmentPage, enrollmentSearch, enrollmentEmployeeId, enrollmentCourseId, enrollmentStatus])
+  }, [enrollmentPage, enrollmentSearch, enrollmentEmployeeId, enrollmentCourseId, enrollmentStatus, enrollmentArchived])
 
   const {
     data: courses,
@@ -163,7 +167,7 @@ export default function LearningManagement() {
     error: coursesErrorObj,
     refetch: refetchCourses,
   } = useQuery({
-    queryKey: ['learning-courses', coursePage, courseSearch, courseCategory, { is_published: coursePublished }],
+    queryKey: ['learning-courses', coursePage, courseSearch, courseCategory, { is_published: coursePublished }, courseArchived],
     queryFn: async () => (await api.get(`/courses?${courseParams}`)).data,
     placeholderData: keepPreviousData,
   })
@@ -176,7 +180,7 @@ export default function LearningManagement() {
     error: enrollmentsErrorObj,
     refetch: refetchEnrollments,
   } = useQuery({
-    queryKey: ['learning-enrollments', enrollmentPage, enrollmentSearch, { employee_id: enrollmentEmployeeId, course_id: enrollmentCourseId, status: enrollmentStatus }],
+    queryKey: ['learning-enrollments', enrollmentPage, enrollmentSearch, { employee_id: enrollmentEmployeeId, course_id: enrollmentCourseId, status: enrollmentStatus }, enrollmentArchived],
     queryFn: async () => (await api.get(`/learning/enrollments?${enrollmentParams}`)).data,
     placeholderData: keepPreviousData,
     enabled: activeTab === 'enrollments',
@@ -246,10 +250,16 @@ export default function LearningManagement() {
     onError: (err) => setCourseError(apiError(err, 'Failed to update course.')),
   })
 
-  const deleteCourse = useMutation({
-    mutationFn: (id) => api.delete(`/courses/${id}`),
-    onSuccess: () => { refreshAll(); showNotice('Course deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete course.'), 'error'),
+  const archiveCourse = useMutation({
+    mutationFn: ({ id, reason }) => api.post(`/courses/${id}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refreshAll(); showNotice('Course archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive course.'), 'error'),
+  })
+
+  const restoreCourse = useMutation({
+    mutationFn: (id) => api.post(`/courses/${id}/restore`),
+    onSuccess: () => { refreshAll(); showNotice('Course restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore course.'), 'error'),
   })
 
   // Uploads one at a time and takes each off the form once it is saved, so a retry after a
@@ -289,15 +299,27 @@ export default function LearningManagement() {
   })
 
   const removeMaterial = useMutation({
-    mutationFn: (material) => api.delete(`/courses/${selectedCourseId}/modules/${material.course_module_id}/materials/${material.id}`),
+    mutationFn: (material) => api.post(`/courses/${selectedCourseId}/modules/${material.course_module_id}/materials/${material.id}/archive`),
     onSuccess: (_, material) => { refreshAll(); setModuleMaterials((current) => current.filter((item) => item.id !== material.id)) },
-    onError: (err) => setModuleError(apiError(err, 'Could not remove the material.')),
+    onError: (err) => setModuleError(apiError(err, 'Could not archive the material.')),
   })
 
-  const deleteModule = useMutation({
-    mutationFn: ({ courseId, moduleId }) => api.delete(`/courses/${courseId}/modules/${moduleId}`),
-    onSuccess: () => { refreshAll(); showNotice('Module deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete module.'), 'error'),
+  const restoreMaterial = useMutation({
+    mutationFn: (material) => api.post(`/courses/${selectedCourseId}/modules/${material.course_module_id}/materials/${material.id}/restore`),
+    onSuccess: () => { refreshAll(); showNotice('Material restored.') },
+    onError: (err) => setModuleError(apiError(err, 'Could not restore the material.')),
+  })
+
+  const archiveModule = useMutation({
+    mutationFn: ({ courseId, moduleId, reason }) => api.post(`/courses/${courseId}/modules/${moduleId}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refreshAll(); showNotice('Module archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive module.'), 'error'),
+  })
+
+  const restoreModule = useMutation({
+    mutationFn: ({ courseId, moduleId }) => api.post(`/courses/${courseId}/modules/${moduleId}/restore`),
+    onSuccess: () => { refreshAll(); showNotice('Module restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore module.'), 'error'),
   })
 
   const createLesson = useMutation({
@@ -312,10 +334,16 @@ export default function LearningManagement() {
     onError: (err) => setLessonError(apiError(err, 'Failed to update lesson.')),
   })
 
-  const deleteLesson = useMutation({
-    mutationFn: ({ courseId, moduleId, lessonId }) => api.delete(`/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}`),
-    onSuccess: () => { refreshAll(); showNotice('Lesson deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete lesson.'), 'error'),
+  const archiveLesson = useMutation({
+    mutationFn: ({ courseId, moduleId, lessonId, reason }) => api.post(`/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refreshAll(); showNotice('Lesson archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive lesson.'), 'error'),
+  })
+
+  const restoreLesson = useMutation({
+    mutationFn: ({ courseId, moduleId, lessonId }) => api.post(`/courses/${courseId}/modules/${moduleId}/lessons/${lessonId}/restore`),
+    onSuccess: () => { refreshAll(); showNotice('Lesson restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore lesson.'), 'error'),
   })
 
   const createEnrollment = useMutation({
@@ -324,10 +352,16 @@ export default function LearningManagement() {
     onError: (err) => setEnrollmentError(apiError(err, 'Failed to enroll employee.')),
   })
 
-  const deleteEnrollment = useMutation({
-    mutationFn: (id) => api.delete(`/learning/enrollments/${id}`),
-    onSuccess: () => { refreshAll(); showNotice('Enrollment removed successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to remove enrollment.'), 'error'),
+  const archiveEnrollment = useMutation({
+    mutationFn: ({ id, reason }) => api.post(`/learning/enrollments/${id}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refreshAll(); showNotice('Enrollment archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive enrollment.'), 'error'),
+  })
+
+  const restoreEnrollment = useMutation({
+    mutationFn: (id) => api.post(`/learning/enrollments/${id}/restore`),
+    onSuccess: () => { refreshAll(); showNotice('Enrollment restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore enrollment.'), 'error'),
   })
 
   const startCourseEdit = (course) => {
@@ -434,31 +468,64 @@ export default function LearningManagement() {
   const handleDeleteLesson = (course, module, lesson) => setDeleteTarget({ type: 'lesson', courseId: course.id, moduleId: module.id, id: lesson.id, name: lesson.title })
   const handleDeleteEnrollment = (enrollment) => setDeleteTarget({ type: 'enrollment', id: enrollment.id, name: enrollment.employee?.user?.name || 'this employee', course: enrollment.course?.title || 'this course' })
 
-  const confirmDelete = () => {
+  const handleRestoreCourse = (course) => setRestoreTarget({ type: 'course', id: course.id, name: course.title })
+  const handleRestoreModule = (course, module) => setRestoreTarget({ type: 'module', courseId: course.id, id: module.id, name: module.title })
+  const handleRestoreLesson = (course, module, lesson) => setRestoreTarget({ type: 'lesson', courseId: course.id, moduleId: module.id, id: lesson.id, name: lesson.title })
+  const handleRestoreEnrollment = (enrollment) => setRestoreTarget({ type: 'enrollment', id: enrollment.id, name: enrollment.employee?.user?.name || 'this employee', course: enrollment.course?.title || 'this course' })
+
+  const confirmDelete = (reason) => {
     if (!deleteTarget) return
     switch (deleteTarget.type) {
       case 'course':
-        deleteCourse.mutate(deleteTarget.id)
+        archiveCourse.mutate({ id: deleteTarget.id, reason })
         break
       case 'module':
-        deleteModule.mutate({ courseId: deleteTarget.courseId, moduleId: deleteTarget.id })
+        archiveModule.mutate({ courseId: deleteTarget.courseId, moduleId: deleteTarget.id, reason })
         break
       case 'lesson':
-        deleteLesson.mutate({ courseId: deleteTarget.courseId, moduleId: deleteTarget.moduleId, lessonId: deleteTarget.id })
+        archiveLesson.mutate({ courseId: deleteTarget.courseId, moduleId: deleteTarget.moduleId, lessonId: deleteTarget.id, reason })
         break
       case 'enrollment':
-        deleteEnrollment.mutate(deleteTarget.id)
+        archiveEnrollment.mutate({ id: deleteTarget.id, reason })
         break
     }
     setDeleteTarget(null)
   }
 
+  const confirmRestore = () => {
+    if (!restoreTarget) return
+    switch (restoreTarget.type) {
+      case 'course':
+        restoreCourse.mutate(restoreTarget.id)
+        break
+      case 'module':
+        restoreModule.mutate({ courseId: restoreTarget.courseId, moduleId: restoreTarget.id })
+        break
+      case 'lesson':
+        restoreLesson.mutate({ courseId: restoreTarget.courseId, moduleId: restoreTarget.moduleId, lessonId: restoreTarget.id })
+        break
+      case 'enrollment':
+        restoreEnrollment.mutate(restoreTarget.id)
+        break
+    }
+    setRestoreTarget(null)
+  }
+
   const deleteDialogProps = () => {
     if (!deleteTarget) return {}
-    if (deleteTarget.type === 'course') return { title: 'Delete Course', message: `Delete course "${deleteTarget.name}"?`, confirmLabel: 'Delete' }
-    if (deleteTarget.type === 'module') return { title: 'Delete Module', message: `Delete module "${deleteTarget.name}"?`, confirmLabel: 'Delete' }
-    if (deleteTarget.type === 'lesson') return { title: 'Delete Lesson', message: `Delete lesson "${deleteTarget.name}"?`, confirmLabel: 'Delete' }
-    if (deleteTarget.type === 'enrollment') return { title: 'Remove Enrollment', message: `Remove ${deleteTarget.name} from "${deleteTarget.course}"?`, confirmLabel: 'Remove' }
+    if (deleteTarget.type === 'course') return { title: 'Archive Course', message: `Archive "${deleteTarget.name}"? You can restore it later from the Archived view.`, confirmLabel: 'Archive' }
+    if (deleteTarget.type === 'module') return { title: 'Archive Module', message: `Archive "${deleteTarget.name}"? You can restore it later.`, confirmLabel: 'Archive' }
+    if (deleteTarget.type === 'lesson') return { title: 'Archive Lesson', message: `Archive "${deleteTarget.name}"? You can restore it later.`, confirmLabel: 'Archive' }
+    if (deleteTarget.type === 'enrollment') return { title: 'Archive Enrollment', message: `Archive the enrollment of ${deleteTarget.name} in "${deleteTarget.course}"? You can restore it later from the Archived view.`, confirmLabel: 'Archive' }
+    return {}
+  }
+
+  const restoreDialogProps = () => {
+    if (!restoreTarget) return {}
+    if (restoreTarget.type === 'course') return { title: 'Restore Course', message: `Restore "${restoreTarget.name}"? It returns to the active list.` }
+    if (restoreTarget.type === 'module') return { title: 'Restore Module', message: `Restore "${restoreTarget.name}"?` }
+    if (restoreTarget.type === 'lesson') return { title: 'Restore Lesson', message: `Restore "${restoreTarget.name}"?` }
+    if (restoreTarget.type === 'enrollment') return { title: 'Restore Enrollment', message: `Restore the enrollment of ${restoreTarget.name} in "${restoreTarget.course}"?` }
     return {}
   }
 
@@ -549,7 +616,8 @@ export default function LearningManagement() {
               ))}
             </div>
 
-            <div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between">
+            <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
               <div>
                 <h2 id="course-list-heading" className="text-base font-semibold text-slate-900">Course catalog</h2>
                 <p className="mt-0.5 text-xs text-slate-500">{courses?.total ?? 0} matching courses</p>
@@ -597,6 +665,8 @@ export default function LearningManagement() {
                   Clear
                 </button>
               </div>
+              </div>
+              <div className="mt-4 max-w-sm"><ArchiveTabs value={courseArchived} onChange={(value) => { setCourseArchived(value); setCoursePage(1) }} label="Course archive filter" /></div>
             </div>
 
             {coursesError ? (
@@ -626,12 +696,15 @@ export default function LearningManagement() {
                     onCertificates={setCertificateCourse}
                     onEdit={startCourseEdit}
                     onDelete={handleDeleteCourse}
+                    onRestore={handleRestoreCourse}
                     onAddModule={handleAddModule}
                     onEditModule={startModuleEdit}
                     onDeleteModule={handleDeleteModule}
+                    onRestoreModule={handleRestoreModule}
                     onAddLesson={handleAddLesson}
                     onEditLesson={startLessonEdit}
                     onDeleteLesson={handleDeleteLesson}
+                    onRestoreLesson={handleRestoreLesson}
                   />
                 ))}
               </div>
@@ -658,7 +731,8 @@ export default function LearningManagement() {
               ))}
             </div>
 
-            <div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between">
+            <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
               <div>
                 <h2 id="enrollment-list-heading" className="text-base font-semibold text-slate-900">Enrollments</h2>
                 <p className="mt-0.5 text-xs text-slate-500">{enrollments?.total ?? 0} matching enrollments</p>
@@ -721,6 +795,8 @@ export default function LearningManagement() {
               >
                 Clear
               </button>
+              </div>
+              <div className="mt-4 max-w-sm"><ArchiveTabs value={enrollmentArchived} onChange={(value) => { setEnrollmentArchived(value); setEnrollmentPage(1) }} label="Enrollment archive filter" /></div>
             </div>
 
             {enrollmentsError ? (
@@ -743,7 +819,7 @@ export default function LearningManagement() {
             ) : (
               <div className="space-y-3">
                 {enrollmentList.map((enrollment) => (
-                  <EnrollmentCard key={enrollment.id} enrollment={enrollment} canManage={canManage} onOpen={setOpenEnrollment} onCertificates={setCertificateCourse} onRemove={handleDeleteEnrollment} />
+                  <EnrollmentCard key={enrollment.id} enrollment={enrollment} canManage={canManage} onOpen={setOpenEnrollment} onCertificates={setCertificateCourse} onRemove={handleDeleteEnrollment} onRestore={handleRestoreEnrollment} />
                 ))}
               </div>
             )}
@@ -786,6 +862,8 @@ export default function LearningManagement() {
           materials={moduleMaterials}
           onRemoveMaterial={(material) => removeMaterial.mutate(material)}
           removingMaterialId={removeMaterial.isPending ? removeMaterial.variables?.id : null}
+          onRestoreMaterial={(material) => restoreMaterial.mutate(material)}
+          restoringMaterialId={restoreMaterial.isPending ? restoreMaterial.variables?.id : null}
         />
       </Modal>
 
@@ -826,8 +904,18 @@ export default function LearningManagement() {
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
-        variant="danger"
+        variant="warning"
+        showReason
         {...deleteDialogProps()}
+      />
+
+      <ConfirmDialog
+        isOpen={!!restoreTarget}
+        onClose={() => setRestoreTarget(null)}
+        onConfirm={confirmRestore}
+        confirmLabel="Restore"
+        variant="primary"
+        {...restoreDialogProps()}
       />
     </MainLayout>
   )

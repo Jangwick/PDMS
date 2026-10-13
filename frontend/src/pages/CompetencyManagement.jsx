@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import ArchiveTabs from '../components/ui/ArchiveTabs'
 import Pagination from '../components/ui/Pagination'
 import CompetencyCard from '../components/competency/CompetencyCard'
 import CompetencyForm from '../components/competency/CompetencyForm'
@@ -101,7 +102,11 @@ export default function CompetencyManagement() {
   const [categoryError, setCategoryError] = useState('')
   const [profileError, setProfileError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [restoreTarget, setRestoreTarget] = useState(null)
   const [notice, setNotice] = useState(null)
+  const [competencyArchived, setCompetencyArchived] = useState('0')
+  const [categoryArchived, setCategoryArchived] = useState('0')
+  const [profileArchived, setProfileArchived] = useState('0')
 
   useEffect(() => {
     const timeout = setTimeout(() => { setCompetencySearch(competencySearchInput.trim()); setCompetencyPage(1) }, 350)
@@ -122,42 +127,42 @@ export default function CompetencyManagement() {
   useEffect(() => { setProfilePage(1) }, [profileFilters])
 
   const competencyParams = useMemo(() => {
-    const params = new URLSearchParams({ page: String(competencyPage) })
+    const params = new URLSearchParams({ page: String(competencyPage), archived: competencyArchived })
     if (competencySearch) params.set('search', competencySearch)
     if (competencyFilters.competency_category_id) params.set('competency_category_id', competencyFilters.competency_category_id)
     if (competencyFilters.is_active !== '') params.set('is_active', competencyFilters.is_active)
     return params.toString()
-  }, [competencyPage, competencySearch, competencyFilters])
+  }, [competencyPage, competencySearch, competencyFilters, competencyArchived])
 
   const categoryParams = useMemo(() => {
-    const params = new URLSearchParams({ page: String(categoryPage) })
+    const params = new URLSearchParams({ page: String(categoryPage), archived: categoryArchived })
     if (categorySearch) params.set('search', categorySearch)
     return params.toString()
-  }, [categoryPage, categorySearch])
+  }, [categoryPage, categorySearch, categoryArchived])
 
   const profileParams = useMemo(() => {
-    const params = new URLSearchParams({ page: String(profilePage) })
+    const params = new URLSearchParams({ page: String(profilePage), archived: profileArchived })
     if (profileSearch) params.set('search', profileSearch)
     if (profileFilters.employee_id) params.set('employee_id', profileFilters.employee_id)
     if (profileFilters.competency_id) params.set('competency_id', profileFilters.competency_id)
     if (profileFilters.proficiency_level) params.set('proficiency_level', profileFilters.proficiency_level)
     return params.toString()
-  }, [profilePage, profileSearch, profileFilters])
+  }, [profilePage, profileSearch, profileFilters, profileArchived])
 
   const { data: competencies, isLoading: competenciesLoading, isFetching: competenciesFetching, isError: competenciesError, error: competenciesErrorObj, refetch: refetchCompetencies } = useQuery({
-    queryKey: ['competencies', competencyPage, competencySearch, competencyFilters],
+    queryKey: ['competencies', competencyPage, competencySearch, competencyFilters, competencyArchived],
     queryFn: async () => (await api.get(`/competencies?${competencyParams}`)).data,
     placeholderData: keepPreviousData,
   })
 
   const { data: competencyCategories, isLoading: categoriesLoading, isFetching: categoriesFetching, isError: categoriesError, error: categoriesErrorObj, refetch: refetchCategories } = useQuery({
-    queryKey: ['competency-categories', categoryPage, categorySearch],
+    queryKey: ['competency-categories', categoryPage, categorySearch, categoryArchived],
     queryFn: async () => (await api.get(`/competency-categories?${categoryParams}`)).data,
     placeholderData: keepPreviousData,
   })
 
   const { data: competencyProfiles, isLoading: profilesLoading, isFetching: profilesFetching, isError: profilesError, error: profilesErrorObj, refetch: refetchProfiles } = useQuery({
-    queryKey: ['competency-profiles', profilePage, profileSearch, profileFilters],
+    queryKey: ['competency-profiles', profilePage, profileSearch, profileFilters, profileArchived],
     queryFn: async () => (await api.get(`/competency-profiles?${profileParams}`)).data,
     placeholderData: keepPreviousData,
   })
@@ -230,10 +235,16 @@ export default function CompetencyManagement() {
     onError: (err) => setCompetencyError(apiError(err, 'Failed to update competency.')),
   })
 
-  const deleteCompetency = useMutation({
-    mutationFn: (id) => api.delete(`/competencies/${id}`),
-    onSuccess: () => { refreshCompetencies(); refreshSelects(); showNotice('Competency deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete competency.'), 'error'),
+  const archiveCompetency = useMutation({
+    mutationFn: ({ id, reason }) => api.post(`/competencies/${id}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refreshCompetencies(); refreshSelects(); showNotice('Competency archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive competency.'), 'error'),
+  })
+
+  const restoreCompetency = useMutation({
+    mutationFn: (id) => api.post(`/competencies/${id}/restore`),
+    onSuccess: () => { refreshCompetencies(); refreshSelects(); showNotice('Competency restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore competency.'), 'error'),
   })
 
   const createCategory = useMutation({
@@ -248,10 +259,16 @@ export default function CompetencyManagement() {
     onError: (err) => setCategoryError(apiError(err, 'Failed to update category.')),
   })
 
-  const deleteCategory = useMutation({
-    mutationFn: (id) => api.delete(`/competency-categories/${id}`),
-    onSuccess: () => { refreshCategories(); refreshSelects(); showNotice('Category deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete category.'), 'error'),
+  const archiveCategory = useMutation({
+    mutationFn: ({ id, reason }) => api.post(`/competency-categories/${id}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refreshCategories(); refreshSelects(); showNotice('Category archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive category.'), 'error'),
+  })
+
+  const restoreCategory = useMutation({
+    mutationFn: (id) => api.post(`/competency-categories/${id}/restore`),
+    onSuccess: () => { refreshCategories(); refreshSelects(); showNotice('Category restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore category.'), 'error'),
   })
 
   const createProfile = useMutation({
@@ -266,10 +283,16 @@ export default function CompetencyManagement() {
     onError: (err) => setProfileError(apiError(err, 'Failed to update assessment.')),
   })
 
-  const deleteProfile = useMutation({
-    mutationFn: (id) => api.delete(`/competency-profiles/${id}`),
-    onSuccess: () => { refreshProfiles(); showNotice('Assessment deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete assessment.'), 'error'),
+  const archiveProfile = useMutation({
+    mutationFn: ({ id, reason }) => api.post(`/competency-profiles/${id}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refreshProfiles(); showNotice('Assessment archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive assessment.'), 'error'),
+  })
+
+  const restoreProfile = useMutation({
+    mutationFn: (id) => api.post(`/competency-profiles/${id}/restore`),
+    onSuccess: () => { refreshProfiles(); showNotice('Assessment restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore assessment.'), 'error'),
   })
 
   const grantCertificate = useMutation({
@@ -361,19 +384,35 @@ export default function CompetencyManagement() {
     name: profile.employee?.user?.name || `Employee #${profile.employee_id}`,
   })
 
+  const handleRestoreCompetency = (comp) => setRestoreTarget({ type: 'competency', id: comp.id, name: comp.name })
+  const handleRestoreCategory = (cat) => setRestoreTarget({ type: 'category', id: cat.id, name: cat.name })
+  const handleRestoreProfile = (profile) => setRestoreTarget({
+    type: 'profile',
+    id: profile.id,
+    name: profile.employee?.user?.name || `Employee #${profile.employee_id}`,
+  })
+
   const handleRevokeCertificate = (profile) => setDeleteTarget({
     type: 'certificate',
     id: profile.id,
     name: profile.employee?.user?.name || `Employee #${profile.employee_id}`,
   })
 
-  const confirmDelete = () => {
+  const confirmDelete = (reason) => {
     if (!deleteTarget) return
-    if (deleteTarget.type === 'competency') deleteCompetency.mutate(deleteTarget.id)
-    else if (deleteTarget.type === 'category') deleteCategory.mutate(deleteTarget.id)
-    else if (deleteTarget.type === 'profile') deleteProfile.mutate(deleteTarget.id)
+    if (deleteTarget.type === 'competency') archiveCompetency.mutate({ id: deleteTarget.id, reason })
+    else if (deleteTarget.type === 'category') archiveCategory.mutate({ id: deleteTarget.id, reason })
+    else if (deleteTarget.type === 'profile') archiveProfile.mutate({ id: deleteTarget.id, reason })
     else if (deleteTarget.type === 'certificate') revokeCertificate.mutate(deleteTarget.id)
     setDeleteTarget(null)
+  }
+
+  const confirmRestore = () => {
+    if (!restoreTarget) return
+    if (restoreTarget.type === 'competency') restoreCompetency.mutate(restoreTarget.id)
+    else if (restoreTarget.type === 'category') restoreCategory.mutate(restoreTarget.id)
+    else if (restoreTarget.type === 'profile') restoreProfile.mutate(restoreTarget.id)
+    setRestoreTarget(null)
   }
 
   const competencySummary = competencies?.summary || {}
@@ -425,6 +464,8 @@ export default function CompetencyManagement() {
       summary: summaryForCompetencies,
       label: 'competencies',
       refetch: refetchCompetencies,
+      archived: competencyArchived,
+      setArchived: setCompetencyArchived,
     },
     categories: {
       loading: categoriesLoading,
@@ -440,6 +481,8 @@ export default function CompetencyManagement() {
       summary: summaryForCategories,
       label: 'categories',
       refetch: refetchCategories,
+      archived: categoryArchived,
+      setArchived: setCategoryArchived,
     },
     profiles: {
       loading: profilesLoading,
@@ -455,6 +498,8 @@ export default function CompetencyManagement() {
       summary: summaryForProfiles,
       label: 'assessments',
       refetch: refetchProfiles,
+      archived: profileArchived,
+      setArchived: setProfileArchived,
     },
   }
 
@@ -511,7 +556,8 @@ export default function CompetencyManagement() {
         </section>
 
         <section aria-labelledby="competency-list-heading">
-          <div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between">
+          <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div>
               <h2 id="competency-list-heading" className="text-base font-semibold text-slate-900 capitalize">
                 {active.label} portfolio
@@ -604,6 +650,8 @@ export default function CompetencyManagement() {
                 Clear
               </button>
             </div>
+            </div>
+            <div className="mt-4 max-w-sm"><ArchiveTabs value={active.archived} onChange={(value) => { active.setArchived(value); active.setPage(1) }} label={`${active.label} archive filter`} /></div>
           </div>
 
           {active.isError ? (
@@ -632,6 +680,7 @@ export default function CompetencyManagement() {
                   canManage={canManage}
                   onEdit={startCompetencyEdit}
                   onDelete={handleDeleteCompetency}
+                  onRestore={handleRestoreCompetency}
                 />
               ))}
             </div>
@@ -644,6 +693,7 @@ export default function CompetencyManagement() {
                   canManage={canManage}
                   onEdit={startCategoryEdit}
                   onDelete={handleDeleteCategory}
+                  onRestore={handleRestoreCategory}
                 />
               ))}
             </div>
@@ -656,6 +706,7 @@ export default function CompetencyManagement() {
                   canManage={canManage}
                   onEdit={startProfileEdit}
                   onDelete={handleDeleteProfile}
+                  onRestore={handleRestoreProfile}
                   onGrant={(item) => grantCertificate.mutate(item.id)}
                   onRevoke={handleRevokeCertificate}
                   granting={grantCertificate.isPending && grantCertificate.variables === profile.id}
@@ -722,19 +773,48 @@ export default function CompetencyManagement() {
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
-        title={deleteTarget?.type === 'certificate' ? 'Revoke certificate' : 'Confirm Delete'}
-        message={
-          deleteTarget?.type === 'competency'
-            ? `Delete competency "${deleteTarget?.name || ''}"?`
+        title={
+          deleteTarget?.type === 'certificate'
+            ? 'Revoke certificate'
+            : deleteTarget?.type === 'competency'
+            ? 'Archive competency'
             : deleteTarget?.type === 'category'
-            ? `Delete category "${deleteTarget?.name || ''}"?`
-            : deleteTarget?.type === 'certificate'
-            ? `Revoke the certificate of competency granted to ${deleteTarget?.name || 'this employee'}? They will no longer be able to open it.`
-            : `Delete assessment for ${deleteTarget?.name || 'this employee'}?`
+            ? 'Archive category'
+            : 'Archive assessment'
         }
-        confirmLabel={deleteTarget?.type === 'certificate' ? 'Revoke' : 'Delete'}
+        message={
+          deleteTarget?.type === 'certificate'
+            ? `Revoke the certificate of competency granted to ${deleteTarget?.name || 'this employee'}? They will no longer be able to open it.`
+            : deleteTarget?.type === 'competency'
+            ? `Archive "${deleteTarget?.name || ''}"? You can restore it later from the Archived view.`
+            : deleteTarget?.type === 'category'
+            ? `Archive "${deleteTarget?.name || ''}"? You can restore it later from the Archived view.`
+            : `Archive the assessment for ${deleteTarget?.name || 'this employee'}? You can restore it later from the Archived view.`
+        }
+        confirmLabel={deleteTarget?.type === 'certificate' ? 'Revoke' : 'Archive'}
         cancelLabel="Cancel"
-        variant="danger"
+        variant={deleteTarget?.type === 'certificate' ? 'danger' : 'warning'}
+        showReason={deleteTarget?.type !== 'certificate'}
+      />
+      <ConfirmDialog
+        isOpen={!!restoreTarget}
+        onClose={() => setRestoreTarget(null)}
+        onConfirm={confirmRestore}
+        title={
+          restoreTarget?.type === 'competency'
+            ? 'Restore competency'
+            : restoreTarget?.type === 'category'
+            ? 'Restore category'
+            : 'Restore assessment'
+        }
+        message={
+          restoreTarget?.type === 'profile'
+            ? `Restore the assessment for ${restoreTarget?.name || 'this employee'}? It returns to the active list.`
+            : `Restore "${restoreTarget?.name || ''}"? It returns to the active list.`
+        }
+        confirmLabel="Restore"
+        cancelLabel="Cancel"
+        variant="primary"
       />
     </MainLayout>
   )

@@ -2,14 +2,23 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\CareerDevelopmentPlan;
 use Illuminate\Http\Request;
 
 class CareerPlanController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = CareerDevelopmentPlan::class;
+
     public function index(Request $request)
     {
-        $query = CareerDevelopmentPlan::with(['employee', 'targetPosition'])->tap($this->ownRows($request));
+        // Plans go with their employee.
+        $query = CareerDevelopmentPlan::with(['employee', 'targetPosition'])
+            ->whereHas('employee')
+            ->tap($this->ownRows($request));
+        $query = $this->applyArchivedFilter($query, $request);
 
         if ($request->has('employee_id')) {
             $query->where('employee_id', $request->input('employee_id'));
@@ -45,15 +54,6 @@ class CareerPlanController extends Controller
         $careerPlan->update($request->validate($this->rules(creating: false)));
 
         return response()->json($careerPlan->load(['employee', 'targetPosition']));
-    }
-
-    public function destroy(Request $request, CareerDevelopmentPlan $careerPlan)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $careerPlan->delete();
-
-        return response()->json(['message' => 'Career development plan deleted successfully.']);
     }
 
     /** The fields the career_development_plans table actually has. */

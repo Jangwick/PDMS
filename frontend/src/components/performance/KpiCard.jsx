@@ -5,7 +5,7 @@ function formatValue(value, unit) {
   return `${Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 })}${unit ? ` ${unit}` : ''}`
 }
 
-export default function KpiCard({ kpi, source, canManage, onView, onMeasure, onEdit, onDelete }) {
+export default function KpiCard({ kpi, source, canManage, onView, onMeasure, onEdit, onDelete, onRestore }) {
   // An automatic KPI has one value per employee: an Admin gets their average
   // for the current period, an employee gets their own value.
   const isTeamView = kpi.current_average !== undefined
@@ -37,6 +37,11 @@ export default function KpiCard({ kpi, source, canManage, onView, onMeasure, onE
               {lowerIsBetter && (
                 <span title="This KPI is met by staying at or under its target" className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
                   <i className="fa-solid fa-arrow-down mr-1" aria-hidden="true" />Lower is better
+                </span>
+              )}
+              {kpi.archived_at && (
+                <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                  <i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived
                 </span>
               )}
             </div>
@@ -75,9 +80,10 @@ export default function KpiCard({ kpi, source, canManage, onView, onMeasure, onE
         <span className="truncate text-xs text-slate-500"><i className="fa-regular fa-building mr-1.5" aria-hidden="true" />{kpi.department?.name || 'Organization-wide'}</span>
         {canManage && (
           <div className="flex items-center gap-1">
-            {!source && <button type="button" onClick={() => onMeasure(kpi)} title="Record measurement" aria-label={`Record measurement for ${kpi.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-emerald-600 hover:bg-emerald-50"><i className="fa-solid fa-plus" aria-hidden="true" /></button>}
-            <button type="button" onClick={() => onEdit(kpi)} title="Edit KPI" aria-label={`Edit ${kpi.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-blue hover:bg-blue-50"><i className="fa-regular fa-pen-to-square" aria-hidden="true" /></button>
-            <button type="button" onClick={() => onDelete(kpi)} title="Delete KPI" aria-label={`Delete ${kpi.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-red-500 hover:bg-red-50"><i className="fa-regular fa-trash-can" aria-hidden="true" /></button>
+            {!source && !kpi.archived_at && <button type="button" onClick={() => onMeasure(kpi)} title="Record measurement" aria-label={`Record measurement for ${kpi.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-emerald-600 hover:bg-emerald-50"><i className="fa-solid fa-plus" aria-hidden="true" /></button>}
+            {!kpi.archived_at && <button type="button" onClick={() => onEdit(kpi)} title="Edit KPI" aria-label={`Edit ${kpi.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-blue hover:bg-blue-50"><i className="fa-regular fa-pen-to-square" aria-hidden="true" /></button>}
+            {!kpi.archived_at && <button type="button" onClick={() => onDelete(kpi)} title="Archive KPI" aria-label={`Archive ${kpi.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><i className="fa-solid fa-box-archive" aria-hidden="true" /></button>}
+            {kpi.archived_at && <button type="button" onClick={() => onRestore(kpi)} title="Restore KPI" aria-label={`Restore ${kpi.name}`} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"><i className="fa-solid fa-rotate-left" aria-hidden="true" /></button>}
           </div>
         )}
       </div>

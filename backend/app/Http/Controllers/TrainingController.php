@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Training;
 use App\Models\TrainingSession;
 use Illuminate\Database\Eloquent\Builder;
@@ -9,9 +10,14 @@ use Illuminate\Http\Request;
 
 class TrainingController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = Training::class;
+
     public function index(Request $request)
     {
         $listQuery = Training::query();
+        $listQuery = $this->applyArchivedFilter($listQuery, $request);
 
         if ($request->filled('is_mandatory')) {
             $isMandatory = filter_var($request->input('is_mandatory'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
@@ -84,18 +90,13 @@ class TrainingController extends Controller
         return response()->json($training->load('sessions'));
     }
 
-    public function destroy(Request $request, Training $training)
+    public function addSession(Request $request, $training)
     {
         $this->requireManagerOrHigher($request);
 
-        $training->delete();
-
-        return response()->json(['message' => 'Training deleted successfully.']);
-    }
-
-    public function addSession(Request $request, Training $training)
-    {
-        $this->requireManagerOrHigher($request);
+        // The panel wants a 422, not the binding's 404, for a child under an archived parent.
+        $training = Training::withArchived()->findOrFail($training);
+        abort_if($training->isArchived(), 422, 'This training is archived.');
 
         $validated = $request->validate([
             'start_time' => 'required|date',
@@ -138,13 +139,36 @@ class TrainingController extends Controller
         return response()->json($session->load('attendances.employee'));
     }
 
-    public function destroySession(Request $request, Training $training, TrainingSession $session)
+    // Scalar ids: an archived session must still restore, which the bound model could never reach.
+    public function archiveSession(Request $request, $training, $session)
+    {
+        $this->requireManagerOrHigher($request);
+        $request->validate(['reason' => 'nullable|string|max:255']);
+
+        $session = TrainingSession::findOrFail($session);
+        abort_unless($session->training_id == $training, 404);
+
+        $reason = $request->string('reason')->trim()->value() ?: null;
+        $session->archive($request->user(), $reason);
+
+        return response()->json([
+            'message' => 'Session archived.',
+            'data' => $session,
+        ]);
+    }
+
+    public function restoreSession(Request $request, $training, $session)
     {
         $this->requireManagerOrHigher($request);
 
-        $session->delete();
+        $session = TrainingSession::withArchived()->findOrFail($session);
+        abort_unless($session->training_id == $training, 404);
+        $session->restore();
 
-        return response()->json(['message' => 'Session deleted successfully.']);
+        return response()->json([
+            'message' => 'Session restored.',
+            'data' => $session,
+        ]);
     }
 
     private function summary(Builder $query): array

@@ -1,6 +1,6 @@
 import { positionStatusLabel, positionStatusTone, urgencyLabel, urgencyTone } from '../../lib/succession'
 
-export default function SuccessionPositionCard({ position, canManage, onView, onEdit, onDelete, onAddCandidate }) {
+export default function SuccessionPositionCard({ position, canManage, onView, onEdit, onDelete, onRestore, onAddCandidate }) {
   const successors = position.successors || []
 
   return (
@@ -22,6 +22,11 @@ export default function SuccessionPositionCard({ position, canManage, onView, on
               <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${positionStatusTone(position.status)}`}>
                 {positionStatusLabel(position.status)}
               </span>
+              {position.archived_at && (
+                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">
+                  <i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived
+                </span>
+              )}
             </div>
             {position.notes && <p className="mt-1 text-sm text-slate-500">{position.notes}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
@@ -47,7 +52,7 @@ export default function SuccessionPositionCard({ position, canManage, onView, on
               <i className="fa-solid fa-users" aria-hidden="true" />
               Candidates
             </button>
-            {canManage && (
+            {canManage && !position.archived_at && (
               <>
                 <button
                   type="button"
@@ -70,13 +75,24 @@ export default function SuccessionPositionCard({ position, canManage, onView, on
                 <button
                   type="button"
                   onClick={() => onDelete(position)}
-                  aria-label="Delete position"
-                  title="Delete position"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
+                  aria-label="Archive position"
+                  title="Archive position"
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                 >
-                  <i className="fa-regular fa-trash-can" aria-hidden="true" />
+                  <i className="fa-solid fa-box-archive" aria-hidden="true" />
                 </button>
               </>
+            )}
+            {canManage && position.archived_at && (
+              <button
+                type="button"
+                onClick={() => onRestore(position)}
+                aria-label="Restore position"
+                title="Restore position"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <i className="fa-solid fa-rotate-left" aria-hidden="true" />
+              </button>
             )}
           </div>
         </div>

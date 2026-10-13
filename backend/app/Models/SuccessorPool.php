@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Model;
 
 class SuccessorPool extends Model
 {
+    use Archivable;
     protected $table = 'successor_pools';
 
     protected $fillable = [

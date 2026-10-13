@@ -18,7 +18,7 @@ function Field({ label, htmlFor, hint, children }) {
 
 // A module is its title plus its learning materials: files dropped in, and links to videos.
 // form.files and form.links are what is still to be saved; materials are the ones already saved.
-export default function ModuleForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel, materials = [], onRemoveMaterial, removingMaterialId }) {
+export default function ModuleForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel, materials = [], onRemoveMaterial, removingMaterialId, onRestoreMaterial, restoringMaterialId }) {
   const [dragging, setDragging] = useState(false)
   const [link, setLink] = useState('')
   const [problem, setProblem] = useState('')
@@ -134,7 +134,7 @@ export default function ModuleForm({ form, setForm, formError, editingId, isPend
       {materials.length > 0 && (
         <div>
           <p className="mb-1.5 text-xs font-semibold text-slate-700">Already in this module</p>
-          <ModuleMaterials materials={materials} onRemove={onRemoveMaterial} removingId={removingMaterialId} />
+          <ModuleMaterials materials={materials} onRemove={onRemoveMaterial} removingId={removingMaterialId} onRestore={onRestoreMaterial} restoringId={restoringMaterialId} />
         </div>
       )}
 

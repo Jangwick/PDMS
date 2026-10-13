@@ -52,7 +52,7 @@ function exportSession(training, session) {
 }
 
 // Modal body for one training: every session with the employees recorded on it.
-export default function TrainingSessions({ training, canManage, onAddSession, onEditSession, onDeleteSession, onAddAttendance, onGrantCertificate, onRevokeCertificate, certificateBusyId }) {
+export default function TrainingSessions({ training, canManage, onAddSession, onEditSession, onDeleteSession, onRestoreSession, onAddAttendance, onGrantCertificate, onRevokeCertificate, certificateBusyId }) {
   const sessions = training.sessions || []
   const groups = groupSessions(sessions)
   // Until a tab is picked, open on what matters now: today's sessions, else the next ones, else the past.
@@ -120,13 +120,14 @@ export default function TrainingSessions({ training, canManage, onAddSession, on
                     <span className="text-sm font-semibold text-slate-900">{formatDateTime(session.start_time)}</span>
                     <span className="text-xs text-slate-500">to {formatSessionEnd(session)}</span>
                     <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${sessionStatusTone(session.status)}`}>{sessionStatusLabel(session.status)}</span>
+                    {session.archived_at && <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600"><i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived</span>}
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
                     {attendances.length} {attendances.length === 1 ? 'employee' : 'employees'} recorded
                     {session.capacity > 0 && ` · capacity ${session.capacity}`}
                   </p>
                 </div>
-                {canManage && (
+                {canManage && !session.archived_at && (
                   <div className="flex shrink-0 items-center gap-1">
                     <button type="button" onClick={() => onAddAttendance(session)} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
                       <i className="fa-solid fa-user-check" aria-hidden="true" />Mark attendance
@@ -134,10 +135,15 @@ export default function TrainingSessions({ training, canManage, onAddSession, on
                     <button type="button" onClick={() => onEditSession(training, session)} aria-label="Edit session" title="Edit session" className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-blue hover:bg-blue-50">
                       <i className="fa-regular fa-pen-to-square" aria-hidden="true" />
                     </button>
-                    <button type="button" onClick={() => onDeleteSession(training, session)} aria-label="Delete session" title="Delete session" className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50">
-                      <i className="fa-regular fa-trash-can" aria-hidden="true" />
+                    <button type="button" onClick={() => onDeleteSession(training, session)} aria-label="Archive session" title="Archive session" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+                      <i className="fa-solid fa-box-archive" aria-hidden="true" />
                     </button>
                   </div>
+                )}
+                {canManage && session.archived_at && (
+                  <button type="button" onClick={() => onRestoreSession(training, session)} aria-label="Restore session" title="Restore session" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+                    <i className="fa-solid fa-rotate-left" aria-hidden="true" />
+                  </button>
                 )}
               </div>
 
@@ -194,7 +200,7 @@ export default function TrainingSessions({ training, canManage, onAddSession, on
                                 <Link to={`/certificates/training/${attendance.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline">
                                   <i className="fa-solid fa-award" aria-hidden="true" />View
                                 </Link>
-                                {canManage && (
+                                {canManage && !session.archived_at && (
                                   <button type="button" onClick={() => onRevokeCertificate(attendance)} disabled={certificateBusyId !== null} aria-label={`Revoke the certificate of ${name}`} className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-60">
                                     {busy ? 'Revoking...' : 'Revoke'}
                                   </button>
@@ -204,7 +210,7 @@ export default function TrainingSessions({ training, canManage, onAddSession, on
                               <span className="text-xs text-slate-400">Not eligible</span>
                             ) : !ended ? (
                               <span className="text-xs text-slate-400">After the session ends</span>
-                            ) : canManage ? (
+                            ) : canManage && !session.archived_at ? (
                               <button type="button" onClick={() => onGrantCertificate(attendance)} disabled={certificateBusyId !== null} aria-label={`Grant a certificate to ${name}`} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60">
                                 <i className={`fa-solid ${busy ? 'fa-circle-notch animate-spin' : 'fa-award'}`} aria-hidden="true" />{busy ? 'Granting...' : 'Grant'}
                               </button>

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { enrollmentStatusLabel, enrollmentStatusTone, formatCourseDate, formatCourseTimeSlot } from '../../lib/learning'
 
-export default function EnrollmentCard({ enrollment, canManage, onOpen, onCertificates, onRemove }) {
+export default function EnrollmentCard({ enrollment, canManage, onOpen, onCertificates, onRemove, onRestore }) {
   const isCompleted = enrollment.status === 'completed'
 
   return (
@@ -14,6 +14,9 @@ export default function EnrollmentCard({ enrollment, canManage, onOpen, onCertif
           </span>
           {enrollment.certificate_granted_at && (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white"><i className="fa-solid fa-award" aria-hidden="true" />Certified</span>
+          )}
+          {enrollment.archived_at && (
+            <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600"><i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived</span>
           )}
         </div>
         <p className="mt-1 text-sm text-slate-600">{enrollment.course?.title || '-'}</p>
@@ -48,15 +51,26 @@ export default function EnrollmentCard({ enrollment, canManage, onOpen, onCertif
             <i className="fa-solid fa-book-open" aria-hidden="true" />{isCompleted ? 'Review course' : 'Open course'}
           </button>
         )}
-        {canManage && (
+        {canManage && !enrollment.archived_at && (
           <button
             type="button"
             onClick={() => onRemove(enrollment)}
-            aria-label="Remove enrollment"
-            title="Remove enrollment"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
+            aria-label="Archive enrollment"
+            title="Archive enrollment"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
           >
-            <i className="fa-regular fa-trash-can" aria-hidden="true" />
+            <i className="fa-solid fa-box-archive" aria-hidden="true" />
+          </button>
+        )}
+        {canManage && enrollment.archived_at && (
+          <button
+            type="button"
+            onClick={() => onRestore(enrollment)}
+            aria-label="Restore enrollment"
+            title="Restore enrollment"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+          >
+            <i className="fa-solid fa-rotate-left" aria-hidden="true" />
           </button>
         )}
       </div>

@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
+import ArchiveTabs from '../components/ui/ArchiveTabs'
 import Pagination from '../components/ui/Pagination'
 import RecognitionCard from '../components/recognition/RecognitionCard'
 import BadgeCard from '../components/recognition/BadgeCard'
@@ -105,7 +106,9 @@ export default function SocialRecognition() {
   const [categoryError, setCategoryError] = useState('')
 
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [restoreTarget, setRestoreTarget] = useState(null)
   const [notice, setNotice] = useState(null)
+  const [archived, setArchived] = useState('0')
   // The badge or category being granted: { type: 'badge' | 'category', item }.
   const [grantTarget, setGrantTarget] = useState(null)
   const [grantError, setGrantError] = useState('')
@@ -117,10 +120,10 @@ export default function SocialRecognition() {
     return () => clearTimeout(timeout)
   }, [searchInput])
 
-  useEffect(() => { setPage(1) }, [statusFilter, fromEmployeeFilter, toEmployeeFilter, categoryFilter, badgeFilter, activeTab])
+  useEffect(() => { setPage(1) }, [statusFilter, fromEmployeeFilter, toEmployeeFilter, categoryFilter, badgeFilter, activeTab, archived])
 
   const recognitionParams = useMemo(() => {
-    const query = new URLSearchParams({ page: String(page) })
+    const query = new URLSearchParams({ page: String(page), archived })
     if (search) query.set('search', search)
     if (statusFilter) query.set('status', statusFilter)
     if (fromEmployeeFilter) query.set('from_employee_id', fromEmployeeFilter)
@@ -128,19 +131,19 @@ export default function SocialRecognition() {
     if (categoryFilter) query.set('recognition_category_id', categoryFilter)
     if (badgeFilter) query.set('badge_id', badgeFilter)
     return query.toString()
-  }, [page, search, statusFilter, fromEmployeeFilter, toEmployeeFilter, categoryFilter, badgeFilter])
+  }, [page, search, statusFilter, fromEmployeeFilter, toEmployeeFilter, categoryFilter, badgeFilter, archived])
 
   const badgeParams = useMemo(() => {
-    const query = new URLSearchParams({ page: String(page) })
+    const query = new URLSearchParams({ page: String(page), archived })
     if (search) query.set('search', search)
     return query.toString()
-  }, [page, search])
+  }, [page, search, archived])
 
   const categoryParams = useMemo(() => {
-    const query = new URLSearchParams({ page: String(page) })
+    const query = new URLSearchParams({ page: String(page), archived })
     if (search) query.set('search', search)
     return query.toString()
-  }, [page, search])
+  }, [page, search, archived])
 
   const showNotice = (message, type = 'success') => {
     setNotice({ message, type })
@@ -155,7 +158,7 @@ export default function SocialRecognition() {
     error: recErrorObj,
     refetch: refetchRecognitions,
   } = useQuery({
-    queryKey: ['recognitions', page, search, statusFilter, { from_employee_id: fromEmployeeFilter, to_employee_id: toEmployeeFilter, recognition_category_id: categoryFilter, badge_id: badgeFilter }],
+    queryKey: ['recognitions', page, search, statusFilter, { from_employee_id: fromEmployeeFilter, to_employee_id: toEmployeeFilter, recognition_category_id: categoryFilter, badge_id: badgeFilter }, archived],
     queryFn: async () => (await api.get(`/recognitions?${recognitionParams}`)).data,
     placeholderData: keepPreviousData,
   })
@@ -168,7 +171,7 @@ export default function SocialRecognition() {
     error: badgesErrorObj,
     refetch: refetchBadges,
   } = useQuery({
-    queryKey: ['badges', page, search],
+    queryKey: ['badges', page, search, archived],
     queryFn: async () => (await api.get(`/badges?${badgeParams}`)).data,
     placeholderData: keepPreviousData,
   })
@@ -181,7 +184,7 @@ export default function SocialRecognition() {
     error: categoriesErrorObj,
     refetch: refetchCategories,
   } = useQuery({
-    queryKey: ['recognition-categories', page, search],
+    queryKey: ['recognition-categories', page, search, archived],
     queryFn: async () => (await api.get(`/recognition-categories?${categoryParams}`)).data,
     placeholderData: keepPreviousData,
   })
@@ -251,10 +254,16 @@ export default function SocialRecognition() {
     onError: (err) => setRecognitionError(apiError(err, 'Failed to update recognition.')),
   })
 
-  const deleteRecognition = useMutation({
-    mutationFn: (id) => api.delete(`/recognitions/${id}`),
-    onSuccess: () => { refreshAll(); showNotice('Recognition deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete recognition.'), 'error'),
+  const archiveRecognition = useMutation({
+    mutationFn: ({ id, reason }) => api.post(`/recognitions/${id}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refreshAll(); showNotice('Recognition archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive recognition.'), 'error'),
+  })
+
+  const restoreRecognition = useMutation({
+    mutationFn: (id) => api.post(`/recognitions/${id}/restore`),
+    onSuccess: () => { refreshAll(); showNotice('Recognition restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore recognition.'), 'error'),
   })
 
   const approveRecognition = useMutation({
@@ -281,10 +290,16 @@ export default function SocialRecognition() {
     onError: (err) => setBadgeError(apiError(err, 'Failed to update badge.')),
   })
 
-  const deleteBadge = useMutation({
-    mutationFn: (id) => api.delete(`/badges/${id}`),
-    onSuccess: () => { refreshAll(); showNotice('Badge deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete badge.'), 'error'),
+  const archiveBadge = useMutation({
+    mutationFn: ({ id, reason }) => api.post(`/badges/${id}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refreshAll(); showNotice('Badge archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive badge.'), 'error'),
+  })
+
+  const restoreBadge = useMutation({
+    mutationFn: (id) => api.post(`/badges/${id}/restore`),
+    onSuccess: () => { refreshAll(); showNotice('Badge restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore badge.'), 'error'),
   })
 
   const createCategory = useMutation({
@@ -299,10 +314,16 @@ export default function SocialRecognition() {
     onError: (err) => setCategoryError(apiError(err, 'Failed to update category.')),
   })
 
-  const deleteCategory = useMutation({
-    mutationFn: (id) => api.delete(`/recognition-categories/${id}`),
-    onSuccess: () => { refreshAll(); showNotice('Category deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete category.'), 'error'),
+  const archiveCategory = useMutation({
+    mutationFn: ({ id, reason }) => api.post(`/recognition-categories/${id}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refreshAll(); showNotice('Category archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive category.'), 'error'),
+  })
+
+  const restoreCategory = useMutation({
+    mutationFn: (id) => api.post(`/recognition-categories/${id}/restore`),
+    onSuccess: () => { refreshAll(); showNotice('Category restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore category.'), 'error'),
   })
 
   const startRecognitionEdit = (rec) => {
@@ -388,12 +409,24 @@ export default function SocialRecognition() {
   const handleDeleteBadge = (badge) => setDeleteTarget({ type: 'badge', id: badge.id, name: badge.name })
   const handleDeleteCategory = (category) => setDeleteTarget({ type: 'category', id: category.id, name: category.name })
 
-  const confirmDelete = () => {
+  const handleRestoreRecognition = (rec) => setRestoreTarget({ type: 'recognition', id: rec.id, name: rec.title })
+  const handleRestoreBadge = (badge) => setRestoreTarget({ type: 'badge', id: badge.id, name: badge.name })
+  const handleRestoreCategory = (category) => setRestoreTarget({ type: 'category', id: category.id, name: category.name })
+
+  const confirmDelete = (reason) => {
     if (!deleteTarget) return
-    if (deleteTarget.type === 'recognition') deleteRecognition.mutate(deleteTarget.id)
-    else if (deleteTarget.type === 'badge') deleteBadge.mutate(deleteTarget.id)
-    else if (deleteTarget.type === 'category') deleteCategory.mutate(deleteTarget.id)
+    if (deleteTarget.type === 'recognition') archiveRecognition.mutate({ id: deleteTarget.id, reason })
+    else if (deleteTarget.type === 'badge') archiveBadge.mutate({ id: deleteTarget.id, reason })
+    else if (deleteTarget.type === 'category') archiveCategory.mutate({ id: deleteTarget.id, reason })
     setDeleteTarget(null)
+  }
+
+  const confirmRestore = () => {
+    if (!restoreTarget) return
+    if (restoreTarget.type === 'recognition') restoreRecognition.mutate(restoreTarget.id)
+    else if (restoreTarget.type === 'badge') restoreBadge.mutate(restoreTarget.id)
+    else if (restoreTarget.type === 'category') restoreCategory.mutate(restoreTarget.id)
+    setRestoreTarget(null)
   }
 
   const clearFilters = () => {
@@ -473,6 +506,7 @@ export default function SocialRecognition() {
               canManage={canManage}
               onEdit={startRecognitionEdit}
               onDelete={handleDeleteRecognition}
+              onRestore={handleRestoreRecognition}
               onApprove={() => approveRecognition.mutate(rec.id)}
               onReject={() => rejectRecognition.mutate(rec.id)}
             />
@@ -485,7 +519,7 @@ export default function SocialRecognition() {
       return (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {badgeList.map((badge) => (
-            <BadgeCard key={badge.id} badge={badge} canManage={canManage} onEdit={startBadgeEdit} onDelete={handleDeleteBadge} onGrant={(item) => { setGrantError(''); setGrantTarget({ type: 'badge', item }) }} onShowRecipients={(item) => setRecipientsTarget({ type: 'badge', item })} />
+            <BadgeCard key={badge.id} badge={badge} canManage={canManage} onEdit={startBadgeEdit} onDelete={handleDeleteBadge} onRestore={handleRestoreBadge} onGrant={(item) => { setGrantError(''); setGrantTarget({ type: 'badge', item }) }} onShowRecipients={(item) => setRecipientsTarget({ type: 'badge', item })} />
           ))}
         </div>
       )
@@ -494,7 +528,7 @@ export default function SocialRecognition() {
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {categoryList.map((category) => (
-          <RecognitionCategoryCard key={category.id} category={category} canManage={canManage} onEdit={startCategoryEdit} onDelete={handleDeleteCategory} onGrant={(item) => { setGrantError(''); setGrantTarget({ type: 'category', item }) }} onShowRecipients={(item) => setRecipientsTarget({ type: 'category', item })} />
+          <RecognitionCategoryCard key={category.id} category={category} canManage={canManage} onEdit={startCategoryEdit} onDelete={handleDeleteCategory} onRestore={handleRestoreCategory} onGrant={(item) => { setGrantError(''); setGrantTarget({ type: 'category', item }) }} onShowRecipients={(item) => setRecipientsTarget({ type: 'category', item })} />
         ))}
       </div>
     )
@@ -553,7 +587,8 @@ export default function SocialRecognition() {
         </div>
 
         <section aria-labelledby="recognition-list-heading">
-          <div className="mb-4 flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm xl:flex-row xl:items-end xl:justify-between">
+          <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
             <div>
               <h2 id="recognition-list-heading" className="text-base font-semibold text-slate-900 capitalize">{activeTab}</h2>
               <p className="mt-0.5 text-xs text-slate-500">{currentData?.total ?? 0} matching {activeTab}</p>
@@ -649,6 +684,8 @@ export default function SocialRecognition() {
                 Clear
               </button>
             </div>
+            </div>
+            <div className="mt-4 max-w-sm"><ArchiveTabs value={archived} onChange={setArchived} label={`${activeTab} archive filter`} /></div>
           </div>
 
           {renderContent()}
@@ -729,11 +766,23 @@ export default function SocialRecognition() {
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
-        title="Confirm Delete"
-        message={`Delete ${deleteTarget?.type} "${deleteTarget?.name || ''}"?`}
-        confirmLabel="Delete"
+        title={`Archive ${deleteTarget?.type || ''}`}
+        message={`Archive "${deleteTarget?.name || ''}"? You can restore it later from the Archived view.`}
+        confirmLabel="Archive"
         cancelLabel="Cancel"
-        variant="danger"
+        variant="warning"
+        showReason
+      />
+
+      <ConfirmDialog
+        isOpen={!!restoreTarget}
+        onClose={() => setRestoreTarget(null)}
+        onConfirm={confirmRestore}
+        title={`Restore ${restoreTarget?.type || ''}`}
+        message={`Restore "${restoreTarget?.name || ''}"? It returns to the active list.`}
+        confirmLabel="Restore"
+        cancelLabel="Cancel"
+        variant="primary"
       />
     </MainLayout>
   )

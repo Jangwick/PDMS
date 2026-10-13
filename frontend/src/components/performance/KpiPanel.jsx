@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import ConfirmDialog from '../ui/ConfirmDialog'
+import ArchiveTabs from '../ui/ArchiveTabs'
 import Modal from '../ui/Modal'
 import Pagination from '../ui/Pagination'
 import KpiAssistant from './KpiAssistant'
@@ -52,7 +53,9 @@ export default function KpiPanel({ employees, canManage }) {
   const [measurementError, setMeasurementError] = useState('')
   const [detailId, setDetailId] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [restoreTarget, setRestoreTarget] = useState(null)
   const [notice, setNotice] = useState(null)
+  const [archived, setArchived] = useState('0')
   const [explainError, setExplainError] = useState(null)
   const [suggestOpen, setSuggestOpen] = useState(false)
   const [assistantOpen, setAssistantOpen] = useState(false)
@@ -67,14 +70,14 @@ export default function KpiPanel({ employees, canManage }) {
   useEffect(() => setPage(1), [filters])
 
   const params = useMemo(() => {
-    const query = new URLSearchParams({ page: String(page), per_page: '12' })
+    const query = new URLSearchParams({ page: String(page), per_page: '12', archived })
     if (search) query.set('search', search)
     Object.entries(filters).forEach(([key, value]) => { if (value !== '') query.set(key, value) })
     return query.toString()
-  }, [page, search, filters])
+  }, [page, search, filters, archived])
 
   const { data: kpis, isLoading, isFetching, isError, error, refetch } = useQuery({
-    queryKey: ['kpis', page, search, filters],
+    queryKey: ['kpis', page, search, filters, archived],
     queryFn: async () => (await api.get(`/kpis?${params}`)).data,
     placeholderData: keepPreviousData,
     // Automatic KPIs change whenever a goal, course or attendance record does.
@@ -119,10 +122,15 @@ export default function KpiPanel({ employees, canManage }) {
     onSuccess: () => { refresh(); refreshDetail(); closeForm(); showNotice('KPI updated successfully.') },
     onError: (err) => setFormError(apiError(err, 'Failed to update KPI.')),
   })
-  const deleteKpi = useMutation({
-    mutationFn: (id) => api.delete(`/kpis/${id}`),
-    onSuccess: () => { refresh(); setDetailId(null); showNotice('KPI deleted successfully.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to delete KPI.'), 'error'),
+  const archiveKpi = useMutation({
+    mutationFn: ({ id, reason }) => api.post(`/kpis/${id}/archive`, reason ? { reason } : {}),
+    onSuccess: () => { refresh(); setDetailId(null); showNotice('KPI archived. You can restore it from the Archived view.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to archive KPI.'), 'error'),
+  })
+  const restoreKpi = useMutation({
+    mutationFn: (id) => api.post(`/kpis/${id}/restore`),
+    onSuccess: () => { refresh(); refreshDetail(); showNotice('KPI restored.') },
+    onError: (err) => showNotice(apiError(err, 'Failed to restore KPI.'), 'error'),
   })
   const addMeasurement = useMutation({
     mutationFn: ({ id, payload }) => api.post(`/kpis/${id}/measurements`, payload),
@@ -205,6 +213,7 @@ export default function KpiPanel({ employees, canManage }) {
           <select aria-label="Filter by frequency" value={filters.frequency} onChange={(event) => setFilters({ ...filters, frequency: event.target.value })} className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="">All frequencies</option>{['daily', 'weekly', 'monthly', 'quarterly', 'yearly'].map((frequency) => <option key={frequency} value={frequency}>{frequency[0].toUpperCase() + frequency.slice(1)}</option>)}</select>
           <button type="button" onClick={clearFilters} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Clear</button>
         </div>
+        <div className="mt-3 max-w-sm"><ArchiveTabs value={archived} onChange={(value) => { setArchived(value); setPage(1) }} label="KPI archive filter" /></div>
       </section>
 
       {isError ? (
@@ -214,7 +223,7 @@ export default function KpiPanel({ employees, canManage }) {
       ) : list.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400"><i className="fa-solid fa-gauge-high" aria-hidden="true" /></span><h3 className="mt-3 font-semibold text-slate-800">No KPIs found</h3><p className="mt-1 text-sm text-slate-500">Adjust the filters or create a KPI to begin tracking performance.</p>{canManage && <button type="button" onClick={startCreate} className="mt-4 rounded-lg bg-brand-blue px-4 py-2 text-sm font-semibold text-white">Create KPI</button>}</div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{list.map((kpi) => <KpiCard key={kpi.id} kpi={kpi} source={sourceOf(kpi)} canManage={canManage} onView={(item) => setDetailId(item.id)} onMeasure={startMeasurement} onEdit={startEdit} onDelete={setDeleteTarget} />)}</div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">{list.map((kpi) => <KpiCard key={kpi.id} kpi={kpi} source={sourceOf(kpi)} canManage={canManage} onView={(item) => setDetailId(item.id)} onMeasure={startMeasurement} onEdit={startEdit} onDelete={setDeleteTarget} onRestore={setRestoreTarget} />)}</div>
       )}
 
       {isFetching && !isLoading && <p className="text-xs font-medium text-slate-400">Refreshing KPIs...</p>}
@@ -239,7 +248,8 @@ export default function KpiPanel({ employees, canManage }) {
           explainError={explainError}
         />
       </Modal>
-      <ConfirmDialog isOpen={!!deleteTarget} onClose={() => setDeleteTarget(null)} onConfirm={() => deleteKpi.mutate(deleteTarget.id)} title="Delete KPI" message={`Delete “${deleteTarget?.name || ''}” and all of its measurement history? This action cannot be undone.`} confirmLabel="Delete KPI" />
+      <ConfirmDialog isOpen={!!deleteTarget} onClose={() => setDeleteTarget(null)} onConfirm={(reason) => archiveKpi.mutate({ id: deleteTarget.id, reason })} title="Archive KPI" message={`Archive “${deleteTarget?.name || ''}”? You can restore it later from the Archived view.`} confirmLabel="Archive" variant="warning" showReason />
+      <ConfirmDialog isOpen={!!restoreTarget} onClose={() => setRestoreTarget(null)} onConfirm={() => restoreKpi.mutate(restoreTarget.id)} title="Restore KPI" message={`Restore “${restoreTarget?.name || ''}”? It returns to the active list.`} confirmLabel="Restore" variant="primary" />
     </div>
   )
 }

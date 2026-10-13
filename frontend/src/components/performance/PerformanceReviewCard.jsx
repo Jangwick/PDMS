@@ -1,6 +1,6 @@
 import { reviewStatuses, reviewEmployeeName } from '../../lib/performance'
 
-export default function PerformanceReviewCard({ review, canManage, onView, onEdit, onDelete }) {
+export default function PerformanceReviewCard({ review, canManage, onView, onEdit, onDelete, onRestore }) {
   const status = reviewStatuses[review.status] || reviewStatuses.pending
   const score = review.overall_score
 
@@ -15,6 +15,11 @@ export default function PerformanceReviewCard({ review, canManage, onView, onEdi
             {score !== null && score !== undefined && (
               <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
                 Score: {Number(score).toFixed(2)}
+              </span>
+            )}
+            {review.archived_at && (
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                <i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived
               </span>
             )}
           </div>
@@ -38,7 +43,7 @@ export default function PerformanceReviewCard({ review, canManage, onView, onEdi
           >
             <i className="fa-regular fa-eye" aria-hidden="true" />
           </button>
-          {canManage && (
+          {canManage && !review.archived_at && (
             <>
               <button
                 type="button"
@@ -52,13 +57,24 @@ export default function PerformanceReviewCard({ review, canManage, onView, onEdi
               <button
                 type="button"
                 onClick={() => onDelete(review)}
-                aria-label={`Delete review for ${reviewEmployeeName(review)}`}
-                title="Delete review"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
+                aria-label={`Archive review for ${reviewEmployeeName(review)}`}
+                title="Archive review"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               >
-                <i className="fa-regular fa-trash-can" aria-hidden="true" />
+                <i className="fa-solid fa-box-archive" aria-hidden="true" />
               </button>
             </>
+          )}
+          {canManage && review.archived_at && (
+            <button
+              type="button"
+              onClick={() => onRestore(review)}
+              aria-label={`Restore review for ${reviewEmployeeName(review)}`}
+              title="Restore review"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <i className="fa-solid fa-rotate-left" aria-hidden="true" />
+            </button>
           )}
         </div>
       </div>

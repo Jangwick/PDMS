@@ -2,14 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Feedback;
 use Illuminate\Http\Request;
 
 class FeedbackController extends Controller
 {
+    use HandlesArchive;
+
+    protected string $archiveModel = Feedback::class;
+
     public function index(Request $request)
     {
         $query = Feedback::with(['review', 'fromUser', 'toUser']);
+        $query = $this->applyArchivedFilter($query, $request);
+        // Feedback hides while its review or either user is archived.
+        $query->whereHas('review')->whereHas('fromUser')->whereHas('toUser');
 
         // Feedback is between two people: anyone else needs to be an Admin to read it.
         if (! $this->isAdmin($request)) {
@@ -72,14 +80,5 @@ class FeedbackController extends Controller
         $feedback->update($validated);
 
         return response()->json($feedback->load(['review', 'fromUser', 'toUser']));
-    }
-
-    public function destroy(Request $request, Feedback $feedback)
-    {
-        $this->requireManagerOrHigher($request);
-
-        $feedback->delete();
-
-        return response()->json(['message' => 'Feedback deleted successfully.']);
     }
 }

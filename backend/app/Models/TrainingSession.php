@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Model;
 
 class TrainingSession extends Model
 {
+    use Archivable;
     protected $fillable = [
         'training_id',
         'start_time',

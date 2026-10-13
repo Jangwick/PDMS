@@ -104,6 +104,9 @@ class KpiInsightService
                     ->map(fn (Course $course) => $course->only(['title', 'category']))
                     ->all(),
                 'upcoming_trainings' => TrainingSession::with('training')
+                    // Sessions under an archived training hide too, so a
+                    // deactivated program never gets suggested.
+                    ->whereHas('training')
                     ->where('status', 'scheduled')
                     ->where('start_time', '>=', now())
                     ->orderBy('start_time')

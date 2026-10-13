@@ -38,6 +38,7 @@ export default function EmployeeDetails({ employee, isLoading }) {
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-full bg-white/10 px-2.5 py-1">{employee.employee_code}</span>
             <span className={`rounded-full px-2.5 py-1 font-semibold capitalize ${statusColors[employee.status]}`}>{employee.status}</span>
+            {employee.archived_at && <span className="rounded-full bg-white/10 px-2.5 py-1 font-semibold text-slate-200"><i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived</span>}
           </div>
         </div>
       </div>

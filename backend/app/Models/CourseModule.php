@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Archivable;
 use Illuminate\Database\Eloquent\Model;
 
 class CourseModule extends Model
 {
+    use Archivable;
     protected $fillable = [
         'course_id',
         'title',
