@@ -7,7 +7,7 @@ import ConfirmDialog from '../components/ui/ConfirmDialog'
 import ExamForm from '../components/exam/ExamForm'
 import ExamQuestion from '../components/exam/ExamQuestion'
 import ExamResults from '../components/exam/ExamResults'
-import ExamGrading from '../components/exam/ExamGrading'
+
 import QuestionForm from '../components/exam/QuestionForm'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
@@ -19,7 +19,6 @@ const tabs = [
   { key: 'questions', label: 'Questions', icon: 'fa-list-ol' },
   { key: 'preview', label: 'Preview', icon: 'fa-eye' },
   { key: 'results', label: 'Results', icon: 'fa-chart-simple' },
-  { key: 'grading', label: 'Grading', icon: 'fa-user-check' },
 ]
 
 function bySortOrder(a, b) {
@@ -368,10 +367,8 @@ export default function ExamBuilder({ examId: examIdProp, onClose }) {
           ) : (
             <ExamPreview questions={questions} />
           )
-        ) : activeTab === 'results' ? (
-          <ExamResults examId={examId} />
         ) : (
-          <ExamGrading examId={examId} />
+          <ExamResults examId={examId} />
         )}
       </div>
 

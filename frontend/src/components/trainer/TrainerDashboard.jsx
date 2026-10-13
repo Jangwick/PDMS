@@ -196,7 +196,7 @@ export default function TrainerDashboard() {
                       <span className="text-xs text-slate-500">{item.count ?? item.pending ?? 1} to grade</span>
                     </span>
                     {item.exam_id && (
-                      <Link to={`/exams/${item.exam_id}/builder?tab=grading`} className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-brand-dark px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800">
+                      <Link to={`/exams/${item.exam_id}/builder?tab=results`} className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-brand-dark px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800">
                         Grade<i className="fa-solid fa-arrow-right" aria-hidden="true" />
                       </Link>
                     )}
