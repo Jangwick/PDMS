@@ -81,3 +81,19 @@ Decisions made while building the panel revisions (`docs/prompts/panel-revisions
 35. **Cert gate requires every published exam passed.** `Exam::publishedExamBlocker` → `"Exam not passed yet"` (exact — the frontend keys on it); same aggregate drives `exam_status` on course rosters and session attendee lists (passed only if all published exams passed). `exam_status` is null when no published exam exists — nothing to report.
 
 36. **Taking an exam requires an Employee record regardless of role** (403 otherwise) — attempts are per-employee rows, not per-user.
+
+## Phase 5 — Vacancies, qualifications, HR2 basis
+
+37. **Unverifiable qualifications are `manual_check`, never auto-failed.** Education and "other" qualifications have no employee-side data to check; counting them as unmet would hard-fail every employee on a required education row, counting them met would lie. They leave the `fit_percent` denominator, land in `manual_checks` for human review, and still count toward `required_total` so "meets requirements" stays honest.
+
+38. **The HR2 ingest route lives outside `auth:sanctum`.** A `pdms_*` client token fails Sanctum's token lookup before the controller runs — inside the group the endpoint could only ever 401. It sits above the group with `throttle:120,1` + `audit.log`; rejected calls are audited by middleware, accepted batches by the controller.
+
+39. **Integration clients deactivate, never delete.** A deleted client erases who pushed which records; `is_active=false` keeps the audit trail. Tokens are `pdms_`+random shown exactly once — only the sha256 hash is stored, `token_hash` is hidden on the model.
+
+40. **Missing workforce data scores 0 with `partial` + `coverage: 80`, not renormalized.** Renormalizing over 80% would treat no-data the same as perfect attendance; counting the 20% as 0 is the documented trade-off, and `partial`/`coverage` tell the consumer why.
+
+41. **Dedup upserts pass Carbon, not `Y-m-d` strings.** SQLite stores the date cast as `Y-m-d 00:00:00`, so string lookups miss and the unique index throws. `persistWorkforceRow` and the seeders pass Carbon for the lookup keys — the same pattern is required anywhere else `workforce_records` upserts.
+
+42. **Succession urgency derives from `vacant_since` age, not a stored field.** >90 days critical, >30 high, else medium — computed when "Add as successor" creates the position, so the urgency always reflects how long the seat has been open.
+
+43. **Readiness override requires a reason only when the pick differs.** `updateReadiness` demands `override_reason` for `level != basis.level` and clears the reason when the level matches the suggestion again — the pill shows "(overridden)" only while the two differ.

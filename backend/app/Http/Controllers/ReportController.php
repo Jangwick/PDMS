@@ -37,6 +37,7 @@ class ReportController extends Controller
             'breakdowns' => $breakdowns,
             'avg_performance_score' => round((float) $avgScore, 2),
             'recent_activities' => $recentActivities,
+            'positions_vacancies' => $this->positionsVacancies($departmentId),
             'filters' => [
                 'department_id' => $departmentId,
                 'date_from' => $dateFrom,
@@ -80,6 +81,7 @@ class ReportController extends Controller
             'succession_readiness' => $this->successionReadiness($departmentId),
             'enrollment_stats' => $this->enrollmentStats($dateFrom, $dateTo),
             'performance_distribution' => $this->performanceDistribution($departmentId, $dateFrom, $dateTo),
+            'positions_vacancies' => $this->positionsVacancies($departmentId),
             'filters' => [
                 'department_id' => $departmentId,
                 'date_from' => $dateFrom,
@@ -210,6 +212,29 @@ class ReportController extends Controller
         ];
     }
 
+    /**
+     * Panel item 8: headcount against open seats per position, for the
+     * "Positions and vacancies" chart. Rows sorted so the positions with
+     * openings lead.
+     */
+    private function positionsVacancies(?int $departmentId): array
+    {
+        return DB::table('job_positions')
+            ->select('title', 'headcount', 'vacancies')
+            ->whereNull('archived_at')
+            ->when($departmentId, fn (Builder $q) => $q->where('department_id', $departmentId))
+            ->where(fn (Builder $q) => $q->where('headcount', '>', 0)->orWhere('vacancies', '>', 0))
+            ->orderByDesc('vacancies')
+            ->orderBy('title')
+            ->get()
+            ->map(fn ($row) => [
+                'label' => $row->title,
+                'headcount' => (int) $row->headcount,
+                'vacancies' => (int) $row->vacancies,
+            ])
+            ->toArray();
+    }
+
     private function successionReadiness(?int $departmentId): array
     {
         $query = DB::table('successor_pools')
@@ -297,6 +322,7 @@ class ReportController extends Controller
         $kpis = DB::table('kpis')->whereNull('archived_at')->tap(fn (Builder $q) => $dateWhere($q));
         $competencies = DB::table('competencies')->whereNull('archived_at')->tap(fn (Builder $q) => $dateWhere($q));
         $succession = DB::table('succession_positions')->whereNull('archived_at')->tap(fn (Builder $q) => $dateWhere($q));
+        $vacantPositions = DB::table('job_positions')->whereNull('archived_at')->when($departmentId, fn (Builder $q) => $q->where('department_id', $departmentId))->where('vacancies', '>', 0);
 
         return [
             'employees' => (clone $employees)->count(),
@@ -317,6 +343,8 @@ class ReportController extends Controller
             'approved_recognitions' => (clone $recognitions)->where('recognitions.status', 'approved')->count(),
             'competencies' => (clone $competencies)->count(),
             'succession_positions' => (clone $succession)->count(),
+            'vacant_positions' => (clone $vacantPositions)->count(),
+            'open_vacancies' => (int) (clone $vacantPositions)->sum('vacancies'),
         ];
     }
 

@@ -9,9 +9,12 @@ import SuccessionPositionCard from '../components/succession/SuccessionPositionC
 import SuccessionCandidates from '../components/succession/SuccessionCandidates'
 import SuccessionPositionForm from '../components/succession/SuccessionPositionForm'
 import SuccessorForm from '../components/succession/SuccessorForm'
+import VacanciesPanel from '../components/vacancy/VacanciesPanel'
+import PositionDetailsForm from '../components/vacancy/PositionDetailsForm'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
 import { urgencyLevels, positionStatuses } from '../lib/succession'
+import { initialPositionDetailsForm, positionDetailsFormFrom, positionDetailsPayload } from '../lib/vacancies'
 
 function asList(value) {
   if (Array.isArray(value)) return value
@@ -63,6 +66,7 @@ export default function SuccessionPlanning() {
   const { roles } = useAuthStore()
   const canManage = roles.some((role) => ['Admin'].includes(typeof role === 'string' ? role : role?.name))
 
+  const [tab, setTab] = useState('positions')
   const [page, setPage] = useState(1)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
@@ -86,6 +90,11 @@ export default function SuccessionPlanning() {
   const [restoreTarget, setRestoreTarget] = useState(null)
   const [notice, setNotice] = useState(null)
   const [archived, setArchived] = useState('0')
+
+  // The job position's staffing fields (headcount, vacancies...) — Phase 5.
+  const [staffingTarget, setStaffingTarget] = useState(null)
+  const [staffingForm, setStaffingForm] = useState(initialPositionDetailsForm)
+  const [staffingError, setStaffingError] = useState('')
 
   useEffect(() => {
     const timeout = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 350)
@@ -184,12 +193,6 @@ export default function SuccessionPlanning() {
     onError: (err) => setSuccessorError(apiError(err, 'Failed to add candidate.')),
   })
 
-  const updateReadiness = useMutation({
-    mutationFn: ({ successorId, payload }) => api.put(`/successors/${successorId}/readiness`, payload),
-    onSuccess: () => { refresh(); showNotice('Candidate readiness updated.') },
-    onError: (err) => showNotice(apiError(err, 'Failed to update readiness.'), 'error'),
-  })
-
   // The pool row is archived server-side by this DELETE (see API contract: /successors/candidate/{id}).
   const deleteSuccessor = useMutation({
     mutationFn: (id) => api.delete(`/successors/candidate/${id}`),
@@ -201,6 +204,18 @@ export default function SuccessionPlanning() {
     mutationFn: (id) => api.post(`/successors/${id}/restore`),
     onSuccess: () => { refresh(); showNotice('Candidate restored.') },
     onError: (err) => showNotice(apiError(err, 'Failed to restore candidate.'), 'error'),
+  })
+
+  const saveStaffing = useMutation({
+    mutationFn: ({ id, payload }) => api.put(`/job-positions/${id}`, payload),
+    onSuccess: () => {
+      refresh()
+      queryClient.invalidateQueries({ queryKey: ['job-positions'] })
+      queryClient.invalidateQueries({ queryKey: ['vacancies'] })
+      setStaffingTarget(null)
+      showNotice('Position staffing details saved.')
+    },
+    onError: (err) => setStaffingError(apiError(err, 'Failed to save the position details.')),
   })
 
   const startPositionEdit = (position) => {
@@ -245,8 +260,22 @@ export default function SuccessionPlanning() {
     setSuccessorModal(true)
   }
 
-  const handleEditCandidate = (successor, readinessLevel) => {
-    updateReadiness.mutate({ successorId: successor.id, payload: { readiness_level: readinessLevel } })
+  // Staffing (headcount/vacancies/...) lives on the job position behind the card.
+  const handleEditStaffing = (position) => {
+    setStaffingForm(positionDetailsFormFrom(position.job_position || {}))
+    setStaffingError('')
+    setStaffingTarget(position.job_position)
+  }
+
+  const closeStaffing = () => {
+    setStaffingTarget(null)
+    setStaffingError('')
+  }
+
+  const submitStaffing = (event) => {
+    event.preventDefault()
+    setStaffingError('')
+    saveStaffing.mutate({ id: staffingTarget.id, payload: positionDetailsPayload(staffingForm) })
   }
 
   const handleDeletePosition = (position) => setDeleteTarget({ type: 'position', id: position.id, name: position.job_position?.title || 'this position' })
@@ -313,6 +342,30 @@ export default function SuccessionPlanning() {
           </div>
         )}
 
+        {canManage && (
+          <div role="tablist" aria-label="Succession planning views" className="flex gap-6 border-b border-slate-200">
+            {[
+              { key: 'positions', label: 'Positions' },
+              { key: 'vacancies', label: 'Vacancies' },
+            ].map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.key}
+                onClick={() => setTab(item.key)}
+                className={`border-b-2 pb-2 text-sm font-semibold transition-colors ${tab === item.key ? 'border-brand-blue text-brand-blue' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {canManage && tab === 'vacancies' ? (
+          <VacanciesPanel canManage={canManage} onNotice={showNotice} />
+        ) : (
+        <>
         <section aria-label="Succession summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {summaryCards.map((card) => (
             <SummaryCard key={card.label} label={card.label} value={card.value} icon={card.icon} tone={card.tone} loading={isLoading} />
@@ -415,6 +468,7 @@ export default function SuccessionPlanning() {
                   onDelete={handleDeletePosition}
                   onRestore={handleRestorePosition}
                   onAddCandidate={handleAddCandidate}
+                  onEditStaffing={canManage ? handleEditStaffing : undefined}
                 />
               ))}
             </div>
@@ -431,6 +485,8 @@ export default function SuccessionPlanning() {
             />
           </div>
         </section>
+        </>
+        )}
       </div>
 
       {/* Rendered before the forms so that a form opened from inside it sits on top. */}
@@ -440,9 +496,9 @@ export default function SuccessionPlanning() {
             position={viewedPosition}
             canManage={canManage}
             onAddCandidate={handleAddCandidate}
-            onEditCandidate={handleEditCandidate}
             onDeleteCandidate={handleDeleteSuccessor}
             onRestoreCandidate={handleRestoreSuccessor}
+            onNotice={showNotice}
           />
         )}
       </Modal>
@@ -457,6 +513,18 @@ export default function SuccessionPlanning() {
           jobPositions={jobPositions}
           onSubmit={submitPosition}
           onCancel={resetPositionForm}
+        />
+      </Modal>
+
+      <Modal isOpen={!!staffingTarget} onClose={closeStaffing} title={`Staffing details — ${staffingTarget?.title || 'position'}`}>
+        <PositionDetailsForm
+          position={staffingTarget}
+          form={staffingForm}
+          setForm={setStaffingForm}
+          formError={staffingError}
+          isPending={saveStaffing.isPending}
+          onSubmit={submitStaffing}
+          onCancel={closeStaffing}
         />
       </Modal>
 

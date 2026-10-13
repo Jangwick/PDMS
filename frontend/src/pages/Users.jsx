@@ -6,6 +6,7 @@ import ConfirmDialog from '../components/ui/ConfirmDialog'
 import ArchiveTabs from '../components/ui/ArchiveTabs'
 import Pagination from '../components/ui/Pagination'
 import PasswordChecklist from '../components/ui/PasswordChecklist'
+import IntegrationClients from '../components/users/IntegrationClients'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
 
@@ -461,6 +462,8 @@ export default function Users() {
             </>
           )}
         </section>
+
+        <IntegrationClients onNotice={showNotice} />
       </div>
 
       <Modal isOpen={editing !== null} onClose={() => setEditing(null)} title={editing === 'create' ? 'Create user' : 'Edit user'}>

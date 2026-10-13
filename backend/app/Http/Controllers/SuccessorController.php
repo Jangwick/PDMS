@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\SuccessionPosition;
 use App\Models\SuccessorPool;
+use App\Services\ReadinessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -140,11 +141,59 @@ class SuccessorController extends Controller
             'readiness_level' => 'required|string|in:not_ready,ready,high_potential',
             'status' => 'nullable|string|in:active,on_hold,withdrawn',
             'notes' => 'nullable|string',
+            'override_reason' => 'nullable|string|max:500',
         ]);
+
+        // Once a calculated basis exists, picking a different level is an
+        // override and must be justified; matching the suggestion clears the
+        // flag. Without a basis the reason is stored as given (or untouched).
+        $suggested = $successor->basis['level'] ?? null;
+        if ($suggested !== null) {
+            $overriding = $validated['readiness_level'] !== $suggested;
+            if ($overriding && ! ($validated['override_reason'] ?? null)) {
+                return response()->json(['message' => 'Give a reason for overriding the calculated readiness.'], 422);
+            }
+            $validated['override_reason'] = $overriding ? $validated['override_reason'] : null;
+        }
 
         $successor->update($validated);
 
         return response()->json($successor->load(['successionPosition.jobPosition', 'employee.user', 'addedBy']));
+    }
+
+    /**
+     * Recompute the candidate's readiness basis (ReadinessService, Phase 5).
+     * The suggestion always overwrites basis + level; a previous override_reason
+     * is kept as history even though the level is reset to the suggestion.
+     */
+    public function recalculateReadiness(Request $request, SuccessorPool $successor)
+    {
+        $this->requireManagerOrHigher($request);
+
+        // Resolve past the archive scopes so a closed position still explains its basis.
+        $successor->loadMissing('employee');
+        $successionPosition = $successor->successionPosition()->withArchived()->first();
+        $position = $successionPosition?->jobPosition()->withArchived()->first();
+        abort_if(
+            $successor->employee === null || $position === null,
+            422,
+            'The successor needs an employee and a job position before readiness can be calculated.'
+        );
+
+        $basis = app(ReadinessService::class)->calculate($successor->employee, $position, $successionPosition);
+
+        $successor->update([
+            'basis' => $basis,
+            'basis_calculated_at' => now(),
+            'readiness_level' => $basis['level'],
+        ]);
+
+        $successor->load(['successionPosition.jobPosition', 'employee.user', 'addedBy']);
+
+        return response()->json([
+            ...$successor->toArray(),
+            'overridden' => $successor->readiness_level !== ($successor->basis['level'] ?? $successor->readiness_level),
+        ]);
     }
 
     private function summary(Builder $query): array

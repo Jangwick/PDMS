@@ -18,12 +18,15 @@ use App\Http\Controllers\ExamController;
 use App\Http\Controllers\ExamQuestionController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\GoalController;
+use App\Http\Controllers\IntegrationClientController;
+use App\Http\Controllers\IntegrationIngestController;
 use App\Http\Controllers\JobPositionController;
 use App\Http\Controllers\KpiController;
 use App\Http\Controllers\LearningController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PerformanceCycleController;
 use App\Http\Controllers\PerformanceReviewController;
+use App\Http\Controllers\PositionQualificationController;
 use App\Http\Controllers\RecognitionController;
 use App\Http\Controllers\RecognitionCategoryController;
 use App\Http\Controllers\ReportController;
@@ -34,6 +37,7 @@ use App\Http\Controllers\TrainerController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\TrainingSessionController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\WorkforceRecordController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -58,6 +62,14 @@ Route::get('/health', function () {
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/login/otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:10,1');
 Route::post('/login/otp/resend', [AuthController::class, 'resendOtp'])->middleware('throttle:5,1');
+
+// HR2 ingest (Phase 5): authenticates by integration client bearer token
+// (sha256 vs integration_clients.token_hash), not a Sanctum user token — a
+// client token would fail Sanctum's lookup, so this route must stay outside
+// the auth:sanctum group. audit.log records the rejected calls; accepted
+// batches are logged by the controller itself.
+Route::post('/integrations/hr2/workforce-records', [IntegrationIngestController::class, 'store'])
+    ->middleware(['throttle:120,1', 'audit.log']);
 
 Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
@@ -109,6 +121,8 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
 
     // Job positions
     Route::get('/job-positions', [JobPositionController::class, 'index'])->middleware('cache.api:120');
+    // Literal 'vacant' must register ahead of the apiResource {job_position} show binding below.
+    Route::get('/job-positions/vacant', [JobPositionController::class, 'vacant']);
     Route::post('/job-positions/{id}/archive', [JobPositionController::class, 'archive']);
     Route::post('/job-positions/{id}/restore', [JobPositionController::class, 'restore']);
     Route::apiResource('job-positions', JobPositionController::class)->except(['index', 'destroy']);
@@ -304,6 +318,23 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/successors/candidate', [SuccessorController::class, 'addCandidate']);
     Route::delete('/successors/candidate/{successor}', [SuccessorController::class, 'removeCandidate']);
     Route::put('/successors/{successor}/readiness', [SuccessorController::class, 'updateReadiness']);
+    Route::post('/successors/{successor}/recalculate-readiness', [SuccessorController::class, 'recalculateReadiness']);
+
+    // Vacant positions & qualifications (Phase 5)
+    Route::get('/job-positions/{jobPosition}/qualified-employees', [JobPositionController::class, 'qualifiedEmployees']);
+    Route::post('/job-positions/{jobPosition}/successor-candidates', [JobPositionController::class, 'addSuccessorCandidate']);
+    Route::get('/job-positions/{jobPosition}/qualifications', [PositionQualificationController::class, 'index']);
+    Route::post('/job-positions/{jobPosition}/qualifications', [PositionQualificationController::class, 'store']);
+    Route::put('/position-qualifications/{positionQualification}', [PositionQualificationController::class, 'update']);
+    Route::post('/position-qualifications/{id}/archive', [PositionQualificationController::class, 'archive']);
+    Route::post('/position-qualifications/{id}/restore', [PositionQualificationController::class, 'restore']);
+
+    // HR2 workforce data (Phase 5): ingest lives outside auth:sanctum (see above);
+    // here are the admin client list and the CSV import.
+    Route::apiResource('integration-clients', IntegrationClientController::class)->only(['index', 'store', 'update']);
+    Route::get('/workforce-records', [WorkforceRecordController::class, 'index']);
+    Route::post('/workforce-records/import/preview', [WorkforceRecordController::class, 'previewImport']);
+    Route::post('/workforce-records/import', [WorkforceRecordController::class, 'import']);
 
     // Career development plans
     Route::post('/career-plans/{id}/archive', [CareerPlanController::class, 'archive']);

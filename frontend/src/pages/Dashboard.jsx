@@ -16,6 +16,7 @@ const statCards = [
   { title: 'Courses', key: 'published_courses', icon: 'fa-book-open', iconBg: 'bg-teal-50', iconColor: 'text-teal-700', accent: 'bg-teal-600', helper: 'Published learning content' },
   { title: 'Trainings', key: 'trainings', icon: 'fa-chalkboard-user', iconBg: 'bg-amber-50', iconColor: 'text-amber-700', accent: 'bg-amber-500', helper: 'Available training programs' },
   { title: 'Recognitions', key: 'recognitions', icon: 'fa-award', iconBg: 'bg-orange-50', iconColor: 'text-orange-700', accent: 'bg-orange-500', helper: 'Recognition moments shared' },
+  { title: 'Vacant positions', key: 'vacant_positions', icon: 'fa-user-clock', iconBg: 'bg-red-50', iconColor: 'text-red-700', accent: 'bg-red-500', helper: 'Open seats on job positions' },
 ]
 
 const breakdownItems = [
@@ -132,7 +133,7 @@ export default function Dashboard() {
             {isFetching && !isLoading && <span className="text-xs font-medium text-slate-400">Refreshing data...</span>}
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {statCards.map(({ key, ...stat }) => <StatCard key={key} {...stat} value={counts[key] ?? 0} isLoading={isLoading} />)}
+            {statCards.map(({ key, ...stat }) => <StatCard key={key} {...stat} value={counts[key] ?? data?.[key] ?? 0} isLoading={isLoading} />)}
           </div>
         </section>
 

@@ -1,6 +1,6 @@
 import { positionStatusLabel, positionStatusTone, urgencyLabel, urgencyTone } from '../../lib/succession'
 
-export default function SuccessionPositionCard({ position, canManage, onView, onEdit, onDelete, onRestore, onAddCandidate }) {
+export default function SuccessionPositionCard({ position, canManage, onView, onEdit, onDelete, onRestore, onAddCandidate, onEditStaffing }) {
   const successors = position.successors || []
 
   return (
@@ -72,6 +72,17 @@ export default function SuccessionPositionCard({ position, canManage, onView, on
                 >
                   <i className="fa-regular fa-pen-to-square" aria-hidden="true" />
                 </button>
+                {onEditStaffing && position.job_position && (
+                  <button
+                    type="button"
+                    onClick={() => onEditStaffing(position)}
+                    aria-label="Edit staffing details"
+                    title="Edit staffing details (headcount, vacancies)"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-blue hover:bg-blue-50"
+                  >
+                    <i className="fa-solid fa-user-clock" aria-hidden="true" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onDelete(position)}

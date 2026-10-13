@@ -60,7 +60,7 @@ Real deletes remain only where a row is meant to vanish: `DELETE /notifications/
 
 | Method | Path | Description |
 |---|---|---|
-| `GET`  | `/reports/dashboard` | Dashboard counts and average performance score |
+| `GET`  | `/reports/dashboard` | Dashboard counts (`counts.vacant_positions`, `counts.open_vacancies` included) and average performance score; `positions_vacancies` ([{label, headcount, vacancies}]) also lands here and on `/reports/charts` |
 
 ## Employees, departments, job positions
 
@@ -78,12 +78,21 @@ Real deletes remain only where a row is meant to vanish: `DELETE /notifications/
 | `PUT`  | `/job-positions/{id}` | Update job position |
 | `POST` | `/job-positions/{id}/archive` | Archive job position (Admin; body may carry `reason`) |
 | `POST` | `/job-positions/{id}/restore` | Restore job position (Admin only) |
+| `GET`  | `/job-positions/vacant` | Positions with `vacancies > 0`, each with its `qualifications` (any role) |
+| `GET`  | `/job-positions/{id}/qualified-employees` | Every active employee scored against the position's qualifications (Admin only) |
+| `POST` | `/job-positions/{id}/successor-candidates` | `{employee_id}` — creates the succession position if missing (urgency from `vacant_since` age) and pools the employee (Admin; 201 new, 200 already there) |
+| `GET`  | `/job-positions/{id}/qualifications` | The position's qualifications (Admin; `?archived`) |
+| `POST` | `/job-positions/{id}/qualifications` | Add a qualification (Admin) |
+| `PUT`  | `/position-qualifications/{id}` | Update a qualification (Admin) |
+| `POST` | `/position-qualifications/{id}/archive` / `restore` | Archive/restore a qualification (Admin) |
 | `GET`  | `/employees` | List employees |
 | `POST` | `/employees` | Create employee |
 | `GET`  | `/employees/{id}` | Get employee |
 | `PUT`  | `/employees/{id}` | Update employee |
 | `POST` | `/employees/{id}/archive` | Archive employee — also deactivates the linked login (Admin; body may carry `reason`) |
 | `POST` | `/employees/{id}/restore` | Restore employee and reactivate the login (Admin only) |
+
+**Vacancies and qualifications.** A position carries `headcount`, `vacancies`, `vacant_since`, `education_requirement` and `experience_years_required`; it is *vacant* when `vacancies > 0` (`is_vacant`). `position_qualifications` rows have a `type` (`competency` | `skill` | `training` | `certification` | `education` | `experience` | `other`), the matching ref (`competency_id`/`skill_id`/`training_id` as required by type), `min_level` 1–5 for competency/skill, `is_required` and `weight` 1–5. The qualified-employees list scores every active employee through `PositionFitService`: each item is `met`, `unmet` or `manual_check` (education/other — nothing on the employee to check against); `required_met`/`required_total` is the "Meets requirements (n/m)" number and `fit_percent` the weighted score over auto-checkable items. Manual-check items are excluded from that denominator but counted in `manual_checks` for human review.
 
 ## Goals & KPIs
 
@@ -348,7 +357,8 @@ One engine for trainings and courses: an exam's `examinable` is a `training` or 
 | `POST` | `/successors/candidate` | Add candidate |
 | `GET`  | `/successors/{id}` | Get successor |
 | `PUT`  | `/successors/{id}` | Update successor |
-| `PUT`  | `/successors/{id}/readiness` | Update readiness |
+| `PUT`  | `/successors/{id}/readiness` | Update readiness (Admin; picking a level different from `basis.level` needs `override_reason`, matching clears it) |
+| `POST` | `/successors/{id}/recalculate-readiness` | Compute and store the readiness basis (Admin) |
 | `POST` | `/successors/{id}/archive` | Archive a candidate row (Admin; body may carry `reason`) |
 | `POST` | `/successors/{id}/restore` | Restore a candidate row (Admin only) |
 | `DELETE` | `/successors/candidate/{id}` | Remove candidate (archives the pool row; restorable) |
@@ -358,6 +368,22 @@ One engine for trainings and courses: an exam's `examinable` is a `training` or 
 | `PUT`  | `/career-plans/{id}` | Update career plan |
 | `POST` | `/career-plans/{id}/archive` | Archive career plan (Admin; body may carry `reason`) |
 | `POST` | `/career-plans/{id}/restore` | Restore career plan (Admin only) |
+
+**Readiness basis.** `recalculate-readiness` stores a transparent `basis` JSON on the pool row (`basis_calculated_at` alongside): `score` 0–100 from four weighted parts — competency fit vs the position's qualifications 40 % (`PositionFitService`), performance 25 % (goal progress + KPI attainment via `AiEngineService`, 50 when unassessed), workforce reliability 20 % (last 12 months of `workforce_records`: attendance rate 60 % of the part, tardiness 25 %, unexcused absences 15 %) and tenure/experience vs the requirement 15 % — plus the suggested `level` (≥ 80 `ready`, 60–79 `high_potential`, else `not_ready`). With no HR2 records the workforce part scores null, `partial` is true and `coverage` reports 80. An Admin choosing a different level stores `override_reason` and the row shows as overridden until the level matches the suggestion again.
+
+## Integrations (HR2)
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`  | `/integration-clients` | List integration clients (Admin; token hash is never returned) |
+| `POST` | `/integration-clients` | Create a client `{name, system_code}` — the `pdms_…` bearer token appears once in the response (Admin) |
+| `PUT`  | `/integration-clients/{id}` | Update `{is_active, abilities?}` — deactivation keeps the audit trail (Admin) |
+| `GET`  | `/workforce-records` | Paginated records, filters `employee_id`, `period_from`, `period_to`, `source` (Admin) |
+| `POST` | `/workforce-records/import/preview` | Multipart CSV `file` → `{summary, rows[{line,data,errors}]}` with nothing written (Admin) |
+| `POST` | `/workforce-records/import` | Same file → `{imported, skipped[{line,reason}]}`; dedup on employee+period+`csv_import` (Admin) |
+| `POST` | `/integrations/hr2/workforce-records` | **Not a user route** — `Authorization: Bearer pdms_<token>`, ability `workforce:write`, 120/min, outside `auth:sanctum`. Body `{records[…]}` keyed by `employee_code`; each row validated independently → `{accepted, rejected[{row,reason}]}`; idempotent upsert on employee+period+`hr2_api`. Contract: `docs/INTEGRATION-HR2.md` |
+
+`workforce_records` carries `scheduled_days`, `days_present`, `days_absent`, `late_count`, `total_late_minutes`, `overtime_hours`, `leave_days`, `unexcused_absences`, `disciplinary_actions`, a server-computed `attendance_rate`, `source` (`hr2_api` | `csv_import` | `manual` | `demo`), `external_ref`, `received_at` and the original `raw` row.
 
 ## AI & analytics
 

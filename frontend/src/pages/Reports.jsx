@@ -68,6 +68,17 @@ const barOptions = {
   },
 }
 
+// Grouped bars (headcount vs vacancies) keep the dataset legend visible.
+const groupedBarOptions = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+  scales: {
+    x: { ticks: { font: { size: 11 } }, grid: { display: false } },
+    y: { beginAtZero: true, ticks: { precision: 0, font: { size: 11 } }, grid: { color: '#f1f5f9' } },
+  },
+}
+
 const typeColors = {
   goal: 'bg-blue-50 text-blue-600',
   performance_review: 'bg-purple-50 text-purple-600',
@@ -183,6 +194,7 @@ export default function Reports() {
   const successionReadiness = charts?.succession_readiness || []
   const enrollmentStats = charts?.enrollment_stats || []
   const perfDist = charts?.performance_distribution || []
+  const positionsVacancies = asList(charts?.positions_vacancies)
 
   const recByStatusArr = Object.entries(recByStatus).map(([name, value]) => ({ name, value }))
   const trainingByStatusArr = Object.entries(trainingByStatus).map(([name, value]) => ({ name, value }))
@@ -223,6 +235,13 @@ export default function Reports() {
       ...chart('Course enrollment status', enrollmentStats),
       ...chart('Succession readiness', successionReadiness),
       ...chart('Performance score distribution', perfDist),
+      ...positionsVacancies.flatMap((item) => {
+        const label = item.label ?? item.title ?? item.name ?? `#${item.id}`
+        return [
+          ['Positions and vacancies', `${label} — headcount`, item.headcount ?? 0, ''],
+          ['Positions and vacancies', `${label} — vacancies`, item.vacancies ?? 0, ''],
+        ]
+      }),
       ...activities.map((item) => [
         'Recent activity',
         `${typeLabels[item.type] || item.type}: ${item.description}`,
@@ -404,6 +423,21 @@ export default function Reports() {
 
               <ChartCard title="Performance Score Distribution">
                 {chartsLoading || perfDist.every((d) => d.value === 0) ? <EmptyChart /> : <Bar data={toBarData(perfDist, '#2563eb')} options={barOptions} />}
+              </ChartCard>
+
+              <ChartCard title="Positions and Vacancies">
+                {chartsLoading || positionsVacancies.length === 0 ? <EmptyChart /> : (
+                  <Bar
+                    data={{
+                      labels: positionsVacancies.map((item) => item.label ?? item.title ?? item.name ?? `#${item.id}`),
+                      datasets: [
+                        { label: 'Headcount', data: positionsVacancies.map((item) => item.headcount ?? 0), backgroundColor: '#1e3a8a', borderRadius: 6, maxBarThickness: 50 },
+                        { label: 'Vacancies', data: positionsVacancies.map((item) => item.vacancies ?? 0), backgroundColor: '#ef4444', borderRadius: 6, maxBarThickness: 50 },
+                      ],
+                    }}
+                    options={groupedBarOptions}
+                  />
+                )}
               </ChartCard>
             </section>
 

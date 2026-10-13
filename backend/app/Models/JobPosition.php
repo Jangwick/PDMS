@@ -16,7 +16,32 @@ class JobPosition extends Model
         'level',
         'is_active',
         'sort_order',
+        'headcount',
+        'vacancies',
+        'vacant_since',
+        'education_requirement',
+        'experience_years_required',
     ];
+
+    protected $casts = [
+        'headcount' => 'integer',
+        'vacancies' => 'integer',
+        'vacant_since' => 'date',
+        'experience_years_required' => 'integer',
+    ];
+
+    protected $appends = ['is_vacant'];
+
+    /** Panel item 8: a position is vacant while it has open seats. */
+    public function getIsVacantAttribute(): bool
+    {
+        return (int) $this->vacancies > 0;
+    }
+
+    public function qualifications()
+    {
+        return $this->hasMany(PositionQualification::class);
+    }
 
     public function department()
     {

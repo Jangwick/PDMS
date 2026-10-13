@@ -17,6 +17,14 @@ class SuccessorPool extends Model
         'status',
         'notes',
         'added_by',
+        'basis',
+        'basis_calculated_at',
+        'override_reason',
+    ];
+
+    protected $casts = [
+        'basis' => 'array',
+        'basis_calculated_at' => 'datetime',
     ];
 
     public function successionPosition()

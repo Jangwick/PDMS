@@ -51,6 +51,7 @@ The `endpoint=<endpoint-id>$` prefix in the password is the Neon workaround for 
 | Trainers & exams | `trainer_profiles`, `exams`, `exam_questions`, `exam_attempts` |
 | Recognition | `recognition_categories`, `badges`, `recognitions`, `points` |
 | Succession | `succession_positions`, `successor_pools`, `career_development_plans` |
+| Vacancies & HR2 | `position_qualifications`, `workforce_records`, `integration_clients` |
 | AI | `ai_scores`, `recommendations` |
 | System | `notifications`, `audit_logs` |
 
@@ -88,6 +89,11 @@ The `endpoint=<endpoint-id>$` prefix in the password is the Neon workaround for 
 - `exams` → polymorphic `examinable` → `trainings` | `courses`
 - `exam_questions` → `exams` — 4 types, `options`/`correct` JSON, `sort_order`
 - `exam_attempts` → `exams`, `employees`, `users` (`graded_by`) — `answers` JSON incl. `_order` (shuffled question order) and `_marks` (human marks); `status` in_progress → submitted → graded
+- `job_positions` carries staffing: `headcount`, `vacancies` (>0 = vacant), `vacant_since`, `education_requirement`, `experience_years_required`
+- `position_qualifications` → `job_positions` + nullable `competency_id`/`skill_id`/`training_id` per `type` — `min_level`, `is_required`, `weight`; archivable
+- `workforce_records` → `employees` — monthly HR2 figures (presence/lateness/leave/overtime/disciplinary), `source` hr2_api|csv_import|manual|demo, dedup unique `(employee_id, period_start, period_end, source)`, `raw` keeps the submitted row
+- `integration_clients` — external systems' credentials: `token_hash` (never the token), `abilities` JSON, `is_active`, `last_used_at`
+- `successor_pools` also carries `basis` JSON (the calculated readiness breakdown), `basis_calculated_at`, `override_reason`
 - `succession_positions` → `job_positions`
 - `successor_pools` → `succession_positions`, `employees`
 - `career_development_plans` → `employees`, `job_positions`
@@ -124,6 +130,8 @@ Current seeders:
 - `SkillSeeder` — seeds 3–4 skills under every competency; idempotent
 - `TrainerDemoSeeder` — `trainer.one@example.com` (Trainer role) with a profile, linked employee and one assigned training + course; idempotent
 - `ExamDemoSeeder` — one published 5-question demo exam on the demo training; idempotent
+- `VacancyDemoSeeder` — two vacant positions with qualification rows; idempotent
+- `WorkforceDemoSeeder` — 12 monthly `demo`-source workforce records per demo employee; idempotent
 
 ## Migration to Neon
 

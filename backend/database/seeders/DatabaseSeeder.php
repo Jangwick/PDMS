@@ -39,6 +39,10 @@ class DatabaseSeeder extends Seeder
             ExamDemoSeeder::class,
             // Seeding runs without model events, so this also calculates the sourced KPIs.
             KpiDemoSeeder::class,
+            // Vacant positions + qualification lists; needs competencies, skills and trainings seeded.
+            VacancyDemoSeeder::class,
+            // 12 months of demo HR2 figures per @example.com employee (Phase 5).
+            WorkforceDemoSeeder::class,
         ]);
     }
 }
