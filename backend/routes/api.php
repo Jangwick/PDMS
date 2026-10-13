@@ -12,6 +12,7 @@ use App\Http\Controllers\CompetencyProfileController;
 use App\Http\Controllers\CourseController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeController;
+use App\Http\Controllers\EmployeeSkillController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\GoalController;
 use App\Http\Controllers\JobPositionController;
@@ -23,6 +24,7 @@ use App\Http\Controllers\PerformanceReviewController;
 use App\Http\Controllers\RecognitionController;
 use App\Http\Controllers\RecognitionCategoryController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SkillController;
 use App\Http\Controllers\SuccessionPositionController;
 use App\Http\Controllers\SuccessorController;
 use App\Http\Controllers\TrainingController;
@@ -128,6 +130,17 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/competency-profiles/{id}/archive', [CompetencyProfileController::class, 'archive']);
     Route::post('/competency-profiles/{id}/restore', [CompetencyProfileController::class, 'restore']);
     Route::apiResource('competency-profiles', CompetencyProfileController::class)->except(['index', 'destroy']);
+
+    // Skills (under competencies) and per-employee skill assessments
+    Route::get('/skills', [SkillController::class, 'index'])->middleware('cache.api:60');
+    Route::post('/skills/{id}/archive', [SkillController::class, 'archive']);
+    Route::post('/skills/{id}/restore', [SkillController::class, 'restore']);
+    Route::apiResource('skills', SkillController::class)->except(['index', 'destroy']);
+
+    Route::get('/employee-skills', [EmployeeSkillController::class, 'index']);
+    Route::post('/employee-skills/{id}/archive', [EmployeeSkillController::class, 'archive']);
+    Route::post('/employee-skills/{id}/restore', [EmployeeSkillController::class, 'restore']);
+    Route::apiResource('employee-skills', EmployeeSkillController::class)->except(['index', 'destroy']);
 
     // Goals
     Route::post('/goals/{goal}/updates', [GoalController::class, 'addUpdate']);

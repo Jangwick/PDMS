@@ -2,6 +2,10 @@ import { competencyStatuses } from '../../lib/competencies'
 
 export default function CompetencyCard({ competency, canManage, onEdit, onDelete, onRestore }) {
   const status = competency.is_active ? competencyStatuses.active : competencyStatuses.inactive
+  const criteriaRows = Array.isArray(competency.level_criteria) ? competency.level_criteria : []
+  const levelsText = criteriaRows.length
+    ? criteriaRows.map((row) => row.label).join(' · ')
+    : competency.proficiency_levels?.join(' · ') || 'Default 5-level scale'
 
   return (
     <article className="flex h-full flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
@@ -68,14 +72,35 @@ export default function CompetencyCard({ competency, canManage, onEdit, onDelete
         </div>
         <div>
           <p className="font-medium text-slate-400">Levels</p>
-          <p className="mt-1 truncate font-semibold text-slate-700">{competency.proficiency_levels?.length || 0}</p>
+          <p className="mt-1 truncate font-semibold text-slate-700">{criteriaRows.length || competency.proficiency_levels?.length || 0}</p>
         </div>
       </div>
 
       <div className="mt-auto pt-4">
-        <p className="text-xs text-slate-400">
-          {competency.proficiency_levels?.join(' · ') || 'Default 5-level scale'}
-        </p>
+        <p className="text-xs text-slate-400">{levelsText}</p>
+        {criteriaRows.length > 0 && (
+          <details className="mt-2">
+            <summary className="cursor-pointer text-xs font-semibold text-brand-blue">Level criteria</summary>
+            <table className="mt-2 w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <th className="pb-1.5 pr-2">Level</th>
+                  <th className="pb-1.5 pr-2">Label</th>
+                  <th className="pb-1.5">Criteria</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {criteriaRows.map((row) => (
+                  <tr key={row.level}>
+                    <td className="py-1.5 pr-2 font-semibold text-slate-700">{row.level}</td>
+                    <td className="py-1.5 pr-2 text-slate-600">{row.label}</td>
+                    <td className="py-1.5 text-slate-500">{row.criteria}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        )}
       </div>
     </article>
   )

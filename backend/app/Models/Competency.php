@@ -25,6 +25,16 @@ class Competency extends Model
         return $this->belongsTo(CompetencyCategory::class, 'competency_category_id');
     }
 
+    public function levelCriteria()
+    {
+        return $this->hasMany(CompetencyLevelCriteria::class)->orderBy('level');
+    }
+
+    public function skills()
+    {
+        return $this->hasMany(Skill::class);
+    }
+
     public function employeeCompetencies()
     {
         return $this->hasMany(EmployeeCompetency::class);

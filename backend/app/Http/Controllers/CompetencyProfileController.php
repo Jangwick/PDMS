@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\HandlesArchive;
+use App\Models\CompetencyLevelCriteria;
 use App\Models\Employee;
 use App\Models\EmployeeCompetency;
 use App\Services\NotificationService;
@@ -74,10 +75,12 @@ class CompetencyProfileController extends Controller
             'competency_id' => 'required|exists:competencies,id',
             'proficiency_level' => 'required|integer|min:1|max:5',
             'assessed_at' => 'nullable|date',
-            'notes' => 'nullable|string',
+            'notes' => 'required|string|min:10',
+            'suggested_level' => 'nullable|integer|min:1|max:5',
         ]);
 
         $validated['assessed_by'] = Auth::id();
+        $validated['criteria_version'] = $this->criteriaVersion((int) $validated['competency_id'], (int) $validated['proficiency_level']);
 
         $competency = EmployeeCompetency::create($validated);
 
@@ -98,7 +101,8 @@ class CompetencyProfileController extends Controller
         $validated = $request->validate([
             'proficiency_level' => 'sometimes|integer|min:1|max:5',
             'assessed_at' => 'nullable|date',
-            'notes' => 'nullable|string',
+            'notes' => 'sometimes|string|min:10',
+            'suggested_level' => 'nullable|integer|min:1|max:5',
         ]);
 
         if (! empty($validated)) {
@@ -109,6 +113,7 @@ class CompetencyProfileController extends Controller
         if (isset($validated['proficiency_level']) && (int) $validated['proficiency_level'] !== $competencyProfile->proficiency_level) {
             $competencyProfile->certified_at = null;
             $competencyProfile->certified_by = null;
+            $validated['criteria_version'] = $this->criteriaVersion($competencyProfile->competency_id, (int) $validated['proficiency_level']);
         }
 
         $competencyProfile->update($validated);
@@ -173,12 +178,15 @@ class CompetencyProfileController extends Controller
 
         $competencyProfile->load(['employee.user', 'competency.category', 'certifier']);
 
+        $levelCriteria = $this->levelCriteria($competencyProfile->competency_id, $competencyProfile->proficiency_level);
+
         return response()->json([
             'certificate_number' => sprintf('AN-C-%s-%06d', $competencyProfile->certified_at->format('Y'), $competencyProfile->id),
             'employee_name' => $competencyProfile->employee?->user?->name,
             'course_title' => $competencyProfile->competency?->name,
             'course_category' => $competencyProfile->competency?->category?->name,
             'proficiency_level' => $competencyProfile->proficiency_level,
+            'level_criteria' => $levelCriteria?->only(['level', 'label', 'criteria']),
             'certified_by' => $competencyProfile->certifier?->name,
             'completed_at' => $competencyProfile->certified_at,
         ]);
@@ -194,6 +202,23 @@ class CompetencyProfileController extends Controller
         )->with(['competency.category', 'assessor'])->paginate(20);
 
         return response()->json($competencies);
+    }
+
+    /**
+     * The criteria row for one level of a competency — what the assessor was shown.
+     */
+    private function levelCriteria(int $competencyId, int $level): ?CompetencyLevelCriteria
+    {
+        return CompetencyLevelCriteria::where('competency_id', $competencyId)->where('level', $level)->first();
+    }
+
+    /**
+     * Fingerprint of the criteria text shown at assessment time, so editing it
+     * later does not rewrite what the assessment meant.
+     */
+    private function criteriaVersion(int $competencyId, int $level): string
+    {
+        return hash('sha256', $competencyId.':'.$level.':'.($this->levelCriteria($competencyId, $level)?->criteria ?? ''));
     }
 
     private function summary(Builder $query): array

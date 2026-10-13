@@ -1,4 +1,7 @@
-import { proficiencyLevels } from '../../lib/competencies'
+import { useEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../../lib/api'
+import { levelCriteria, levelLabel, proficiencyTone } from '../../lib/competencies'
 
 const fieldClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
 
@@ -26,6 +29,28 @@ export default function CompetencyProfileForm({
   onCancel,
 }) {
   const update = (field) => (event) => setForm({ ...form, [field]: event.target.value })
+
+  const selectedCompetency = competencies?.find((comp) => String(comp.id) === String(form.competency_id))
+
+  // The employee's rated skills under the picked competency drive the level suggestion.
+  const { data: employeeSkills } = useQuery({
+    queryKey: ['employee-skills', 'suggestion', form.employee_id, form.competency_id],
+    queryFn: async () =>
+      (await api.get(`/employee-skills?employee_id=${form.employee_id}&competency_id=${form.competency_id}&archived=0&per_page=100`)).data,
+    enabled: Boolean(form.employee_id && form.competency_id),
+  })
+
+  const skillRows = Array.isArray(employeeSkills?.data) ? employeeSkills.data : Array.isArray(employeeSkills) ? employeeSkills : []
+  const suggestedLevel = skillRows.length
+    ? Math.round(skillRows.reduce((total, row) => total + (Number(row.level) || 0), 0) / skillRows.length)
+    : null
+
+  // Mirror the suggestion into the form so the page can send it on submit.
+  useEffect(() => {
+    setForm((current) => (current.suggested_level === suggestedLevel ? current : { ...current, suggested_level: suggestedLevel }))
+  }, [suggestedLevel, setForm])
+
+  const pickedCriteria = form.proficiency_level ? levelCriteria(selectedCompetency, form.proficiency_level) : ''
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
@@ -80,12 +105,18 @@ export default function CompetencyProfileForm({
             className={fieldClass}
           >
             <option value="">Select level</option>
-            {Object.entries(proficiencyLevels).map(([level, option]) => (
+            {[1, 2, 3, 4, 5].map((level) => (
               <option key={level} value={level}>
-                {level} - {option.label}
+                {level} – {levelLabel(selectedCompetency, level)}
               </option>
             ))}
           </select>
+          {pickedCriteria && (
+            <p aria-live="polite" className="mt-2 rounded-lg border border-blue-100 bg-blue-50/70 p-3 text-xs leading-5 text-slate-600">
+              <span className="font-semibold text-slate-700">Level {form.proficiency_level} criteria — </span>
+              {pickedCriteria}
+            </p>
+          )}
         </Field>
 
         <Field label="Assessed at" htmlFor="profile-assessed">
@@ -99,13 +130,36 @@ export default function CompetencyProfileForm({
         </Field>
       </div>
 
-      <Field label="Notes" htmlFor="profile-notes">
+      {form.employee_id && form.competency_id && skillRows.length > 0 && (
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Skill ratings for this competency</p>
+          <ul className="mt-2 space-y-1.5">
+            {skillRows.map((row) => (
+              <li key={row.id} className="flex items-center justify-between gap-3">
+                <span className="truncate text-sm font-medium text-slate-700">{row.skill?.name || `Skill #${row.skill_id}`}</span>
+                <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-semibold ${proficiencyTone(row.level)}`}>
+                  {row.level} – {levelLabel(selectedCompetency, row.level)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {suggestedLevel && (
+            <p className="mt-3 border-t border-slate-200 pt-2 text-xs font-semibold text-slate-600">
+              Suggested: {suggestedLevel} – {levelLabel(selectedCompetency, suggestedLevel)}
+            </p>
+          )}
+        </div>
+      )}
+
+      <Field label="Evidence" htmlFor="profile-notes" hint="Describe the observed evidence (min 10 characters).">
         <textarea
           id="profile-notes"
+          required
+          minLength={10}
           rows="3"
           value={form.notes}
           onChange={update('notes')}
-          placeholder="Observations and evidence for this assessment"
+          placeholder="Observed evidence for this assessment"
           className={fieldClass}
         />
       </Field>

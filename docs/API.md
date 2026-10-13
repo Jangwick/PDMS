@@ -164,14 +164,25 @@ Row-level rules are enforced in the controllers, not in the database: the API co
 | `PUT`  | `/competency-categories/{id}` | Update category |
 | `POST` | `/competency-categories/{id}/archive` | Archive category (Admin; body may carry `reason`) |
 | `POST` | `/competency-categories/{id}/restore` | Restore category (Admin only) |
-| `GET`  | `/competencies` | List competencies |
-| `POST` | `/competencies` | Create competency |
+| `GET`  | `/competencies` | List competencies (includes `level_criteria`) |
+| `POST` | `/competencies` | Create competency — optional `criteria[]` rows `{level, label, criteria, evidence_examples}`; activating requires all 5 non-empty |
 | `GET`  | `/competencies/{id}` | Get competency |
-| `PUT`  | `/competencies/{id}` | Update competency |
+| `PUT`  | `/competencies/{id}` | Update competency — `criteria[]` upserts by level, never duplicates |
 | `POST` | `/competencies/{id}/archive` | Archive competency (Admin; body may carry `reason`) |
 | `POST` | `/competencies/{id}/restore` | Restore competency (Admin only) |
+| `GET`  | `/skills` | List skills — `?competency_id`, `?is_active`, `?search`, `?archived` |
+| `POST` | `/skills` | Create skill under a competency (Admin) |
+| `GET`  | `/skills/{id}` | Get skill |
+| `PUT`  | `/skills/{id}` | Update skill (Admin) |
+| `POST` | `/skills/{id}/archive` | Archive skill (Admin; body may carry `reason`) |
+| `POST` | `/skills/{id}/restore` | Restore skill (Admin only) |
+| `GET`  | `/employee-skills` | List skill assessments — `?employee_id`, `?skill_id`, `?competency_id`, `?archived` (Admin sees all; employee sees own) |
+| `POST` | `/employee-skills` | Assess an employee skill — `level` 1–5, `evidence` required min 10 (Admin) |
+| `PUT`  | `/employee-skills/{id}` | Update assessment (Admin) |
+| `POST` | `/employee-skills/{id}/archive` | Archive assessment (Admin; body may carry `reason`) |
+| `POST` | `/employee-skills/{id}/restore` | Restore assessment (Admin only) |
 | `GET`  | `/competency-profiles` | List competency profiles |
-| `POST` | `/competency-profiles` | Create profile |
+| `POST` | `/competency-profiles` | Create profile — `notes` is the required evidence (min 10 chars); `suggested_level` optional |
 | `GET`  | `/competency-profiles/{id}` | Get profile |
 | `GET`  | `/competency-profiles/employee/{id}` | Profile for employee |
 | `PUT`  | `/competency-profiles/{id}` | Update profile |
@@ -181,7 +192,9 @@ Row-level rules are enforced in the controllers, not in the database: the API co
 | `DELETE` | `/competency-profiles/{id}/certificate` | Revoke the certificate (Admin only) |
 | `GET`  | `/competency-profiles/{id}/certificate` | Certificate data (the assessed employee or Admin only; 404 until granted) |
 
-**Certificates of competency.** An Admin may grant one for an assessment at proficiency level 4 (Advanced) or 5 (Expert); it is never automatic. The grant is stored on the assessment (`certified_at`, `certified_by`), the employee is notified, and changing the assessment's level clears it so it has to be granted again. The number is `AN-C-<year certified>-<assessment id, 6 digits>` and the printable page is the frontend route `/certificates/competency/{assessmentId}`.
+**Certificates of competency.** An Admin may grant one for an assessment at proficiency level 4 (Advanced) or 5 (Expert); it is never automatic. The grant is stored on the assessment (`certified_at`, `certified_by`), the employee is notified, and changing the assessment's level clears it so it has to be granted again. The number is `AN-C-<year certified>-<assessment id, 6 digits>` and the printable page is the frontend route `/certificates/competency/{assessmentId}`. The certificate payload includes `level_criteria` — the criteria row for the certified level — so the printed page shows what the level means.
+
+**Competency assessments.** `notes` on a profile create/update is the written evidence for the assessed level and is required (min 10 chars). Each save stamps `criteria_version` (a hash of the competency's current criteria) so later criteria edits do not rewrite assessment history. `suggested_level` — normally the rounded average of the employee's skill levels for that competency — may be submitted alongside the chosen `level`; the difference between the two is preserved.
 
 ## Learning
 

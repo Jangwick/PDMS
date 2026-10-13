@@ -145,6 +145,13 @@ export default function Certificate({ kind = 'course' }) {
           <p className="mt-[1.8cqw] text-[1.3cqw] text-slate-500">{phrase}</p>
           <p className="mt-[0.7cqw] text-[2.4cqw] font-bold leading-tight text-slate-900">{certificate.course_title}</p>
           {details && <p className="mt-[0.6cqw] text-[1.15cqw] text-slate-500">{details}</p>}
+          {certificate.level_criteria?.criteria && (
+            <p className="mt-[0.7cqw] max-w-[68cqw] text-[1.05cqw] leading-normal text-slate-500">
+              <span className="font-semibold uppercase tracking-[0.2em] text-slate-400">Criteria met · </span>
+              <span className="font-semibold text-slate-700">{certificate.level_criteria.label}:</span>{' '}
+              {certificate.level_criteria.criteria}
+            </p>
+          )}
 
           <div className="mt-auto grid w-full grid-cols-3 items-end gap-[3cqw]">
             <div>

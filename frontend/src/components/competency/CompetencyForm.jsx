@@ -1,4 +1,8 @@
+import { standardLevelLabels } from '../../lib/competencies'
+
 const fieldClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
+
+const CUSTOM_LABEL = '__custom__'
 
 function Field({ label, htmlFor, hint, children }) {
   return (
@@ -9,6 +13,89 @@ function Field({ label, htmlFor, hint, children }) {
       {children}
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>
+  )
+}
+
+// One row of the level editor: a label (standard pick or custom text), the
+// observable-behaviors criteria and optional evidence examples.
+function LevelRow({ row, onChange }) {
+  return (
+    <section className="rounded-lg border border-slate-200 bg-slate-50/60 p-3" aria-label={`Level ${row.level} criteria`}>
+      <div className="flex items-center gap-2">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-dark text-xs font-bold text-white" aria-hidden="true">
+          {row.level}
+        </span>
+        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Level {row.level}</span>
+      </div>
+
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor={`level-${row.level}-label`} className="text-xs font-semibold text-slate-700">
+            Label
+          </label>
+          <select
+            id={`level-${row.level}-label`}
+            value={row.customLabel ? CUSTOM_LABEL : row.label}
+            onChange={(event) =>
+              onChange(row.level, event.target.value === CUSTOM_LABEL
+                ? { customLabel: true, label: standardLevelLabels.includes(row.label) ? '' : row.label }
+                : { customLabel: false, label: event.target.value })
+            }
+            className={fieldClass}
+          >
+            {standardLevelLabels.map((label) => (
+              <option key={label} value={label}>{label}</option>
+            ))}
+            <option value={CUSTOM_LABEL}>Other…</option>
+          </select>
+        </div>
+        {row.customLabel && (
+          <div>
+            <label htmlFor={`level-${row.level}-custom`} className="text-xs font-semibold text-slate-700">
+              Custom label
+            </label>
+            <input
+              id={`level-${row.level}-custom`}
+              required
+              maxLength={100}
+              value={row.label}
+              onChange={(event) => onChange(row.level, { label: event.target.value })}
+              placeholder="Custom level label"
+              className={fieldClass}
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="mt-3">
+        <label htmlFor={`level-${row.level}-criteria`} className="text-xs font-semibold text-slate-700">
+          Criteria
+        </label>
+        <textarea
+          id={`level-${row.level}-criteria`}
+          required
+          rows="2"
+          value={row.criteria}
+          onChange={(event) => onChange(row.level, { criteria: event.target.value })}
+          placeholder="Describe the observable behaviors that earn this level"
+          className={fieldClass}
+        />
+      </div>
+
+      <div className="mt-3">
+        <label htmlFor={`level-${row.level}-evidence`} className="text-xs font-semibold text-slate-700">
+          Evidence examples <span className="font-normal text-slate-400">(optional)</span>
+        </label>
+        <textarea
+          id={`level-${row.level}-evidence`}
+          rows="2"
+          value={row.evidence_examples}
+          onChange={(event) => onChange(row.level, { evidence_examples: event.target.value })}
+          placeholder="Examples of proof a reviewer would accept"
+          className={fieldClass}
+        />
+      </div>
+    </section>
   )
 }
 
@@ -24,6 +111,9 @@ export default function CompetencyForm({
 }) {
   const update = (field) => (event) =>
     setForm({ ...form, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
+
+  const updateRow = (level, patch) =>
+    setForm({ ...form, criteria: (form.criteria || []).map((row) => (row.level === level ? { ...row, ...patch } : row)) })
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
@@ -88,28 +178,17 @@ export default function CompetencyForm({
         />
       </Field>
 
-      <Field
-        label="Proficiency levels"
-        htmlFor="competency-levels"
-        hint="Labels for each level, comma-separated. Leave blank to use the default 5-level scale."
-      >
-        <input
-          id="competency-levels"
-          type="text"
-          value={Array.isArray(form.proficiency_levels) ? form.proficiency_levels.join(', ') : form.proficiency_levels}
-          onChange={(event) =>
-            setForm({
-              ...form,
-              proficiency_levels: event.target.value
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean),
-            })
-          }
-          placeholder="Beginner, Intermediate, Advanced"
-          className={fieldClass}
-        />
-      </Field>
+      <fieldset className="rounded-lg border border-slate-200 p-4">
+        <legend className="px-1 text-xs font-semibold text-slate-700">Level criteria</legend>
+        <p className="text-xs text-slate-500">
+          What someone must demonstrably do to earn each level. All five criteria are required before the competency can be active.
+        </p>
+        <div className="mt-4 space-y-4">
+          {(form.criteria || []).map((row) => (
+            <LevelRow key={row.level} row={row} onChange={updateRow} />
+          ))}
+        </div>
+      </fieldset>
 
       <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
         <button

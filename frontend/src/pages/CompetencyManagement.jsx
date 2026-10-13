@@ -11,9 +11,10 @@ import CompetencyCategoryCard from '../components/competency/CompetencyCategoryC
 import CompetencyCategoryForm from '../components/competency/CompetencyCategoryForm'
 import CompetencyProfileCard from '../components/competency/CompetencyProfileCard'
 import CompetencyProfileForm from '../components/competency/CompetencyProfileForm'
+import SkillsPanel from '../components/competency/SkillsPanel'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
-import { competencyStatuses, proficiencyLevels } from '../lib/competencies'
+import { competencyStatuses, levelCriteriaRows, proficiencyLevels } from '../lib/competencies'
 
 function asList(value) {
   if (Array.isArray(value)) return value
@@ -48,7 +49,7 @@ const initialCompetencyForm = {
   competency_category_id: '',
   name: '',
   description: '',
-  proficiency_levels: [],
+  criteria: levelCriteriaRows(),
   is_active: true,
 }
 
@@ -63,6 +64,7 @@ const initialProfileForm = {
   proficiency_level: '',
   assessed_at: '',
   notes: '',
+  suggested_level: null,
 }
 
 const emptyCompetencyFilters = { competency_category_id: '', is_active: '' }
@@ -312,7 +314,7 @@ export default function CompetencyManagement() {
       competency_category_id: comp.competency_category_id,
       name: comp.name,
       description: comp.description || '',
-      proficiency_levels: comp.proficiency_levels || [],
+      criteria: levelCriteriaRows(comp),
       is_active: comp.is_active,
     })
     setEditingCompetencyId(comp.id)
@@ -334,6 +336,7 @@ export default function CompetencyManagement() {
       proficiency_level: profile.proficiency_level?.toString() || '',
       assessed_at: profile.assessed_at ? String(profile.assessed_at).slice(0, 10) : '',
       notes: profile.notes || '',
+      suggested_level: profile.suggested_level ?? null,
     })
     setEditingProfileId(profile.id)
     setProfileError('')
@@ -343,7 +346,24 @@ export default function CompetencyManagement() {
   const submitCompetency = (event) => {
     event.preventDefault()
     setCompetencyError('')
-    const payload = { ...competencyForm, competency_category_id: Number(competencyForm.competency_category_id) }
+    // An active competency needs all five criteria filled in; the server
+    // validates this too — this check just saves the round trip.
+    if (competencyForm.is_active && competencyForm.criteria.some((row) => !String(row.criteria || '').trim())) {
+      setCompetencyError('Fill in all five criteria before activating.')
+      return
+    }
+    const payload = {
+      competency_category_id: Number(competencyForm.competency_category_id),
+      name: competencyForm.name,
+      description: competencyForm.description,
+      is_active: competencyForm.is_active,
+      criteria: competencyForm.criteria.map((row) => ({
+        level: row.level,
+        label: row.label,
+        criteria: row.criteria,
+        evidence_examples: row.evidence_examples || null,
+      })),
+    }
     if (editingCompetencyId) updateCompetency.mutate({ id: editingCompetencyId, payload })
     else createCompetency.mutate(payload)
   }
@@ -358,11 +378,15 @@ export default function CompetencyManagement() {
   const submitProfile = (event) => {
     event.preventDefault()
     setProfileError('')
+    // suggested_level is only sent when the skill average produced one, so an
+    // update without skill rows never wipes a stored suggestion.
+    const { suggested_level, ...profilePayload } = profileForm
     const payload = {
-      ...profileForm,
+      ...profilePayload,
       employee_id: Number(profileForm.employee_id),
       competency_id: Number(profileForm.competency_id),
       proficiency_level: Number(profileForm.proficiency_level),
+      ...(suggested_level ? { suggested_level } : {}),
     }
     if (editingProfileId) updateProfile.mutate({ id: editingProfileId, payload })
     else createProfile.mutate(payload)
@@ -514,7 +538,7 @@ export default function CompetencyManagement() {
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Competency Management</h1>
             <p className="mt-1 text-sm text-slate-500">Define competency frameworks, categories, and employee proficiency assessments.</p>
           </div>
-          {canManage && (
+          {canManage && activeTab !== 'skills' && (
             <button
               type="button"
               onClick={handleAddClick}
@@ -534,7 +558,7 @@ export default function CompetencyManagement() {
         )}
 
         <div className="flex items-center gap-4 border-b border-slate-200">
-          {['competencies', 'categories', 'profiles'].map((tab) => (
+          {['competencies', 'categories', 'profiles', ...(canManage ? ['skills'] : [])].map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -549,6 +573,16 @@ export default function CompetencyManagement() {
           ))}
         </div>
 
+        {activeTab === 'skills' ? (
+          canManage && (
+            <SkillsPanel
+              showNotice={showNotice}
+              employees={employeeSelectList}
+              competencies={competencySelectList}
+            />
+          )
+        ) : (
+          <>
         <section className={`grid grid-cols-2 gap-3 ${activeTab === 'profiles' ? 'lg:grid-cols-4' : activeTab === 'categories' ? 'lg:grid-cols-2' : 'lg:grid-cols-3'}`} aria-label={`${active.label} summary`}>
           {active.summary.map((card) => (
             <SummaryCard key={card.label} label={card.label} value={card.value} icon={card.icon} tone={card.tone} loading={active.loading} />
@@ -636,7 +670,7 @@ export default function CompetencyManagement() {
                   >
                     <option value="">All levels</option>
                     {Object.entries(proficiencyLevels).map(([level, option]) => (
-                      <option key={level} value={level}>{level} - {option.label}</option>
+                      <option key={level} value={level}>{level} – {option.label}</option>
                     ))}
                   </select>
                 </>
@@ -728,6 +762,8 @@ export default function CompetencyManagement() {
             />
           </div>
         </section>
+          </>
+        )}
       </div>
 
       <Modal isOpen={competencyModal} onClose={resetCompetencyForm} title={editingCompetencyId ? 'Edit competency' : 'Create competency'}>

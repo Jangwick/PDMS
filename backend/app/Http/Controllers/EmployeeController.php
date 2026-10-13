@@ -88,6 +88,7 @@ class EmployeeController extends Controller
         // A colleague's profile is directory information; assessments are for the employee and Admins.
         if ($this->isAdmin($request) || $employee->id === $this->ownEmployeeId($request)) {
             $relations[] = 'competencies.competency.category';
+            $relations[] = 'skills.skill';
         }
 
         return response()->json([

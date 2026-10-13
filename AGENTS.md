@@ -34,6 +34,7 @@ npm run build
 - Laravel default users table + 40 PDMS migrations
 - Seeded with 4 roles, 10 users, 3 departments, 5 job positions, 10 employees, 5 competencies
 - Demo activity for the KPI tab (goal check-ins, lesson progress, attendance, assessments, KPI history, one automatic KPI per source): `php artisan db:seed --class=KpiDemoSeeder`. It only adds rows for the `@example.com` accounts and skips what already has data, so it is safe to run again and safe on the shared database.
+- Competencies have five `competency_level_criteria` rows (labels Beginner→Expert, observable criteria, optional evidence examples); a competency can't be active until all five are filled. `skills` sit under competencies and `employee_skills` rates an employee 1–5 per skill with required evidence — the rounded skill average feeds `employee_competencies.suggested_level`. `WorkEthicsSeeder` + `SkillSeeder` are idempotent (safe on the shared DB)
 - Course dates and daily session times are office clock times, read in `PDMS_TIMEZONE` (default `Asia/Manila`) to decide when a course has ended
 - KPIs can be sourced from Goals, Competency, Learning or Training (`Kpi::SOURCES`, `KpiCalculator`); AI notes use Gemini and need `PDMS_GEMINI_API_KEY` in `backend/.env` (see `docs/ADRs/ADR-005-llm-for-kpi-narrative.md`)
 - The other KPI AI features follow the same rule, numbers in PHP and wording from the model: the trend forecast (`KpiForecast`), KPI suggestions and the Admin question box (`KpiAdvisor`). A KPI's `direction` says whether higher or lower is better

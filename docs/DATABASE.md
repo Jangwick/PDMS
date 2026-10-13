@@ -45,7 +45,7 @@ The `endpoint=<endpoint-id>$` prefix in the password is the Neon workaround for 
 |---|---|
 | Organization | `departments`, `job_positions`, `employees` |
 | Performance | `goals`, `goal_assignees`, `goal_updates`, `kpis`, `kpi_measurements`, `performance_cycles`, `performance_reviews`, `review_assessors`, `feedbacks`, `performance_improvement_plans` |
-| Competencies | `competency_categories`, `competencies`, `employee_competencies` |
+| Competencies | `competency_categories`, `competencies`, `competency_level_criteria`, `employee_competencies`, `skills`, `employee_skills` |
 | Learning | `courses`, `course_modules`, `lessons`, `quizzes`, `enrollments`, `progress` |
 | Training | `trainings`, `training_sessions`, `attendance`, `evaluations` |
 | Recognition | `recognition_categories`, `badges`, `recognitions`, `points` |
@@ -69,7 +69,10 @@ The `endpoint=<endpoint-id>$` prefix in the password is the Neon workaround for 
 - `review_assessors` → `performance_reviews`, `users`
 - `feedbacks` → `performance_reviews`, `users` (from/to)
 - `competencies` → `competency_categories`
-- `employee_competencies` → `employees`, `competencies`, `users` (assessed_by)
+- `competency_level_criteria` → `competencies` — one row per level 1–5 (`label`, `criteria`, `evidence_examples`); a competency cannot be active until all five rows have non-empty criteria
+- `employee_competencies` → `employees`, `competencies`, `users` (assessed_by); `notes` is the required evidence, `suggested_level` keeps the skill-average hint, `criteria_version` is a hash of the criteria at assessment time
+- `skills` → `competencies`
+- `employee_skills` → `employees`, `skills`, `users` (assessed_by) — unique per employee/skill, level 1–5 with required evidence
 - `courses` → `users` (created_by)
 - `course_modules` → `courses`
 - `lessons` → `course_modules`
@@ -111,6 +114,8 @@ Current seeders:
 - `EmployeesSeeder`
 - `CompetencyCategoriesSeeder`
 - `CompetenciesSeeder`
+- `WorkEthicsSeeder` — adds the Work Ethics category and its six competencies with five criteria rows each; safe to run again, it never resets existing data
+- `SkillSeeder` — seeds 3–4 skills under every competency; idempotent
 
 ## Migration to Neon
 

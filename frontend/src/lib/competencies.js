@@ -28,3 +28,38 @@ export function proficiencyLevelsList(competency) {
   }
   return competency.proficiency_levels
 }
+
+// The five standard names offered by the criteria editor's label select.
+export const standardLevelLabels = Object.values(proficiencyLevels).map((option) => option.label)
+
+// The display label for one level of a competency: its criteria label when the
+// competency defines level criteria, else the standard scale name.
+export function levelLabel(competency, level) {
+  const row = competency?.level_criteria?.find((item) => Number(item.level) === Number(level))
+  return row?.label || proficiencyLevels[level]?.label || `Level ${level}`
+}
+
+// The criteria text for one level, when the competency defines it.
+export function levelCriteria(competency, level) {
+  return competency?.level_criteria?.find((item) => Number(item.level) === Number(level))?.criteria || ''
+}
+
+// Five editor rows for the competency form: the competency's own criteria when
+// present, else its legacy labels, else the standard scale. `customLabel` flags
+// rows whose label is not one of the standard names, so the form shows the
+// custom-label input instead of a picked option.
+export function levelCriteriaRows(competency) {
+  const criteria = Array.isArray(competency?.level_criteria) ? competency.level_criteria : []
+  const legacyLabels = Array.isArray(competency?.proficiency_levels) ? competency.proficiency_levels : []
+  return [1, 2, 3, 4, 5].map((level) => {
+    const row = criteria.find((item) => Number(item.level) === level)
+    const label = row?.label || legacyLabels[level - 1] || proficiencyLevels[level].label
+    return {
+      level,
+      label,
+      customLabel: Boolean(label) && !standardLevelLabels.includes(label),
+      criteria: row?.criteria ?? '',
+      evidence_examples: row?.evidence_examples ?? '',
+    }
+  })
+}

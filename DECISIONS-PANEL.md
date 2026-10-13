@@ -30,18 +30,34 @@ Decisions made while building the panel revisions (`docs/prompts/panel-revisions
 
 13. **Cache interplay verified, no change needed.** `CacheApiResponse` keys on `md5(fullUrl())` so `?archived=` variants are distinct cache entries; `FlushApiCacheOnWrite` bumps the version on every POST, so archive/restore invalidates lists immediately.
 
-## Phase 2 — Admin account security
+## Phase 2 â€” Admin account security
 
-14. **Admin OTP is unconditional, not a mode.** The spec says "whatever `PDMS_LOGIN_OTP` says" — `otpDestination()` checks `hasRole('Admin')` first and returns `otp_email ?: email`; the mode (`off|bound|all|admins`, default `admins`) then governs only non-admins. `'admins'` as a mode means "nobody else" since admins are already covered unconditionally.
+14. **Admin OTP is unconditional, not a mode.** The spec says "whatever `PDMS_LOGIN_OTP` says" â€” `otpDestination()` checks `hasRole('Admin')` first and returns `otp_email ?: email`; the mode (`off|bound|all|admins`, default `admins`) then governs only non-admins. `'admins'` as a mode means "nobody else" since admins are already covered unconditionally.
 
-15. **Email change reuses `LoginChallenge` with `purpose='email_change'`** rather than a new table — same 6-digit code, hashing, expiry, resend discipline. Challenges are scoped by `purpose` so a login code can't confirm an email change and vice versa; only the new address receives the code, and `pending_email` uniqueness is re-checked at confirm time (the address could be taken between request and confirm).
+15. **Email change reuses `LoginChallenge` with `purpose='email_change'`** rather than a new table â€” same 6-digit code, hashing, expiry, resend discipline. Challenges are scoped by `purpose` so a login code can't confirm an email change and vice versa; only the new address receives the code, and `pending_email` uniqueness is re-checked at confirm time (the address could be taken between request and confirm).
 
-16. **Token revocation is per-model `each->delete()`, never mass `tokens()->delete()`.** `PersonalAccessToken::findToken` caches lookups for 60s keyed by token hash, cleared only by the `deleted` model event — a mass delete fires no events and leaves tokens working for up to a minute. This is why every sign-out-others / reset path iterates models.
+16. **Token revocation is per-model `each->delete()`, never mass `tokens()->delete()`.** `PersonalAccessToken::findToken` caches lookups for 60s keyed by token hash, cleared only by the `deleted` model event â€” a mass delete fires no events and leaves tokens working for up to a minute. This is why every sign-out-others / reset path iterates models.
 
-17. **Admin-set passwords skip `confirmed` but keep the full policy.** `PasswordPolicy::rule($for, required:, confirmed:)` — admin creation/reset forms have no confirmation field; the policy itself (length, complexity, name/email, history) still applies. An Admin-provided password on `/users` create does NOT set `must_change_password` (only a generated temporary does); an Admin-set password through `PUT /employees/{id}` records history and revokes tokens.
+17. **Admin-set passwords skip `confirmed` but keep the full policy.** `PasswordPolicy::rule($for, required:, confirmed:)` â€” admin creation/reset forms have no confirmation field; the policy itself (length, complexity, name/email, history) still applies. An Admin-provided password on `/users` create does NOT set `must_change_password` (only a generated temporary does); an Admin-set password through `PUT /employees/{id}` records history and revokes tokens.
 
-18. **`must_change_password` is a response flag, not a middleware.** The token is issued on sign-in with `must_change_password: true` and the SPA gates entry on it. A determined user could use the token directly — accepted for the prototype; the flag's purpose is to force the password rotation UX, not to sandbox the account.
+18. **`must_change_password` is a response flag, not a middleware.** The token is issued on sign-in with `must_change_password: true` and the SPA gates entry on it. A determined user could use the token directly â€” accepted for the prototype; the flag's purpose is to force the password rotation UX, not to sandbox the account.
 
 19. **Self-deactivation refused (422).** `POST /users/{id}/archive` on your own account can't soft-lock the admin out. Everything else (reset, unlock, otp-email) deliberately works on deactivated accounts via `withArchived()` so an Admin can fix a deactivated account without restoring it first.
 
 20. **Unlock fires without a confirm dialog** (frontend): it's reversible and harmless; ConfirmDialog is reserved for destructive-ish actions (archive, reset).
+
+## Phase 3 -- Competency criteria, skills, Work Ethics
+
+21. **Activation gate tests the *resulting* state, not the request.** `CompetencyController` validates that if the competency will end up `is_active = true` after the save, all five levels must have non-empty criteria. So a draft can be saved incomplete (`is_active: false`), a name-only update on an active competency with empty criteria answers 422 until criteria are filled, and new competencies default to active unless explicitly sent `is_active: false`. The gate lives in one place and every write path funnels through it.
+
+22. **`competencies.proficiency_levels` is kept as a derived compatibility column.** The criteria editor writes it from the five labels on every save, so older consumers (badges, KPI text, exports) keep working without a backfill. The frontend no longer edits it directly.
+
+23. **Evidence rides on the existing `notes` column** rather than a renamed/new column -- same content (written evidence for the assessed level), zero migration cost, API docs updated to say the field is required min 10 chars. `criteria_version` is a `substr(sha1(...), 0, 12)` hash of the competency's five criteria rows stamped at assessment time; later criteria edits don't rewrite history because the hash is stored, not joined.
+
+24. **`suggested_level` is stored, not computed on read.** The client computes the rounded average of the employee's skill levels and submits it with the assessment; the server validates 1-5 and persists it. Storing (vs computing at read time) preserves what the suggestion *was* when the assessor overrode it -- the diff between suggestion and choice is the auditable signal.
+
+25. **`employee_skills` got the full archive columns** (`archived_at`, `archived_by`, `archive_reason`) even though the spec's table sketch abbreviated them -- archive/restore is the Phase 1 contract and every new entity inherits it, including unique-per-(employee,skill) scoping that treats archived rows as still reserving the pair.
+
+26. **Skill assessments reuse the competency evidence bar** (min 10 chars) -- consistent validation, and the frontend shares the evidence input component between the two forms.
+
+27. **Work Ethics and Skill seeders are upsert-idempotent.** Both key on names (not IDs), use `updateOrCreate`/`firstOrCreate`, and never `update` a row they didn't create -- re-running on the shared Supabase database adds only missing rows.

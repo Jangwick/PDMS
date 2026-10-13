@@ -22,6 +22,8 @@ class DatabaseSeeder extends Seeder
             EmployeesSeeder::class,
             CompetencyCategoriesSeeder::class,
             CompetenciesSeeder::class,
+            WorkEthicsSeeder::class,
+            SkillSeeder::class,
             GoalsSeeder::class,
             KpisSeeder::class,
             PerformanceSeeder::class,

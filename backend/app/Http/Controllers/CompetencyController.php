@@ -7,6 +7,8 @@ use App\Models\Competency;
 use App\Models\CompetencyCategory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class CompetencyController extends Controller
 {
@@ -41,7 +43,7 @@ class CompetencyController extends Controller
         $summary = $this->summary($listQuery);
 
         $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $competencies = $this->applyArchivedFilter($listQuery, $request)->with('category')->latest()->paginate($perPage);
+        $competencies = $this->applyArchivedFilter($listQuery, $request)->with(['category', 'levelCriteria'])->latest()->paginate($perPage);
 
         return response()->json([
             ...$competencies->toArray(),
@@ -57,7 +59,11 @@ class CompetencyController extends Controller
             'competency_category_id' => 'required|exists:competency_categories,id',
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'proficiency_levels' => 'nullable|array',
+            'criteria' => 'nullable|array',
+            'criteria.*.level' => 'required|integer|min:1|max:5',
+            'criteria.*.label' => 'required|string|max:255',
+            'criteria.*.criteria' => 'nullable|string',
+            'criteria.*.evidence_examples' => 'nullable|string',
             'is_active' => 'nullable|boolean',
         ]);
 
@@ -68,15 +74,24 @@ class CompetencyController extends Controller
         );
 
         $validated['is_active'] = $validated['is_active'] ?? true;
+        $criteria = $validated['criteria'] ?? null;
+        unset($validated['criteria']);
 
-        $competency = Competency::create($validated);
+        // Create, criteria sync and the activation check succeed or fail together.
+        $competency = DB::transaction(function () use ($validated, $criteria) {
+            $competency = Competency::create($validated);
+            $this->syncCriteria($competency, $criteria);
+            $this->requireCompleteCriteriaIfActive($competency);
 
-        return response()->json($competency->load('category'), 201);
+            return $competency;
+        });
+
+        return response()->json($competency->load(['category', 'levelCriteria']), 201);
     }
 
     public function show(Request $request, Competency $competency)
     {
-        return response()->json($competency->load(['category', 'employeeCompetencies' => $this->ownRows($request), 'employeeCompetencies.employee']));
+        return response()->json($competency->load(['category', 'levelCriteria', 'employeeCompetencies' => $this->ownRows($request), 'employeeCompetencies.employee']));
     }
 
     public function update(Request $request, Competency $competency)
@@ -87,7 +102,11 @@ class CompetencyController extends Controller
             'competency_category_id' => 'sometimes|exists:competency_categories,id',
             'name' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
-            'proficiency_levels' => 'nullable|array',
+            'criteria' => 'nullable|array',
+            'criteria.*.level' => 'required|integer|min:1|max:5',
+            'criteria.*.label' => 'required|string|max:255',
+            'criteria.*.criteria' => 'nullable|string',
+            'criteria.*.evidence_examples' => 'nullable|string',
             'is_active' => 'sometimes|boolean',
         ]);
 
@@ -99,9 +118,58 @@ class CompetencyController extends Controller
             );
         }
 
-        $competency->update($validated);
+        $criteria = $validated['criteria'] ?? null;
+        unset($validated['criteria']);
 
-        return response()->json($competency->load('category'));
+        DB::transaction(function () use ($competency, $validated, $criteria) {
+            $competency->update($validated);
+            $this->syncCriteria($competency, $criteria);
+            $this->requireCompleteCriteriaIfActive($competency);
+        });
+
+        return response()->json($competency->load(['category', 'levelCriteria']));
+    }
+
+    /**
+     * Write the payload's criteria rows (upserted per level) and keep the
+     * legacy proficiency_levels list mirroring their labels in level order.
+     */
+    private function syncCriteria(Competency $competency, ?array $criteria): void
+    {
+        if ($criteria === null) {
+            return;
+        }
+
+        foreach ($criteria as $row) {
+            $competency->levelCriteria()->updateOrCreate(
+                ['level' => $row['level']],
+                [
+                    'label' => $row['label'],
+                    'criteria' => $row['criteria'] ?? '',
+                    'evidence_examples' => $row['evidence_examples'] ?? null,
+                ]
+            );
+        }
+
+        $competency->update(['proficiency_levels' => $competency->levelCriteria()->pluck('label')->all()]);
+    }
+
+    /**
+     * An active competency needs all five level criteria written: activating
+     * is the promise that the whole ladder says something to the assessor.
+     */
+    private function requireCompleteCriteriaIfActive(Competency $competency): void
+    {
+        $written = $competency->levelCriteria()
+            ->whereNotNull('criteria')
+            ->where('criteria', '!=', '')
+            ->count();
+
+        if ($competency->is_active && $written !== 5) {
+            throw ValidationException::withMessages([
+                'is_active' => 'All five level criteria are required before a competency can be activated.',
+            ]);
+        }
     }
 
     private function summary(Builder $query): array

@@ -1,4 +1,5 @@
 import AwardList from '../recognition/AwardList'
+import { proficiencyLabel, proficiencyTone } from '../../lib/competencies'
 
 const statusColors = {
   active: 'bg-emerald-50 text-emerald-700',
@@ -27,6 +28,7 @@ export default function EmployeeDetails({ employee, isLoading }) {
   const role = employee.user?.roles?.[0]
   const roleName = typeof role === 'string' ? role : role?.name || 'Employee'
   const competencies = employee.competencies || []
+  const skills = employee.skills || []
 
   return (
     <div className="space-y-5">
@@ -76,6 +78,25 @@ export default function EmployeeDetails({ employee, isLoading }) {
           </div>
         )}
       </section>
+
+      {skills.length > 0 && (
+        <section aria-labelledby="skills-heading">
+          <div className="flex items-center justify-between">
+            <h3 id="skills-heading" className="text-sm font-semibold text-slate-900">Skills</h3>
+            <span className="text-xs font-medium text-slate-400">{skills.length} rated</span>
+          </div>
+          <div className="mt-3 space-y-2">
+            {skills.map((entry) => (
+              <div key={entry.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2.5">
+                <p className="text-sm font-medium text-slate-900">{entry.skill?.name}</p>
+                <span className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-bold ${proficiencyTone(entry.level)}`}>
+                  {entry.level} – {proficiencyLabel(entry.level)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   )
 }

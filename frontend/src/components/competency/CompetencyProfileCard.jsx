@@ -80,6 +80,9 @@ export default function CompetencyProfileCard({ profile, canManage, onEdit, onDe
           Assessed by <strong className="text-slate-600">{profile.assessor?.name || '-'}</strong>
           {profile.assessed_at && ` · ${new Date(profile.assessed_at).toLocaleDateString()}`}
         </p>
+        {profile.suggested_level && profile.suggested_level !== profile.proficiency_level && (
+          <p className="mt-1 text-xs text-slate-400">Suggested level was {profile.suggested_level}.</p>
+        )}
 
         {/* An Admin decides whether a competent assessment earns a certificate. */}
         {profile.certified_at ? (

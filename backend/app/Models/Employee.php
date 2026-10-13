@@ -56,6 +56,11 @@ class Employee extends Model
         return $this->belongsTo(JobPosition::class);
     }
 
+    public function skills()
+    {
+        return $this->hasMany(EmployeeSkill::class);
+    }
+
     public function competencies()
     {
         return $this->hasMany(EmployeeCompetency::class);

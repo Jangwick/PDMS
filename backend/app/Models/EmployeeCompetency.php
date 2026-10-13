@@ -15,12 +15,15 @@ class EmployeeCompetency extends Model
         'assessed_at',
         'assessed_by',
         'notes',
+        'criteria_version',
+        'suggested_level',
     ];
 
     protected $casts = [
         'proficiency_level' => 'integer',
         'assessed_at' => 'datetime',
         'certified_at' => 'datetime',
+        'suggested_level' => 'integer',
     ];
 
     /** Lowest assessed level (of 5) an Admin may certify: Advanced. */
