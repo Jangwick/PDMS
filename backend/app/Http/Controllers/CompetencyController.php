@@ -161,8 +161,8 @@ class CompetencyController extends Controller
     private function requireCompleteCriteriaIfActive(Competency $competency): void
     {
         $written = $competency->levelCriteria()
-            ->whereNotNull('criteria')
-            ->where('criteria', '!=', '')
+            ->pluck('criteria')
+            ->filter(fn ($criteria) => trim((string) $criteria) !== '')
             ->count();
 
         if ($competency->is_active && $written !== 5) {

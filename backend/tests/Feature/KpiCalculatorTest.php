@@ -143,6 +143,25 @@ class KpiCalculatorTest extends TestCase
         $this->assertDatabaseCount('kpi_measurements', 0);
     }
 
+    public function test_data_points_distinguishes_no_checkins_from_a_measured_zero(): void
+    {
+        $kpi = $this->kpi('goals.progress');
+        $goal = Goal::withoutEvents(fn () => $this->goal('active', 0));
+
+        // A goal exists but nobody checked in: the 0 carries zero data points.
+        $this->calculator->recalculate($kpi, $this->employee);
+        $measurement = KpiMeasurement::sole();
+        $this->assertSame('0.00', $measurement->measured_value);
+        $this->assertSame(0, $measurement->data_points);
+
+        // A real check-in at 0% keeps the value but now counts as data.
+        $goal->updates()->create(['employee_id' => $this->employee->id, 'progress_percent' => 0]);
+        $this->calculator->recalculate($kpi, $this->employee);
+        $measurement = KpiMeasurement::sole();
+        $this->assertSame('0.00', $measurement->measured_value);
+        $this->assertSame(1, $measurement->data_points);
+    }
+
     public function test_recalculate_leaves_manual_and_inactive_kpis_alone(): void
     {
         $this->goal('completed', 0);

@@ -206,6 +206,34 @@ class VacancyTest extends TestCase
         $this->assertSame(0, $response->json('summary.fully_qualified'));
     }
 
+    public function test_position_with_only_manual_check_items_reports_no_fit_percent(): void
+    {
+        $manualOnly = JobPosition::create([
+            'department_id' => $this->department->id,
+            'title' => 'Counselor',
+            'code' => 'CNS-001',
+            'vacancies' => 1,
+        ]);
+        PositionQualification::create([
+            'job_position_id' => $manualOnly->id, 'type' => 'education',
+            'description' => 'Master degree', 'is_required' => true, 'weight' => 3,
+        ]);
+        PositionQualification::create([
+            'job_position_id' => $manualOnly->id, 'type' => 'other',
+            'description' => 'Panel interview', 'is_required' => false, 'weight' => 1,
+        ]);
+
+        $data = $this->as($this->admin)
+            ->getJson("/api/job-positions/{$manualOnly->id}/qualified-employees")
+            ->assertOk()->json();
+
+        // Nothing was actually scored: no percent, but the reviews stay counted.
+        $fit = collect($data['candidates'])->firstWhere('employee.id', $this->alice->id)['fit'];
+        $this->assertNull($fit['fit_percent']);
+        $this->assertSame(2, $fit['manual_checks']);
+        $this->assertSame(0, $data['summary']['fully_qualified']);
+    }
+
     // ---- successor candidates ----
 
     public function test_add_successor_candidate_creates_position_and_pool_row(): void

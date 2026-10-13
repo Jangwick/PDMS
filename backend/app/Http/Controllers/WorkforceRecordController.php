@@ -70,17 +70,30 @@ class WorkforceRecordController extends Controller
 
         $out = [];
         $valid = 0;
+        $duplicates = 0;
+        $seen = [];
         foreach ($rows as $row) {
             [$data, $error] = $this->validateWorkforceRow($row['data'], $employeeIds->get($row['data']['employee_code'] ?? null));
 
-            if ($error === null) {
-                $valid++;
+            if ($error !== null) {
+                $errors = [$error];
+            } else {
+                // The same employee + period twice in one file: the first line stands.
+                $key = $this->workforceRowKey($data);
+                if (isset($seen[$key])) {
+                    $errors = ['Duplicate of line '.$seen[$key]];
+                    $duplicates++;
+                } else {
+                    $seen[$key] = $row['line'];
+                    $errors = [];
+                    $valid++;
+                }
             }
 
             $out[] = [
                 'line' => $row['line'],
                 'data' => $data ?? $row['data'],
-                'errors' => $error === null ? [] : [$error],
+                'errors' => $errors,
             ];
         }
 
@@ -89,6 +102,7 @@ class WorkforceRecordController extends Controller
                 'total' => count($out),
                 'valid' => $valid,
                 'errors' => count($out) - $valid,
+                'duplicates' => $duplicates,
             ],
             'rows' => $out,
         ]);
@@ -110,6 +124,8 @@ class WorkforceRecordController extends Controller
 
         $imported = 0;
         $skipped = [];
+        $duplicates = 0;
+        $seen = [];
         foreach ($rows as $row) {
             [$data, $error] = $this->validateWorkforceRow($row['data'], $employeeIds->get($row['data']['employee_code'] ?? null));
 
@@ -119,6 +135,16 @@ class WorkforceRecordController extends Controller
                 continue;
             }
 
+            // The same employee + period twice in one file: the first line stands.
+            $key = $this->workforceRowKey($data);
+            if (isset($seen[$key])) {
+                $skipped[] = ['line' => $row['line'], 'reason' => 'Duplicate of line '.$seen[$key]];
+                $duplicates++;
+
+                continue;
+            }
+            $seen[$key] = $row['line'];
+
             $this->persistWorkforceRow($data, 'csv_import', $row['data']);
             $imported++;
         }
@@ -126,7 +152,17 @@ class WorkforceRecordController extends Controller
         return response()->json([
             'imported' => $imported,
             'skipped' => $skipped,
+            'duplicates' => $duplicates,
         ]);
+    }
+
+    /**
+     * The in-file dedup key on a validated row: the record the line claims to
+     * be, before source gets attached to it.
+     */
+    private function workforceRowKey(array $data): string
+    {
+        return implode('|', [$data['employee_code'], $data['period_start'], $data['period_end']]);
     }
 
     /**

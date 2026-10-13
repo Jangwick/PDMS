@@ -18,6 +18,7 @@ class KpiMeasurement extends Model
         'measured_value' => 'decimal:2',
         'measured_at' => 'datetime',
         'ai_insight_at' => 'datetime',
+        'data_points' => 'integer',
     ];
 
     public function kpi()

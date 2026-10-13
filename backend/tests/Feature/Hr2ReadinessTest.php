@@ -184,6 +184,37 @@ class Hr2ReadinessTest extends TestCase
         $this->assertSame(2, WorkforceRecord::where('source', 'csv_import')->count());
     }
 
+    public function test_csv_import_flags_lines_repeated_inside_the_same_file(): void
+    {
+        $file = UploadedFile::fake()->createWithContent('workforce.csv', implode("\n", [
+            'employee_code,period_start,period_end,scheduled_days,days_present,days_absent,late_count,total_late_minutes,overtime_hours,leave_days,unexcused_absences,disciplinary_actions,external_ref',
+            'EMP001,2026-01-01,2026-01-31,22,21,1,1,12,3.5,1,0,0,HR2-JAN',
+            'EMP001,2026-02-01,2026-02-28,20,19,1,0,0,0,0,0,0,HR2-FEB',
+            // Same employee + period as line 2 — the file repeats itself.
+            'EMP001,2026-01-01,2026-01-31,22,20,2,0,0,0,0,0,0,HR2-JAN-DUP',
+        ]));
+
+        $this->withToken($this->admin->createToken('api')->plainTextToken)
+            ->postJson('/api/workforce-records/import/preview', ['file' => $file])
+            ->assertOk()
+            ->assertJsonPath('summary.total', 3)
+            ->assertJsonPath('summary.valid', 2)
+            ->assertJsonPath('summary.duplicates', 1)
+            ->assertJsonPath('rows.2.errors.0', 'Duplicate of line 2');
+
+        $this->assertSame(0, WorkforceRecord::count());
+
+        $this->withToken($this->admin->createToken('api')->plainTextToken)
+            ->postJson('/api/workforce-records/import', ['file' => $file])
+            ->assertOk()
+            ->assertJsonPath('imported', 2)
+            ->assertJsonPath('duplicates', 1)
+            ->assertJsonPath('skipped.0.line', 4)
+            ->assertJsonPath('skipped.0.reason', 'Duplicate of line 2');
+
+        $this->assertSame(2, WorkforceRecord::where('source', 'csv_import')->count());
+    }
+
     public function test_workforce_records_index_filters_and_shows_employee_name(): void
     {
         WorkforceRecord::create($this->record() + [

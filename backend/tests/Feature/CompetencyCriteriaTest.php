@@ -147,6 +147,30 @@ class CompetencyCriteriaTest extends TestCase
         ])->assertCreated()->assertJsonPath('is_active', true);
     }
 
+    public function test_whitespace_only_criteria_cannot_activate_a_competency(): void
+    {
+        $token = $this->admin->createToken('api')->plainTextToken;
+
+        // A cell of spaces is as unwritten as an empty one.
+        $padded = $this->criteriaPayload();
+        $padded[2]['criteria'] = "  \n\t ";
+
+        $this->withToken($token)->postJson('/api/competencies', [
+            'competency_category_id' => $this->category->id,
+            'name' => 'Padded',
+            'is_active' => true,
+            'criteria' => $padded,
+        ])->assertUnprocessable()->assertJsonValidationErrors('is_active');
+
+        $padded[2]['criteria'] = 'Builds a feature on their own.';
+        $this->withToken($token)->postJson('/api/competencies', [
+            'competency_category_id' => $this->category->id,
+            'name' => 'Padded',
+            'is_active' => true,
+            'criteria' => $padded,
+        ])->assertCreated()->assertJsonPath('is_active', true);
+    }
+
     public function test_profile_store_requires_written_evidence(): void
     {
         $competency = $this->competencyWithCriteria();

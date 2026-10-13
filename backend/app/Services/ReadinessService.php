@@ -53,7 +53,7 @@ class ReadinessService
         $tenure = $this->tenureComponent($employee, $position);
 
         $score = (int) round(
-            ($fit['fit_percent'] * self::W_FIT
+            (($fit['fit_percent'] ?? 0) * self::W_FIT
             + $performance['score'] * self::W_PERFORMANCE
             + ($workforce['score'] ?? 0) * self::W_WORKFORCE
             + $tenure['score'] * self::W_TENURE) / 100
@@ -65,8 +65,11 @@ class ReadinessService
         $basis = [
             'score' => min($score, 100),
             'level' => $ml['level'] ?? $ruleLevel,
-            'partial' => $workforce['score'] === null,
-            'coverage' => $workforce['score'] === null ? self::W_FIT + self::W_PERFORMANCE + self::W_TENURE : 100,
+            'partial' => $workforce['score'] === null || $fit['fit_percent'] === null,
+            'coverage' => 100
+                - ($workforce['score'] === null ? self::W_WORKFORCE : 0)
+                // An all-manual-check position scores no fit — same data-gap rule as HR2.
+                - ($fit['fit_percent'] === null ? self::W_FIT : 0),
             'components' => [
                 'competency_fit' => [
                     'weight' => self::W_FIT,
@@ -219,7 +222,8 @@ class ReadinessService
 
     private function fitDetail(array $fit): string
     {
-        $detail = "Fit {$fit['fit_percent']}% — {$fit['required_met']}/{$fit['required_total']} required met";
+        $detail = ($fit['fit_percent'] === null ? 'Fit not scored' : "Fit {$fit['fit_percent']}%")
+            ." — {$fit['required_met']}/{$fit['required_total']} required met";
 
         return $fit['manual_checks'] > 0 ? $detail.", {$fit['manual_checks']} need manual review." : $detail.'.';
     }

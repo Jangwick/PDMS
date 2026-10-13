@@ -16,8 +16,9 @@ use Illuminate\Support\Collection;
  * Required items are pass/fail gates; the fit percentage is weighted points
  * earned over weighted points available across the auto-verifiable items.
  * Items the engine cannot verify come back as "manual_check" and stay out
- * of the denominator — a position whose items all need a manual review
- * reports fit 100 with the count under manual_checks.
+ * of the denominator — a position whose items all need a manual review was
+ * never actually scored, so it reports fit_percent null with the count
+ * under manual_checks.
  */
 class PositionFitService
 {
@@ -36,7 +37,7 @@ class PositionFitService
      *     required_met: int,
      *     required_total: int,
      *     manual_checks: int,
-     *     fit_percent: int
+     *     fit_percent: int|null
      * }
      */
     public function score(Employee $employee, JobPosition $position): array
@@ -116,7 +117,8 @@ class PositionFitService
             'required_met' => $requiredMet,
             'required_total' => $requiredTotal,
             'manual_checks' => $manualChecks,
-            'fit_percent' => $available > 0 ? (int) round($earned / $available * 100) : 100,
+            // No auto-checkable items means nothing was scored: null, not a 100 nobody earned.
+            'fit_percent' => $available > 0 ? (int) round($earned / $available * 100) : ($manualChecks > 0 ? null : 100),
         ];
     }
 
