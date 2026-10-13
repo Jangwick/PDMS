@@ -114,7 +114,7 @@ export default function VideoEmbed({ url, onEnded }) {
  * takeable, otherwise sends the employee to Training Management.
  */
 export function TakeExamLink({ courseId, className = '' }) {
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ['exams', 'for-course', courseId],
     queryFn: async () => (await api.get(`/exams?requires_course=${courseId}&archived=0`)).data,
     staleTime: 30_000,
@@ -122,12 +122,34 @@ export function TakeExamLink({ courseId, className = '' }) {
   })
   const exam = asList(data)[0]
 
+  // Until the lookup lands the destination is unknown — a premature
+  // "Go to Training Management" link would bounce the employee off the
+  // course→exam flow for a moment. Stay inert instead.
+  if (isLoading) {
+    return (
+      <span className={`inline-flex items-center gap-2 rounded-lg bg-brand-blue px-3 py-2 text-xs font-semibold text-white opacity-70 ${className}`}>
+        <i className="fa-solid fa-circle-notch fa-spin" aria-hidden="true" />
+        Finding the exam...
+      </span>
+    )
+  }
+
   // The exam exists but the gate is still shut (attendance or prerequisite
   // course) — send the employee to the course instead of a 403.
+  if (exam && exam.eligible === false && exam.locked_reason === 'prerequisite' && Number(exam.prerequisite?.course_id) === Number(courseId)) {
+    // The gate is the course on screen right now — a link to it goes nowhere.
+    return (
+      <span className={`inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 ${className}`}>
+        <i className="fa-solid fa-lock" aria-hidden="true" />
+        Finish this course to unlock the exam
+      </span>
+    )
+  }
+
   if (exam && exam.eligible === false) {
     return (
       <Link
-        to={`/learning?course=${courseId}`}
+        to={exam.locked_reason === 'prerequisite' && exam.prerequisite?.course_id ? `/learning?course=${exam.prerequisite.course_id}` : `/learning?course=${courseId}`}
         className={`inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 ${className}`}
       >
         <i className="fa-solid fa-lock" aria-hidden="true" />
