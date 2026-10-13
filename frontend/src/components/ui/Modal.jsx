@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-export default function Modal({ isOpen, onClose, title, children }) {
+export default function Modal({ isOpen, onClose, title, children, size }) {
   const closeRef = useRef(null)
   // Keep the latest onClose in a ref so the effect below only re-runs when
   // isOpen changes — parents pass inline arrows, and re-running the effect
@@ -37,7 +37,7 @@ export default function Modal({ isOpen, onClose, title, children }) {
       aria-labelledby="modal-title"
     >
       <div
-        className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto"
+        className={`bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-h-[90vh] overflow-y-auto ${size === 'xl' ? 'max-w-6xl' : 'max-w-2xl'}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between p-5 border-b border-slate-200">

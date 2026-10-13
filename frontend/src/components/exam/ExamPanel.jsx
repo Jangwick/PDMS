@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
 import Modal from '../ui/Modal'
+import ExamBuilder from '../../pages/ExamBuilder'
 import ConfirmDialog from '../ui/ConfirmDialog'
 import ArchiveTabs from '../ui/ArchiveTabs'
 import Pagination from '../ui/Pagination'
@@ -15,7 +15,7 @@ const iconButtonClass = 'flex h-8 w-8 items-center justify-center rounded-lg tex
 // way into the builder. Admin and the owner-trainer manage them here.
 export default function ExamPanel({ examinableType, examinable, showNotice }) {
   const queryClient = useQueryClient()
-  const navigate = useNavigate()
+  const [builderExamId, setBuilderExamId] = useState(null) // big-modal builder
   const [page, setPage] = useState(1)
   const [archived, setArchived] = useState('0')
   const [editing, setEditing] = useState(null) // 'create' | exam object
@@ -61,7 +61,7 @@ export default function ExamPanel({ examinableType, examinable, showNotice }) {
         say('Exam updated.')
       } else {
         say('Exam created — add its questions in the builder.')
-        if (exam.id) navigate(`/exams/${exam.id}/builder`)
+        if (exam.id) setBuilderExamId(exam.id)
       }
     },
     onError: (err) => setFormError(apiError(err, 'Could not save the exam.')),
@@ -76,7 +76,7 @@ export default function ExamPanel({ examinableType, examinable, showNotice }) {
       setGenerating(false)
       say('Draft generated — review the questions before publishing.')
       const exam = response?.data || {}
-      if (exam.id) navigate(`/exams/${exam.id}/builder`)
+      if (exam.id) setBuilderExamId(exam.id)
     },
     onError: (err) => { setGenerating(false); say(apiError(err, 'Could not generate the exam. Try again.'), 'error') },
   })
@@ -189,7 +189,7 @@ export default function ExamPanel({ examinableType, examinable, showNotice }) {
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => navigate(`/exams/${exam.id}/builder`)}
+                      onClick={() => setBuilderExamId(exam.id)}
                       className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                     >
                       <i className="fa-solid fa-screwdriver-wrench" aria-hidden="true" />Builder
@@ -270,6 +270,11 @@ export default function ExamPanel({ examinableType, examinable, showNotice }) {
         variant="warning"
         showReason
       />
+
+      {/* The whole builder in one big modal — no page navigation. */}
+      <Modal isOpen={builderExamId !== null} onClose={() => setBuilderExamId(null)} title="Exam builder" size="xl">
+        {builderExamId !== null && <ExamBuilder examId={builderExamId} onClose={() => setBuilderExamId(null)} />}
+      </Modal>
 
       <ConfirmDialog
         isOpen={restoreTarget !== null}

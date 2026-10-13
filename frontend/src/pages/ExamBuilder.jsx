@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import MainLayout from '../components/layout/MainLayout'
@@ -50,8 +50,13 @@ function ExamPreview({ questions }) {
 
 // The exam builder: settings, the ordered question editor, an employee preview,
 // the results table and the grading queue — for the Admin and the owner-trainer.
-export default function ExamBuilder() {
-  const { examId } = useParams()
+// Rendered as a page at /exams/:id/builder, or embedded in the big modal of
+// ExamPanel when `examId` is passed as a prop (no page chrome then).
+export default function ExamBuilder({ examId: examIdProp, onClose }) {
+  const params = useParams()
+  const examId = examIdProp ?? params.examId
+  const embedded = examIdProp !== undefined
+  const Wrapper = embedded ? Fragment : MainLayout
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const queryClient = useQueryClient()
@@ -115,7 +120,7 @@ export default function ExamBuilder() {
 
   const archiveExam = useMutation({
     mutationFn: (reason) => api.post(`/exams/${examId}/archive`, reason ? { reason } : {}),
-    onSuccess: () => { refresh(); say('Exam archived.') ; navigate(-1) },
+    onSuccess: () => { refresh(); if (onClose) { onClose() } else { navigate(-1) } },
     onError: (err) => say(apiError(err, 'Could not archive the exam.'), 'error'),
   })
 
@@ -179,7 +184,7 @@ export default function ExamBuilder() {
 
   if (isError) {
     return (
-      <MainLayout>
+      <Wrapper>
         <div className="mx-auto max-w-md rounded-xl border border-red-200 bg-white p-10 text-center shadow-sm" role="alert">
           <i className="fa-solid fa-triangle-exclamation text-2xl text-red-500" aria-hidden="true" />
           <h1 className="mt-3 text-lg font-bold text-slate-900">Could not load the exam</h1>
@@ -189,12 +194,12 @@ export default function ExamBuilder() {
             <Link to="/training" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700">Back</Link>
           </div>
         </div>
-      </MainLayout>
+      </Wrapper>
     )
   }
 
   return (
-    <MainLayout>
+    <Wrapper>
       <div className="space-y-6">
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -412,6 +417,6 @@ export default function ExamBuilder() {
         variant="warning"
         showReason
       />
-    </MainLayout>
+    </Wrapper>
   )
 }
