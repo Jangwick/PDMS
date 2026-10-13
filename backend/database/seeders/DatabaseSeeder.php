@@ -37,6 +37,8 @@ class DatabaseSeeder extends Seeder
             TrainerDemoSeeder::class,
             // A published demo exam on the trainer's training.
             ExamDemoSeeder::class,
+            // A published demo exam on the "Cybersecurity" training, when it exists.
+            CybersecurityExamSeeder::class,
             // Seeding runs without model events, so this also calculates the sourced KPIs.
             KpiDemoSeeder::class,
             // Vacant positions + qualification lists; needs competencies, skills and trainings seeded.
