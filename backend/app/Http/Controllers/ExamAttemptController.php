@@ -26,7 +26,14 @@ class ExamAttemptController extends Controller
         abort_unless($exam->is_published || $exam->isManagedBy($user), 404);
         abort_unless($exam->withinAvailabilityWindow(), 422, 'This exam is not available right now.');
         abort_unless($exam->isEmployeeEligible($employee), 403, 'You are not eligible for this exam.');
-        abort_if(($blocker = $exam->prerequisiteBlocker($employee)) !== null, 403, $blocker);
+        // A prerequisite 403 names the blocking course so the UI can link to it.
+        if (($blocker = $exam->prerequisiteBlocker($employee)) !== null) {
+            abort(response()->json([
+                'message' => $blocker,
+                'prerequisite_course_id' => $exam->prerequisiteCourse?->id,
+                'prerequisite_course_title' => $exam->prerequisiteCourse?->title,
+            ], 403));
+        }
 
         // Resumable: one in_progress attempt at a time.
         $existing = $exam->attempts()

@@ -156,6 +156,100 @@ class PerformanceManagementTest extends TestCase
             ->assertJsonPath('id', $review->id);
     }
 
+    public function test_anonymous_feedback_hides_its_author_from_unprivileged_viewers(): void
+    {
+        $cycle = $this->cycle('H1 2026', '2026-01-01', '2026-06-30', 'closed');
+        $review = $this->review($cycle, $this->owner, 'manager_review');
+        $peer = $this->otherEmployee->user;
+
+        $this->as($this->manager)->postJson("/api/performance-reviews/{$review->id}/assessors", [
+            'assessor_id' => $peer->id,
+            'assessment_type' => 'peer',
+        ])->assertCreated();
+
+        // One anonymous and one named feedback from the same peer assessor.
+        $this->as($peer)->postJson("/api/performance-reviews/{$review->id}/feedbacks", [
+            'to_user_id' => $this->owner->user->id,
+            'feedback_type' => 'constructive',
+            'content' => 'Anonymous note.',
+            'is_anonymous' => true,
+        ])->assertCreated();
+        $this->as($peer)->postJson("/api/performance-reviews/{$review->id}/feedbacks", [
+            'to_user_id' => $this->owner->user->id,
+            'feedback_type' => 'positive',
+            'content' => 'Named note.',
+        ])->assertCreated();
+
+        // The reviewee gets the content but never the anonymous author.
+        $feedbacks = $this->as($this->owner->user)->getJson("/api/performance-reviews/{$review->id}")
+            ->assertOk()->json('feedbacks');
+        $this->assertNull($feedbacks[0]['from_user_id']);
+        $this->assertNull($feedbacks[0]['from_user']);
+        $this->assertSame($peer->id, $feedbacks[1]['from_user_id']);
+        $this->assertSame($peer->id, $feedbacks[1]['from_user']['id']);
+
+        // The author and an Admin still see who wrote it.
+        $this->as($peer)->getJson("/api/performance-reviews/{$review->id}")
+            ->assertOk()
+            ->assertJsonPath('feedbacks.0.from_user_id', $peer->id);
+        $this->as($this->manager)->getJson("/api/performance-reviews/{$review->id}")
+            ->assertOk()
+            ->assertJsonPath('feedbacks.0.from_user_id', $peer->id)
+            ->assertJsonPath('feedbacks.0.from_user.id', $peer->id);
+    }
+
+    public function test_feedback_can_only_target_people_on_the_review(): void
+    {
+        $cycle = $this->cycle('H1 2026', '2026-01-01', '2026-06-30', 'closed');
+        $review = $this->review($cycle, $this->owner, 'manager_review');
+        $outsider = $this->userWithRole('Employee', 'outsider@pdms.ph');
+
+        $this->as($this->manager)->postJson("/api/performance-reviews/{$review->id}/assessors", [
+            'assessor_id' => $this->otherEmployee->user->id,
+            'assessment_type' => 'peer',
+        ])->assertCreated();
+
+        // Someone with no part in the review cannot receive feedback on it.
+        $this->as($this->manager)->postJson("/api/performance-reviews/{$review->id}/feedbacks", [
+            'to_user_id' => $outsider->id,
+            'feedback_type' => 'general',
+            'content' => 'Off the roster.',
+        ])->assertStatus(422)
+            ->assertJsonPath('message', 'That person is not part of this review.');
+
+        // The reviewed employee, the manager and an assessor all can.
+        foreach ([$this->owner->user->id, $this->manager->id, $this->otherEmployee->user->id] as $toUserId) {
+            $this->as($this->manager)->postJson("/api/performance-reviews/{$review->id}/feedbacks", [
+                'to_user_id' => $toUserId,
+                'feedback_type' => 'general',
+                'content' => 'On the roster.',
+            ])->assertCreated();
+        }
+    }
+
+    public function test_an_assessor_cannot_be_duplicated_or_the_reviewed_employee(): void
+    {
+        $cycle = $this->cycle('H1 2026', '2026-01-01', '2026-06-30', 'closed');
+        $review = $this->review($cycle, $this->owner, 'manager_review');
+
+        $this->as($this->manager)->postJson("/api/performance-reviews/{$review->id}/assessors", [
+            'assessor_id' => $this->owner->user->id,
+            'assessment_type' => 'self',
+        ])->assertStatus(422)
+            ->assertJsonPath('message', 'The reviewed employee cannot be an assessor.');
+
+        $this->as($this->manager)->postJson("/api/performance-reviews/{$review->id}/assessors", [
+            'assessor_id' => $this->otherEmployee->user->id,
+            'assessment_type' => 'peer',
+        ])->assertCreated();
+
+        $this->as($this->manager)->postJson("/api/performance-reviews/{$review->id}/assessors", [
+            'assessor_id' => $this->otherEmployee->user->id,
+            'assessment_type' => 'peer',
+        ])->assertStatus(422)
+            ->assertJsonPath('message', 'Already an assessor on this review.');
+    }
+
     private function userWithRole(string $role, string $email): User
     {
         $user = User::factory()->create(['email' => $email]);
@@ -200,5 +294,16 @@ class PerformanceManagementTest extends TestCase
             'overall_score' => $score,
             'summary' => $status === 'completed' ? 'Final summary' : null,
         ]);
+    }
+
+    /**
+     * The guard remembers the first authenticated user for the rest of a
+     * test, so drop it before a request made as someone else.
+     */
+    private function as(User $user): static
+    {
+        $this->app['auth']->forgetGuards();
+
+        return $this->withToken($user->createToken('api')->plainTextToken);
     }
 }

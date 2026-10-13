@@ -511,7 +511,9 @@ class ExamEngineTest extends TestCase
         // Attended the training but has not finished the course yet.
         $this->as($this->alice->user)->postJson("/api/exams/{$exam->id}/attempts")
             ->assertForbidden()
-            ->assertJsonPath('message', "Finish the course \"{$this->course->title}\" first.");
+            ->assertJsonPath('message', "Finish the course \"{$this->course->title}\" first.")
+            ->assertJsonPath('prerequisite_course_id', $this->course->id)
+            ->assertJsonPath('prerequisite_course_title', $this->course->title);
 
         // Enrolled but not finished is still not enough.
         $enrollment = Enrollment::create(['employee_id' => $this->alice->id, 'course_id' => $this->course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
@@ -525,6 +527,62 @@ class ExamEngineTest extends TestCase
             ->assertOk()->json('data.0.prerequisite');
         $this->assertSame($this->course->title, $listed['course_title']);
         $this->assertTrue($listed['completed']);
+    }
+
+    public function test_an_archived_or_unpublished_prerequisite_does_not_block(): void
+    {
+        $this->attend($this->alice);
+
+        // A draft prerequisite can never be finished — it must not gate.
+        $draftCourse = Course::create([
+            'title' => 'Draft', 'is_published' => false,
+            'created_by' => $this->admin->id, 'trainer_id' => $this->trainer->id,
+        ]);
+        $draftGated = $this->examOn($this->training, [
+            'is_published' => true, 'prerequisite_course_id' => $draftCourse->id, 'title' => 'Draft gated',
+        ]);
+        $this->question($draftGated, 'true_false', ['correct' => ['true']]);
+        $this->as($this->alice->user)->postJson("/api/exams/{$draftGated->id}/attempts")->assertCreated();
+
+        // Same for an archived prerequisite.
+        $this->course->archive($this->admin);
+        $archivedGated = $this->examOn($this->training, [
+            'is_published' => true, 'prerequisite_course_id' => $this->course->id, 'title' => 'Archived gated',
+        ]);
+        $this->question($archivedGated, 'true_false', ['correct' => ['true']]);
+        $this->as($this->alice->user)->postJson("/api/exams/{$archivedGated->id}/attempts")->assertCreated();
+    }
+
+    public function test_the_employee_exam_list_shows_locked_exams_with_the_reason(): void
+    {
+        $exam = $this->examOn($this->training, [
+            'is_published' => true,
+            'prerequisite_course_id' => $this->course->id,
+        ]);
+        $this->question($exam, 'true_false', ['correct' => ['true']]);
+
+        // No attendance yet: locked on attendance, but still listed.
+        $row = collect($this->as($this->alice->user)->getJson('/api/exams')->assertOk()->json('data'))
+            ->firstWhere('id', $exam->id);
+        $this->assertFalse($row['eligible']);
+        $this->assertSame('attendance', $row['locked_reason']);
+
+        // Attended, but the prerequisite course is not finished.
+        $this->attend($this->alice);
+        $row = collect($this->as($this->alice->user)->getJson('/api/exams')->assertOk()->json('data'))
+            ->firstWhere('id', $exam->id);
+        $this->assertFalse($row['eligible']);
+        $this->assertSame('prerequisite', $row['locked_reason']);
+
+        // Finishing the course unlocks it.
+        Enrollment::create([
+            'employee_id' => $this->alice->id, 'course_id' => $this->course->id,
+            'status' => 'completed', 'enrolled_at' => now(), 'completed_at' => now(),
+        ]);
+        $row = collect($this->as($this->alice->user)->getJson('/api/exams')->assertOk()->json('data'))
+            ->firstWhere('id', $exam->id);
+        $this->assertTrue($row['eligible']);
+        $this->assertNull($row['locked_reason']);
     }
 
     public function test_a_training_exam_inherits_the_trainings_course_as_gate(): void

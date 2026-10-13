@@ -109,7 +109,7 @@ class PerformanceReviewController extends Controller
     {
         abort_unless($this->canAccess($request->user(), $performanceReview), 403, 'You do not have access to this review.');
 
-        $payload = $this->loadReview($performanceReview)->toArray();
+        $payload = $this->sanitizeFeedbacks($this->loadReview($performanceReview), $request->user())->toArray();
 
         // Learning & training evidence so a reviewer sees what the employee
         // actually did, plus the recommendations this review generated.
@@ -186,7 +186,7 @@ class PerformanceReviewController extends Controller
             $this->recommend($performanceReview);
         }
 
-        return response()->json($this->loadReview($performanceReview->fresh()));
+        return response()->json($this->sanitizeFeedbacks($this->loadReview($performanceReview->fresh()), $request->user()));
     }
 
     public function addAssessor(Request $request, PerformanceReview $performanceReview)
@@ -200,6 +200,17 @@ class PerformanceReviewController extends Controller
             'comments' => 'nullable|string',
             'completed_at' => 'nullable|date',
         ]);
+
+        abort_if(
+            $performanceReview->assessors()->where('assessor_id', $validated['assessor_id'])->exists(),
+            422,
+            'Already an assessor on this review.'
+        );
+        abort_if(
+            (int) $performanceReview->employee?->user_id === (int) $validated['assessor_id'],
+            422,
+            'The reviewed employee cannot be an assessor.'
+        );
 
         $validated['performance_review_id'] = $performanceReview->id;
 
@@ -219,6 +230,13 @@ class PerformanceReviewController extends Controller
             'is_anonymous' => 'nullable|boolean',
         ]);
 
+        // Feedback only goes to the people on this review: the reviewed
+        // employee, the review's manager or one of its assessors.
+        $participants = $performanceReview->assessors()->pluck('assessor_id')
+            ->push($performanceReview->manager_id, $performanceReview->employee?->user_id)
+            ->filter();
+        abort_unless($participants->contains($validated['to_user_id']), 422, 'That person is not part of this review.');
+
         $feedback = Feedback::create([
             'performance_review_id' => $performanceReview->id,
             'from_user_id' => Auth::id(),
@@ -228,7 +246,10 @@ class PerformanceReviewController extends Controller
             'is_anonymous' => $validated['is_anonymous'] ?? false,
         ]);
 
-        return response()->json($feedback->load(['fromUser', 'toUser']), 201);
+        $feedback->load(['fromUser', 'toUser']);
+        $this->maskAuthor($feedback, $performanceReview, $request->user());
+
+        return response()->json($feedback, 201);
     }
 
     private function visibleQuery(User $user): Builder
@@ -320,5 +341,28 @@ class PerformanceReviewController extends Controller
             'feedbacks.fromUser',
             'feedbacks.toUser',
         ]);
+    }
+
+    /**
+     * Anonymous feedback must not leak its author: anyone but an Admin, the
+     * review's manager and the author themself gets a null author.
+     */
+    private function sanitizeFeedbacks(PerformanceReview $review, User $viewer): PerformanceReview
+    {
+        $review->feedbacks->each(fn (Feedback $feedback) => $this->maskAuthor($feedback, $review, $viewer));
+
+        return $review;
+    }
+
+    private function maskAuthor(Feedback $feedback, PerformanceReview $review, User $viewer): void
+    {
+        $privileged = $this->isManager($viewer)
+            || $review->manager_id === $viewer->id
+            || $feedback->from_user_id === $viewer->id;
+
+        if ($feedback->is_anonymous && ! $privileged) {
+            $feedback->from_user_id = null;
+            $feedback->setRelation('fromUser', null);
+        }
     }
 }

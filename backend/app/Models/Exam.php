@@ -62,7 +62,8 @@ class Exam extends Model
 
     /**
      * null = no blocker; otherwise the reason to show the employee.
-     * A deleted course releases the gate.
+     * A deleted course releases the gate — and so do archived or unpublished
+     * ones, since they can never be finished and would dead-end the exam.
      */
     public function prerequisiteBlocker(Employee $employee): ?string
     {
@@ -70,7 +71,7 @@ class Exam extends Model
             return null;
         }
         $course = $this->prerequisiteCourse;
-        if (! $course) {
+        if (! $course || $course->isArchived() || ! $course->is_published) {
             return null;
         }
         $finished = Enrollment::where('employee_id', $employee->id)
@@ -172,6 +173,19 @@ class Exam extends Model
                 ->exists(),
             default => false,
         };
+    }
+
+    /**
+     * Why the employee cannot start this exam — 'attendance' first, then
+     * 'prerequisite' — or null when nothing stands in the way.
+     */
+    public function eligibilityBlocker(Employee $employee): ?string
+    {
+        if (! $this->isEmployeeEligible($employee)) {
+            return 'attendance';
+        }
+
+        return $this->prerequisiteBlocker($employee) !== null ? 'prerequisite' : null;
     }
 
     /**

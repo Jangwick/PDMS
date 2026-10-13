@@ -8,7 +8,6 @@ use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\Exam;
 use App\Models\Training;
-use App\Models\TrainingSession;
 use App\Services\ExamGeneratorService;
 use App\Services\ExamScorer;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,7 +28,7 @@ class ExamController extends Controller
         'training' => Training::class,
     ];
 
-    // ?training_id=&course_id= filter; employees only see published exams they may take.
+    // ?training_id=&course_id= filter; employees see every published exam, locked ones marked.
     public function index(Request $request)
     {
         $user = $request->user();
@@ -45,21 +44,12 @@ class ExamController extends Controller
                 fn (Builder $examinable) => $examinable->where('trainer_id', $user->id)
             );
         } else {
-            // Employees: published exams inside the availability window on
-            // trainings/courses they are eligible for (enrolled, or attended).
-            $employeeId = (int) $user->employee?->id;
+            // Employees: every published exam inside its availability window.
+            // Ones they cannot take come back locked with the reason
+            // (`eligible` / `locked_reason` below) instead of being hidden.
             $query->where('is_published', true)
                 ->where(fn (Builder $q) => $q->whereNull('available_from')->orWhere('available_from', '<=', now()))
-                ->where(fn (Builder $q) => $q->whereNull('available_until')->orWhere('available_until', '>=', now()))
-                ->where(function (Builder $q) use ($employeeId) {
-                    $q->where(function (Builder $c) use ($employeeId) {
-                        $c->where('examinable_type', Course::class)
-                            ->whereIn('examinable_id', Enrollment::where('employee_id', $employeeId)->select('course_id'));
-                    })->orWhere(function (Builder $t) use ($employeeId) {
-                        $t->where('examinable_type', Training::class)
-                            ->whereIn('examinable_id', TrainingSession::whereHas('attendances', fn (Builder $a) => $a->where('employee_id', $employeeId)->whereIn('status', Attendance::ATTENDED))->select('training_id'));
-                    });
-                });
+                ->where(fn (Builder $q) => $q->whereNull('available_until')->orWhere('available_until', '>=', now()));
         }
 
         if ($request->filled('training_id')) {
@@ -78,10 +68,11 @@ class ExamController extends Controller
 
         // The employee's own attempts summary, so the page can offer "Resume / Retake".
         if (! $user->hasAnyRole(['Admin', 'Trainer'])) {
-            $employeeId = (int) $user->employee?->id;
+            $employee = $user->employee;
+            $employeeId = (int) $employee?->id;
             $completedCourses = Enrollment::where('employee_id', $employeeId)->where('status', 'completed')->pluck('course_id');
             $exams->getCollection()->load(['attempts' => fn ($q) => $q->where('employee_id', $employeeId), 'prerequisiteCourse']);
-            $exams->getCollection()->each(function (Exam $exam) use ($completedCourses) {
+            $exams->getCollection()->each(function (Exam $exam) use ($completedCourses, $employee) {
                 $attempts = $exam->getRelation('attempts');
                 $exam->setAttribute('my_attempts', [
                     'attempts_used' => $attempts->count(),
@@ -96,6 +87,9 @@ class ExamController extends Controller
                         'completed' => $completedCourses->contains($exam->prerequisiteCourse->id),
                     ]);
                 }
+                $blocker = $employee ? $exam->eligibilityBlocker($employee) : 'attendance';
+                $exam->setAttribute('eligible', $blocker === null);
+                $exam->setAttribute('locked_reason', $blocker);
             });
         }
 
