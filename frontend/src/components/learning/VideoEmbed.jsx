@@ -29,6 +29,7 @@ export default function VideoEmbed({ url, onEnded }) {
   const holder = useRef(null)
   const wrapper = useRef(null)
   const [watched, setWatched] = useState(false)
+  const [unavailable, setUnavailable] = useState(false)
   const endedRef = useRef(onEnded)
   endedRef.current = onEnded
 
@@ -44,6 +45,9 @@ export default function VideoEmbed({ url, onEnded }) {
         videoId: id,
         playerVars: { controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, playsinline: 1 },
           events: {
+            // 100 = deleted/private, 101/150/153 = embed blocked — the metadata
+            // lied (or changed since). Fall back to an external watch link.
+            onError: () => setUnavailable(true),
             onStateChange: (event) => {
               if (event.data === window.YT.PlayerState.ENDED) {
                 setWatched(true)
@@ -64,6 +68,16 @@ export default function VideoEmbed({ url, onEnded }) {
   }, [id])
 
   if (!id) return null
+
+  if (unavailable) {
+    return (
+      <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+        <i className="fa-solid fa-circle-exclamation mr-1.5 text-amber-500" aria-hidden="true" />
+        This video can no longer play here.{' '}
+        <a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer" className="font-semibold text-brand-blue hover:underline">Watch it on YouTube instead</a>
+      </div>
+    )
+  }
 
   return (
     <div className="mt-2 space-y-2">

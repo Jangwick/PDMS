@@ -33,9 +33,20 @@ class CourseModuleGenerationTest extends TestCase
             'https://www.youtube.com/oembed*' => fn ($request) => str_contains($request->url(), 'abcdefghijk')
                 ? Http::response(['title' => 'ok'], 200)
                 : Http::response('', 404),
-            // The topic search answers with one embeddable video per lesson.
+            // The topic search answers with embeddable candidates per lesson.
             'https://www.googleapis.com/youtube/v3/search*' => $youtube ?? fn () => Http::response([
-                'items' => [['id' => ['videoId' => 'realvideo01']]],
+                'items' => [
+                    ['id' => ['videoId' => 'clipspam123']],
+                    ['id' => ['videoId' => 'realvideo01']],
+                ],
+            ], 200),
+            // videos.list vets each candidate: the first is a 3s Short (rejected),
+            // the second is a real lesson-length video.
+            'https://www.googleapis.com/youtube/v3/videos*' => Http::response([
+                'items' => [
+                    ['id' => 'clipspam123', 'status' => ['embeddable' => true], 'contentDetails' => ['duration' => 'PT3S']],
+                    ['id' => 'realvideo01', 'status' => ['embeddable' => true], 'contentDetails' => ['duration' => 'PT6M']],
+                ],
             ], 200),
             'generativelanguage.googleapis.com/*' => Http::response([
                 'status' => 'completed',
