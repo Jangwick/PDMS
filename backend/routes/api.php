@@ -280,6 +280,7 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/exam-attempts/{examAttempt}/grade', [ExamAttemptController::class, 'grade']);
     Route::get('/exams', [ExamController::class, 'index']);
     Route::post('/exams', [ExamController::class, 'store']);
+    Route::post('/exams/generate', [ExamController::class, 'generate']);
     Route::get('/exams/{exam}', [ExamController::class, 'show']);
     Route::put('/exams/{exam}', [ExamController::class, 'update']);
     Route::post('/exams/{exam}/archive', [ExamController::class, 'archive']);

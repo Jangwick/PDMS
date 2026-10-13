@@ -9,6 +9,7 @@ use App\Models\Enrollment;
 use App\Models\Exam;
 use App\Models\Training;
 use App\Models\TrainingSession;
+use App\Services\ExamGeneratorService;
 use App\Services\ExamScorer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -22,9 +23,10 @@ class ExamController extends Controller
 
     protected string $archiveModel = Exam::class;
 
+    // New exams attach to trainings only — Learning Management is modules.
+    // Legacy course exams stay readable/manageable, but can't be created or taken.
     private const EXAMINABLE_TYPES = [
         'training' => Training::class,
-        'course' => Course::class,
     ];
 
     // ?training_id=&course_id= filter; employees only see published exams they may take.
@@ -106,6 +108,33 @@ class ExamController extends Controller
         $validated['examinable_type'] = $class;
         $validated['created_by'] = $user->id;
         $exam = Exam::create($validated);
+
+        return response()->json($exam->load('examinable'), 201);
+    }
+
+    /**
+     * Draft an exam's title, instructions and questions with AI. Always
+     * unpublished — the manager reviews the questions before anyone can take
+     * it. Trainings only (exams no longer attach to courses).
+     */
+    public function generate(Request $request, ExamGeneratorService $generator)
+    {
+        $validated = $request->validate([
+            'examinable_id' => 'required|integer|min:1',
+            'questions' => 'sometimes|integer|min:3|max:15',
+        ]);
+
+        $training = Training::find($validated['examinable_id']);
+        abort_unless($training, 422, 'That training does not exist.');
+
+        $user = $request->user();
+        abort_unless(
+            $user->hasAnyRole(['Admin']) || ($user->hasRole('Trainer') && (int) $training->trainer_id === (int) $user->id),
+            403,
+            'You can only generate exams on your own trainings.'
+        );
+
+        $exam = $generator->generate($training, (int) $request->input('questions', 10), $user->id);
 
         return response()->json($exam->load('examinable'), 201);
     }
@@ -290,7 +319,7 @@ class ExamController extends Controller
         $when = $sometimes ? 'sometimes' : 'required';
 
         return $request->validate([
-            'examinable_type' => ($sometimes ? 'sometimes|' : '').'required|in:training,course',
+            'examinable_type' => ($sometimes ? 'sometimes|' : '').'required|in:'.implode(',', array_keys(self::EXAMINABLE_TYPES)),
             'examinable_id' => ($sometimes ? 'sometimes|' : '').'required|integer|min:1',
             'title' => "$when|string|max:255",
             'instructions' => 'sometimes|nullable|string',

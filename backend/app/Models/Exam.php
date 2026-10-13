@@ -95,15 +95,14 @@ class Exam extends Model
     }
 
     /**
-     * Who may take it (spec §6): enrolled in the course (any status), or
-     * marked present/late in at least one session of the training.
+     * Who may take it: marked present/late in at least one session of the
+     * training. Exams on courses were sunset — employees can no longer start
+     * one, though existing rows stay readable for managers.
      */
     public function isEmployeeEligible(Employee $employee): bool
     {
         return match ($this->examinable_type) {
-            Course::class => Enrollment::where('course_id', $this->examinable_id)
-                ->where('employee_id', $employee->id)
-                ->exists(),
+            Course::class => false,
             Training::class => Attendance::where('employee_id', $employee->id)
                 ->whereIn('status', Attendance::ATTENDED)
                 ->whereHas('session', fn ($session) => $session->where('training_id', $this->examinable_id))

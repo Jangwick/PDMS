@@ -168,13 +168,13 @@ class ExamEngineTest extends TestCase
 
     public function test_pending_short_answer_is_graded_by_a_human(): void
     {
-        $exam = $this->examOn($this->course, ['is_published' => true, 'passing_percent' => 50]);
+        $exam = $this->examOn($this->training, ['is_published' => true, 'passing_percent' => 50]);
         $mc = $this->question($exam, 'multiple_choice', [
             'options' => [['key' => 'a', 'text' => 'A'], ['key' => 'b', 'text' => 'B']],
             'correct' => ['a'],
         ]);
         $sa = $this->question($exam, 'short_answer', ['correct' => ['supervisor'], 'points' => 2]);
-        Enrollment::create(['employee_id' => $this->alice->id, 'course_id' => $this->course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
+        $this->attend($this->alice);
 
         $attemptId = $this->as($this->alice->user)->postJson("/api/exams/{$exam->id}/attempts")->assertCreated()->json('id');
         $this->as($this->alice->user)->putJson("/api/exam-attempts/{$attemptId}", [
@@ -215,13 +215,13 @@ class ExamEngineTest extends TestCase
 
     public function test_an_empty_short_answer_scores_zero_without_pending(): void
     {
-        $exam = $this->examOn($this->course, ['is_published' => true, 'passing_percent' => 50]);
+        $exam = $this->examOn($this->training, ['is_published' => true, 'passing_percent' => 50]);
         $mc = $this->question($exam, 'multiple_choice', [
             'options' => [['key' => 'a', 'text' => 'A'], ['key' => 'b', 'text' => 'B']],
             'correct' => ['a'],
         ]);
         $this->question($exam, 'short_answer', ['correct' => ['supervisor']]);
-        Enrollment::create(['employee_id' => $this->alice->id, 'course_id' => $this->course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
+        $this->attend($this->alice);
 
         $attemptId = $this->as($this->alice->user)->postJson("/api/exams/{$exam->id}/attempts")->assertCreated()->json('id');
         $this->as($this->alice->user)->putJson("/api/exam-attempts/{$attemptId}", ['answers' => [$mc->id => 'a']])->assertOk();
@@ -235,9 +235,9 @@ class ExamEngineTest extends TestCase
 
     public function test_attempts_resume_and_are_capped_by_max_attempts(): void
     {
-        $exam = $this->examOn($this->course, ['is_published' => true, 'max_attempts' => 2]);
+        $exam = $this->examOn($this->training, ['is_published' => true, 'max_attempts' => 2]);
         $this->question($exam, 'true_false', ['correct' => ['true']]);
-        Enrollment::create(['employee_id' => $this->alice->id, 'course_id' => $this->course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
+        $this->attend($this->alice);
 
         $first = $this->as($this->alice->user)->postJson("/api/exams/{$exam->id}/attempts")->assertCreated()->json();
         // Starting again returns the same in_progress attempt.
@@ -256,9 +256,9 @@ class ExamEngineTest extends TestCase
 
     public function test_the_time_limit_blocks_autosave_but_submit_still_scores(): void
     {
-        $exam = $this->examOn($this->course, ['is_published' => true, 'time_limit_minutes' => 15]);
+        $exam = $this->examOn($this->training, ['is_published' => true, 'time_limit_minutes' => 15]);
         $q = $this->question($exam, 'true_false', ['correct' => ['true']]);
-        Enrollment::create(['employee_id' => $this->alice->id, 'course_id' => $this->course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
+        $this->attend($this->alice);
 
         $attempt = $this->as($this->alice->user)->postJson("/api/exams/{$exam->id}/attempts")->assertCreated()->json();
         $this->assertGreaterThan(850, $attempt['seconds_remaining']);
@@ -278,18 +278,21 @@ class ExamEngineTest extends TestCase
         $this->assertSame([], collect(ExamAttempt::find($attempt['id'])->answers)->except('_order')->all());
     }
 
-    public function test_eligibility_rules_for_course_and_training_exams(): void
+    public function test_eligibility_rules_and_sunset_course_exams(): void
     {
         $courseExam = $this->examOn($this->course, ['is_published' => true]);
         $trainingExam = $this->examOn($this->training, ['is_published' => true]);
 
-        // No employee record, no attempt — even for an Admin.
-        $this->as($this->admin)->postJson("/api/exams/{$courseExam->id}/attempts")->assertForbidden();
+        // New exams attach to trainings only; course rows can no longer be created.
+        $this->as($this->admin)->postJson('/api/exams', [
+            'examinable_type' => 'course', 'examinable_id' => $this->course->id,
+            'title' => 'Nope', 'passing_percent' => 50,
+        ])->assertStatus(422);
 
-        // Course exam: enrollment (any status) is the ticket in.
+        // Legacy course exams are inert: no employee can start one, enrolled or not.
         $this->as($this->alice->user)->postJson("/api/exams/{$courseExam->id}/attempts")->assertForbidden();
         Enrollment::create(['employee_id' => $this->alice->id, 'course_id' => $this->course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
-        $this->as($this->alice->user)->postJson("/api/exams/{$courseExam->id}/attempts")->assertCreated();
+        $this->as($this->alice->user)->postJson("/api/exams/{$courseExam->id}/attempts")->assertForbidden();
 
         // Training exam: present/late attendance on a session, nothing else counts.
         $session = TrainingSession::create([
@@ -307,12 +310,12 @@ class ExamEngineTest extends TestCase
 
     public function test_availability_window_and_unpublished_exams(): void
     {
-        Enrollment::create(['employee_id' => $this->alice->id, 'course_id' => $this->course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
+        $this->attend($this->alice);
 
-        $future = $this->examOn($this->course, ['is_published' => true, 'available_from' => now()->addDay()]);
-        $past = $this->examOn($this->course, ['is_published' => true, 'available_until' => now()->subDay(), 'title' => 'Old']);
-        $draft = $this->examOn($this->course, ['is_published' => false, 'title' => 'Draft']);
-        $open = $this->examOn($this->course, ['is_published' => true, 'title' => 'Open']);
+        $future = $this->examOn($this->training, ['is_published' => true, 'available_from' => now()->addDay()]);
+        $past = $this->examOn($this->training, ['is_published' => true, 'available_until' => now()->subDay(), 'title' => 'Old']);
+        $draft = $this->examOn($this->training, ['is_published' => false, 'title' => 'Draft']);
+        $open = $this->examOn($this->training, ['is_published' => true, 'title' => 'Open']);
 
         // Outside the window → no start; the list does not offer them either.
         $this->as($this->alice->user)->postJson("/api/exams/{$future->id}/attempts")->assertStatus(422);
@@ -331,9 +334,9 @@ class ExamEngineTest extends TestCase
 
     public function test_employee_index_shows_own_attempt_summary(): void
     {
-        $exam = $this->examOn($this->course, ['is_published' => true, 'passing_percent' => 60]);
+        $exam = $this->examOn($this->training, ['is_published' => true, 'passing_percent' => 60]);
         $q = $this->question($exam, 'true_false', ['correct' => ['true']]);
-        Enrollment::create(['employee_id' => $this->alice->id, 'course_id' => $this->course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
+        $this->attend($this->alice);
 
         $attemptId = $this->as($this->alice->user)->postJson("/api/exams/{$exam->id}/attempts")->assertCreated()->json('id');
         $this->as($this->alice->user)->putJson("/api/exam-attempts/{$attemptId}", ['answers' => [$q->id => 'false']])->assertOk();
@@ -348,9 +351,9 @@ class ExamEngineTest extends TestCase
 
     public function test_employees_only_touch_their_own_attempts(): void
     {
-        $exam = $this->examOn($this->course, ['is_published' => true]);
+        $exam = $this->examOn($this->training, ['is_published' => true]);
         $q = $this->question($exam, 'true_false', ['correct' => ['true']]);
-        Enrollment::create(['employee_id' => $this->alice->id, 'course_id' => $this->course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
+        $this->attend($this->alice);
 
         $attemptId = $this->as($this->alice->user)->postJson("/api/exams/{$exam->id}/attempts")->assertCreated()->json('id');
 
@@ -363,7 +366,7 @@ class ExamEngineTest extends TestCase
         $this->as($this->alice->user)->putJson("/api/exam-attempts/{$attemptId}", ['answers' => [$q->id => 'true']])->assertStatus(422);
         $this->as($this->alice->user)->postJson("/api/exam-attempts/{$attemptId}/submit")->assertStatus(422);
 
-        // The trainer who owns the course can look inside.
+        // The trainer who owns the training can look inside.
         $this->as($this->trainer)->getJson("/api/exam-attempts/{$attemptId}")
             ->assertOk()
             ->assertJsonPath("questions.0.correct", ['true']);
@@ -371,10 +374,10 @@ class ExamEngineTest extends TestCase
 
     public function test_results_table_summary_and_csv_export(): void
     {
-        $exam = $this->examOn($this->course, ['is_published' => true, 'passing_percent' => 50]);
+        $exam = $this->examOn($this->training, ['is_published' => true, 'passing_percent' => 50]);
         $q = $this->question($exam, 'true_false', ['correct' => ['true']]);
-        Enrollment::create(['employee_id' => $this->alice->id, 'course_id' => $this->course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
-        Enrollment::create(['employee_id' => $this->bob->id, 'course_id' => $this->course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
+        $this->attend($this->alice);
+        $this->attend($this->bob);
 
         $this->takeAndSubmit($exam, $this->alice, [$q->id => 'true']);   // pass
         $this->takeAndSubmit($exam, $this->bob, [$q->id => 'false']);   // fail
@@ -433,48 +436,33 @@ class ExamEngineTest extends TestCase
         $this->as($this->admin)->postJson("/api/training-attendance/{$attendance->id}/certificate")->assertOk();
     }
 
-    public function test_the_course_certificate_gate_and_the_exam_column(): void
+    public function test_the_course_certificate_ignores_exams(): void
     {
         $enrollment = Enrollment::create([
             'employee_id' => $this->alice->id, 'course_id' => $this->course->id,
             'status' => 'completed', 'enrolled_at' => now()->subDays(5), 'completed_at' => now()->subDay(),
         ]);
 
-        // No exam yet: roster shows no exam status and the grant goes through.
+        // The roster no longer reports an exam column for courses.
         $this->as($this->admin)->getJson("/api/learning/courses/{$this->course->id}/enrollments")
             ->assertOk()
-            ->assertJsonPath('enrollments.0.exam_status', null);
-        $this->as($this->admin)->postJson("/api/learning/enrollments/{$enrollment->id}/certificate")->assertOk();
-        $enrollment->forceFill(['certificate_granted_at' => null])->save();
+            ->assertJsonMissingPath('enrollments.0.exam_status');
 
-        $exam = $this->examOn($this->course, ['is_published' => true, 'passing_percent' => 50]);
-        $q = $this->question($exam, 'true_false', ['correct' => ['true']]);
-
+        // Even a published legacy course exam does not gate the certificate.
+        $this->examOn($this->course, ['is_published' => true]);
         $this->as($this->admin)->getJson("/api/learning/courses/{$this->course->id}/enrollments")
             ->assertOk()
-            ->assertJsonPath('enrollments.0.exam_status', 'not_taken')
-            ->assertJsonPath('enrollments.0.certificate_blocker', 'Exam not passed yet');
-        $response = $this->as($this->admin)->postJson("/api/learning/enrollments/{$enrollment->id}/certificate");
-        $response->assertStatus(422);
-        $this->assertStringContainsString('Exam not passed yet', $response->json('message'));
-
-        $this->takeAndSubmit($exam, $this->alice, [$q->id => 'false']);
-        $this->as($this->admin)->getJson("/api/learning/courses/{$this->course->id}/enrollments")
-            ->assertJsonPath('enrollments.0.exam_status', 'failed');
-
-        $this->takeAndSubmit($exam, $this->alice, [$q->id => 'true']);
-        $this->as($this->admin)->getJson("/api/learning/courses/{$this->course->id}/enrollments")
-            ->assertJsonPath('enrollments.0.exam_status', 'passed');
+            ->assertJsonPath('enrollments.0.certificate_blocker', null);
         $this->as($this->admin)->postJson("/api/learning/enrollments/{$enrollment->id}/certificate")->assertOk();
     }
 
     public function test_shuffle_is_stored_once_and_questions_can_be_reordered(): void
     {
-        $exam = $this->examOn($this->course, ['is_published' => true, 'shuffle_questions' => true]);
+        $exam = $this->examOn($this->training, ['is_published' => true, 'shuffle_questions' => true]);
         $q1 = $this->question($exam, 'true_false', ['prompt' => 'Q1', 'correct' => ['true']]);
         $q2 = $this->question($exam, 'true_false', ['prompt' => 'Q2', 'correct' => ['true']]);
         $q3 = $this->question($exam, 'true_false', ['prompt' => 'Q3', 'correct' => ['true']]);
-        Enrollment::create(['employee_id' => $this->alice->id, 'course_id' => $this->course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
+        $this->attend($this->alice);
 
         $attemptId = $this->as($this->alice->user)->postJson("/api/exams/{$exam->id}/attempts")->assertCreated()->json('id');
         $order = ExamAttempt::find($attemptId)->answers['_order'];
@@ -492,6 +480,18 @@ class ExamEngineTest extends TestCase
             ->assertOk()
             ->assertJsonPath('0.id', $q3->id);
         $this->assertSame([$q3->id, $q1->id, $q2->id], $exam->questions()->pluck('id')->all());
+    }
+
+    // Eligibility for a training exam: present on one of its sessions.
+    private function attend(Employee $employee): void
+    {
+        $session = TrainingSession::create([
+            'training_id' => $this->training->id,
+            'start_time' => now()->subDay(),
+            'end_time' => now()->subDay()->addHours(2),
+            'status' => 'completed',
+        ]);
+        Attendance::create(['training_session_id' => $session->id, 'employee_id' => $employee->id, 'status' => 'present']);
     }
 
     private function takeAndSubmit(Exam $exam, Employee $employee, array $answers): void

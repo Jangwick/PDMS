@@ -23,6 +23,8 @@ export default function ExamPanel({ examinableType, examinable, showNotice }) {
   const [formError, setFormError] = useState('')
   const [archiveTarget, setArchiveTarget] = useState(null)
   const [restoreTarget, setRestoreTarget] = useState(null)
+  const [generating, setGenerating] = useState(false) // AI dialog open
+  const [generateCount, setGenerateCount] = useState(10)
   const [notice, setNotice] = useState(null)
 
   const contextKey = examinableType === 'course' ? 'course_id' : 'training_id'
@@ -63,6 +65,20 @@ export default function ExamPanel({ examinableType, examinable, showNotice }) {
       }
     },
     onError: (err) => setFormError(apiError(err, 'Could not save the exam.')),
+  })
+
+  // Trainings only: drafts a full exam with questions from the training's own
+  // details, saved unpublished so the manager reviews it in the builder first.
+  const generateExam = useMutation({
+    mutationFn: () => api.post('/exams/generate', { examinable_id: examinable.id, questions: generateCount }),
+    onSuccess: (response) => {
+      refresh()
+      setGenerating(false)
+      say('Draft generated — review the questions before publishing.')
+      const exam = response?.data || {}
+      if (exam.id) navigate(`/exams/${exam.id}/builder`)
+    },
+    onError: (err) => { setGenerating(false); say(apiError(err, 'Could not generate the exam. Try again.'), 'error') },
   })
 
   const archiveExam = useMutation({
@@ -111,9 +127,16 @@ export default function ExamPanel({ examinableType, examinable, showNotice }) {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="max-w-[10rem] flex-1 sm:max-w-xs"><ArchiveTabs value={archived} onChange={(value) => { setArchived(value); setPage(1) }} label="Exam archive filter" /></div>
-        <button type="button" onClick={openCreate} className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800">
-          <i className="fa-solid fa-plus" aria-hidden="true" />New exam
-        </button>
+        <div className="flex items-center gap-2">
+          {examinableType === 'training' && (
+            <button type="button" onClick={() => setGenerating(true)} className="inline-flex items-center gap-2 rounded-lg border border-brand-blue bg-blue-50 px-3 py-2 text-xs font-semibold text-brand-blue hover:bg-blue-100">
+              <i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true" />Generate with AI
+            </button>
+          )}
+          <button type="button" onClick={openCreate} className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800">
+            <i className="fa-solid fa-plus" aria-hidden="true" />New exam
+          </button>
+        </div>
       </div>
 
       {isError ? (
@@ -213,6 +236,27 @@ export default function ExamPanel({ examinableType, examinable, showNotice }) {
           onSubmit={handleSubmit}
           onCancel={closeForm}
         />
+      </Modal>
+
+      <Modal isOpen={generating} onClose={() => !generateExam.isPending && setGenerating(false)} title="Generate exam with AI">
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Drafts questions from <span className="font-semibold">{examinable.title}</span>'s topic and sessions. Nothing is published — you review and edit the questions in the builder first.
+          </p>
+          <div>
+            <label htmlFor="generate-count" className="text-xs font-semibold text-slate-700">Questions</label>
+            <select id="generate-count" value={generateCount} onChange={(event) => setGenerateCount(Number(event.target.value))} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-blue focus:ring-2 focus:ring-blue-100">
+              {[5, 10, 15].map((count) => <option key={count} value={count}>{count} questions</option>)}
+            </select>
+          </div>
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setGenerating(false)} disabled={generateExam.isPending} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Cancel</button>
+            <button type="button" onClick={() => generateExam.mutate()} disabled={generateExam.isPending} className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60">
+              <i className={`fa-solid ${generateExam.isPending ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'}`} aria-hidden="true" />
+              {generateExam.isPending ? 'Generating...' : 'Generate draft'}
+            </button>
+          </div>
+        </div>
       </Modal>
 
       <ConfirmDialog

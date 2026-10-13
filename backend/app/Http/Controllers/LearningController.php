@@ -8,7 +8,6 @@ use App\Models\Course;
 use App\Models\CourseAttendance;
 use App\Models\Employee;
 use App\Models\Enrollment;
-use App\Models\Exam;
 use App\Models\Lesson;
 use App\Models\Progress;
 use App\Services\NotificationService;
@@ -256,9 +255,6 @@ class LearningController extends Controller
             ->pluck('total', 'enrollment_id');
         $attendance = CourseAttendance::where('course_id', $course->id)->get(['employee_id', 'session_date', 'status']);
         $attended = $attendance->whereIn('status', Attendance::ATTENDED)->countBy('employee_id');
-        // The 'Exam' roster column (Phase 4): not_taken | failed | passed.
-        $examStatus = Exam::examStatusMap($course, $enrollments->pluck('employee_id'));
-
         return response()->json([
             // How many of the course's daily sessions have had attendance logged.
             'sessions_logged' => $attendance->unique('session_date')->count(),
@@ -266,7 +262,7 @@ class LearningController extends Controller
             // Through toArray() so the dates come out as plain Y-m-d, like everywhere else.
             'course' => collect($course->toArray())->only(['id', 'title', 'category', 'start_date', 'end_date', 'session_start_time', 'session_end_time', 'has_ended']),
             'total_lessons' => $totalLessons,
-            'enrollments' => $enrollments->map(function (Enrollment $enrollment) use ($course, $completedLessons, $totalLessons, $attended, $examStatus) {
+            'enrollments' => $enrollments->map(function (Enrollment $enrollment) use ($course, $completedLessons, $totalLessons, $attended) {
                 $completed = (int) $completedLessons->get($enrollment->id, 0);
 
                 return [
@@ -283,8 +279,6 @@ class LearningController extends Controller
                         : ($totalLessons > 0 ? (int) round(min($completed / $totalLessons, 1) * 100) : 0),
                     'certificate_granted_at' => $enrollment->certificate_granted_at,
                     'sessions_attended' => (int) $attended->get($enrollment->employee_id, 0),
-                    // Null when the course has no published exam; otherwise not_taken | failed | passed.
-                    'exam_status' => $examStatus[$enrollment->employee_id] ?? null,
                     // Null when the certificate can be granted; otherwise what is still missing.
                     'certificate_blocker' => $this->certificateBlocker($course, $enrollment, $totalLessons, $completed, (int) $attended->get($enrollment->employee_id, 0)),
                 ];
@@ -433,11 +427,6 @@ class LearningController extends Controller
         $sessions = $course->sessionCount();
         if ($sessionsAttended < $sessions) {
             return "attended {$sessionsAttended} of {$sessions} ".($sessions === 1 ? 'session' : 'sessions').'.';
-        }
-
-        // A published exam on the course must be passed as well (Phase 4).
-        if ($enrollment->employee && ($blocker = Exam::publishedExamBlocker($enrollment->employee, $course))) {
-            return $blocker;
         }
 
         return null;

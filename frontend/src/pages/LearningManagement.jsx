@@ -714,7 +714,6 @@ export default function LearningManagement() {
                     canManage={canManage}
                     canEditContent={canEditContent(course)}
                     onCertificates={setCertificateCourse}
-                    showNotice={showNotice}
                     onEdit={startCourseEdit}
                     onDelete={handleDeleteCourse}
                     onRestore={handleRestoreCourse}
@@ -907,10 +906,7 @@ export default function LearningManagement() {
 
       <Modal isOpen={!!openEnrollment} onClose={() => setOpenEnrollment(null)} title={openEnrollment?.course?.title || 'Course'}>
         {openEnrollment && (
-          <CourseProgress
-            enrollmentId={openEnrollment.id}
-            showExam={!canManage && openEnrollment.course?.trainer_id !== user?.id}
-          />
+          <CourseProgress enrollmentId={openEnrollment.id} />
         )}
       </Modal>
 
