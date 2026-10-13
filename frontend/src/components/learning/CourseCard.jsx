@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import CourseModules from './CourseModules'
 import CourseSessions from './CourseSessions'
 import Modal from '../ui/Modal'
@@ -77,14 +77,26 @@ export default function CourseCard({ course, canManage, canEditContent, onCertif
           </div>
 
           <div className="flex flex-wrap items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setOpenTab('modules')}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <i className="fa-solid fa-cubes" aria-hidden="true" />
-              Modules &amp; sessions
-            </button>
+            {/* Employees get their enrolled progress view — the catalog modal
+                is browse-only and watching there records no progress. */}
+            {(canManage || canEditContent) ? (
+              <button
+                type="button"
+                onClick={() => setOpenTab('modules')}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <i className="fa-solid fa-cubes" aria-hidden="true" />
+                Modules &amp; sessions
+              </button>
+            ) : (
+              <Link
+                to={`/learning?course=${course.id}`}
+                className="inline-flex items-center gap-2 rounded-lg bg-brand-blue px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-900"
+              >
+                <i className="fa-solid fa-play" aria-hidden="true" />
+                Open course
+              </Link>
+            )}
             {canEditContent && !course.archived_at && (
               <button
                 type="button"
