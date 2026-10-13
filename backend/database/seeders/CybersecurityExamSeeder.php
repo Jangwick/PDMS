@@ -51,8 +51,8 @@ class CybersecurityExamSeeder extends Seeder
         // Gate the exam on the matching course: employees must finish it first.
         // Only fills an unset value — an admin's later change wins.
         if (! $exam->prerequisite_course_id) {
-            $course = Course::where('title', 'ilike', '%cyber%')
-                ->orWhere('description', 'ilike', '%cyber%')
+            $course = Course::whereRaw('LOWER(title) LIKE ?', ['%cyber%'])
+                ->orWhereRaw('LOWER(description) LIKE ?', ['%cyber%'])
                 ->first();
             if ($course) {
                 $exam->forceFill(['prerequisite_course_id' => $course->id])->save();
