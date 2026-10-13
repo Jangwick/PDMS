@@ -166,7 +166,7 @@ class ExamEngineTest extends TestCase
         }
     }
 
-    public function test_pending_short_answer_is_graded_by_a_human(): void
+    public function test_submit_auto_evaluates_and_a_grader_can_override(): void
     {
         $exam = $this->examOn($this->training, ['is_published' => true, 'passing_percent' => 50]);
         $mc = $this->question($exam, 'multiple_choice', [
@@ -180,29 +180,31 @@ class ExamEngineTest extends TestCase
         $this->as($this->alice->user)->putJson("/api/exam-attempts/{$attemptId}", [
             'answers' => [$mc->id => 'a', $sa->id => 'no idea'],
         ])->assertOk();
+
+        // Fully auto-evaluated on submit: unmatched short answer earns 0 → 1/3 = 33.33, failed.
         $this->as($this->alice->user)->postJson("/api/exam-attempts/{$attemptId}/submit")
             ->assertOk()
-            ->assertJsonPath('status', 'submitted')
-            ->assertJsonPath('percent', null)
-            ->assertJsonPath('passed', null);
+            ->assertJsonPath('status', 'graded')
+            ->assertJsonPath('percent', '33.33')
+            ->assertJsonPath('passed', false);
 
-        // The grader sees the queue: the attempt, its answers and the accepted answers.
+        // The grading view lists the attempt with its answers and the key.
         $queue = $this->as($this->trainer)->getJson("/api/exams/{$exam->id}/grading")
             ->assertOk()
             ->assertJsonCount(1, 'attempts')
             ->assertJsonPath('attempts.0.employee.name', 'Alice Reyes')
             ->json();
-        $this->assertSame(['supervisor'], $queue['short_answer_questions'][0]['correct']);
-        $this->assertTrue($queue['attempts'][0]['results'][$sa->id]['pending']);
-        $this->assertSame('no idea', $queue['attempts'][0]['answers'][$sa->id]);
+        $saRow = collect($queue['attempts'][0]['questions'])->firstWhere('question_id', $sa->id);
+        $this->assertSame('no idea', $saRow['answer']);
+        $this->assertSame(['supervisor'], $saRow['accepted']);
+        $this->assertSame(0, $saRow['auto']);
 
         // Wrong people and wrong marks are refused.
         $this->as($this->alice->user)->postJson("/api/exam-attempts/{$attemptId}/grade", ['marks' => [['question_id' => $sa->id, 'points' => 2]]])->assertForbidden();
         $this->as($this->otherTrainer)->postJson("/api/exam-attempts/{$attemptId}/grade", ['marks' => [['question_id' => $sa->id, 'points' => 2]]])->assertForbidden();
-        $this->as($this->admin)->postJson("/api/exam-attempts/{$attemptId}/grade", ['marks' => [['question_id' => $mc->id, 'points' => 1]]])->assertStatus(422);
-        $this->as($this->admin)->postJson("/api/exam-attempts/{$attemptId}/grade", ['marks' => [['question_id' => $sa->id, 'points' => 99]]])->assertStatus(422);
+        $this->as($this->admin)->postJson("/api/exam-attempts/{$attemptId}/grade", ['marks' => [['question_id' => $mc->id, 'points' => 99]]])->assertStatus(422);
 
-        // Partial credit: 1 of 2. Final 2/3 = 66.67 >= 50 → passed.
+        // Override: partial credit 1 of 2 → 2/3 = 66.67 >= 50 → passed.
         $this->as($this->trainer)->postJson("/api/exam-attempts/{$attemptId}/grade", [
             'marks' => [['question_id' => $sa->id, 'points' => 1]],
         ])->assertOk()->assertJsonPath('status', 'graded')->assertJsonPath('passed', true);

@@ -63,10 +63,9 @@ class ExamScorer
 
     /**
      * Recompute and store score_points/max_points/percent/passed/status.
-     * Anything pending (unmatched short answers, no mark) leaves the attempt
-     * 'submitted' with null percent/passed; otherwise it is 'graded'. The
-     * graded_by/graded_at stamps stay a human-only affair — auto-grading
-     * never sets them.
+     * Submit fully auto-grades; `pending` only survives on attempts written
+     * before auto-evaluation, waiting on a human mark. graded_by/graded_at
+     * stay human-only stamps — auto-grading never sets them.
      */
     public function finalize(ExamAttempt $attempt): ExamAttempt
     {
@@ -117,11 +116,9 @@ class ExamScorer
                 if (in_array($given, array_map($this->normalize(...), $question->correct ?? []), true)) {
                     $result['earned'] = $question->points;
                     $result['correct'] = true;
-                } else {
-                    // Non-empty but unmatched: a human decides.
-                    $result['correct'] = null;
-                    $result['pending'] = true;
                 }
+                // Non-empty but unmatched scores 0 outright — submit is fully
+                // auto-evaluated. A grader can still override via _marks.
                 break;
         }
 

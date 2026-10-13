@@ -267,51 +267,67 @@ class ExamController extends Controller
         ]);
     }
 
-    // Queue of submitted attempts whose short answers still need manual grading.
+    // Every finished attempt, newest first, with each question's given answer,
+    // answer key and auto score — the review + override surface. Submit already
+    // grades everything; marks here adjust the result.
     public function grading(Request $request, Exam $exam, ExamScorer $scorer)
     {
-        abort_unless($exam->isManagedBy($request->user()), 403, 'You can only grade exams on your own trainings and courses.');
+        abort_unless($exam->isManagedBy($request->user()), 403, 'You can only grade exams on your own trainings.');
 
-        $shortAnswer = $exam->questions()
-            ->where('type', 'short_answer')
-            ->get()
-            ->map(fn ($q) => [
-                'id' => $q->id,
-                'prompt' => $q->prompt,
-                'points' => $q->points,
-                // The accepted answers the grader compares against.
-                'correct' => $q->correct,
-                'explanation' => $q->explanation,
-            ])
-            ->values();
+        $questions = $exam->questions()->get();
 
         $attempts = $exam->attempts()
             ->with('employee.user')
-            ->where('status', 'submitted')
-            ->oldest('submitted_at')
+            ->whereIn('status', ['submitted', 'graded'])
+            ->latest('submitted_at')
             ->get()
-            ->map(function ($attempt) use ($scorer) {
+            ->map(function ($attempt) use ($questions, $scorer) {
+                $results = $scorer->markedResults($attempt);
+                $given = collect($attempt->answers ?? [])->except(['_order', '_marks']);
+
                 return [
                     'id' => $attempt->id,
                     'attempt_no' => $attempt->attempt_no,
+                    'status' => $attempt->status,
+                    'score_points' => $attempt->score_points,
+                    'max_points' => $attempt->max_points,
+                    'percent' => $attempt->percent,
+                    'passed' => $attempt->passed,
+                    'submitted_at' => $attempt->submitted_at,
+                    'graded_at' => $attempt->graded_at,
                     'employee' => [
                         'id' => $attempt->employee_id,
                         'name' => $attempt->employee?->user?->name,
                         'code' => $attempt->employee?->employee_code,
                     ],
-                    'submitted_at' => $attempt->submitted_at,
-                    // Meta keys stay server-side: _order is display order, _marks the grader's own.
-                    'answers' => collect($attempt->answers ?? [])->except(['_order', '_marks']),
-                    // What auto-grading already produced — the marks form is pre-filled from it.
-                    'results' => $scorer->score($attempt),
+                    'questions' => $questions->map(function ($q) use ($given, $results) {
+                        $optionText = fn ($key) => collect($q->options ?? [])->firstWhere('key', $key)['text'] ?? $key;
+                        $answer = $given->get($q->id);
+                        // Choice answers store option keys — show the text they picked.
+                        if (in_array($q->type, ['multiple_choice', 'multiple_select', 'true_false'], true)) {
+                            $answer = is_array($answer) ? array_map($optionText, $answer) : ($answer === null ? null : $optionText($answer));
+                        }
+
+                        return [
+                            'question_id' => $q->id,
+                            'prompt' => $q->prompt,
+                            'type' => $q->type,
+                            'max_points' => $q->points,
+                            'answer' => $answer,
+                            'accepted' => in_array($q->type, ['short_answer'], true)
+                                ? $q->correct
+                                : collect($q->correct ?? [])->map($optionText)->all(),
+                            'auto' => $results[$q->id]['earned'],
+                            'pending' => $results[$q->id]['pending'],
+                            'correct' => $results[$q->id]['correct'],
+                            'explanation' => $q->explanation,
+                        ];
+                    })->values(),
                 ];
             })
             ->values();
 
-        return response()->json([
-            'short_answer_questions' => $shortAnswer,
-            'attempts' => $attempts,
-        ]);
+        return response()->json(['attempts' => $attempts]);
     }
 
     private function validatedExam(Request $request, bool $sometimes = false): array

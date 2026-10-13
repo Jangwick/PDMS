@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
-import { apiError, asList, attemptStatusLabel, attemptStatusTone, formatAttemptDate, formatScore, questionTypeLabel } from '../../lib/exams'
+import { apiError, asList, formatAttemptDate, formatScore, questionTypeLabel } from '../../lib/exams'
 
 // The grading payload sends submitted attempts with their per-question marks.
 // Whichever key the rows ride on, pull out attempt, employee and item list.
@@ -14,6 +14,8 @@ function normalizeQueue(data) {
       attemptNo: attempt.attempt_no ?? row.attempt_no,
       status: attempt.status ?? row.status,
       submittedAt: attempt.submitted_at ?? row.submitted_at,
+      percent: attempt.percent ?? row.percent,
+      passed: attempt.passed ?? row.passed,
       employeeName: row.employee?.user?.name ?? row.employee?.name ?? attempt.employee?.user?.name ?? attempt.employee?.name ?? `Employee #${attempt.employee_id ?? row.employee_id ?? '—'}`,
       autoScore: attempt.score_points ?? row.score_points,
       maxScore: attempt.max_points ?? row.max_points,
@@ -27,7 +29,7 @@ function normalizeQueue(data) {
           answer: item.answer ?? item.given_answer ?? item.response,
           accepted: question.correct ?? item.correct ?? [],
           auto: item.auto ?? item.auto_points ?? item.points ?? item.score ?? null,
-          pending: item.pending ?? item.needs_grading ?? (question.type === 'short_answer' && (item.auto === undefined || item.auto === null || item.pending === true)),
+          pending: item.pending ?? item.needs_grading ?? false,
           explanation: question.explanation ?? item.explanation,
         }
       }),
@@ -68,7 +70,11 @@ function AttemptSheet({ attempt, onSave, saving }) {
           <span className="text-xs text-slate-500">Attempt #{attempt.attemptNo} · submitted {formatAttemptDate(attempt.submittedAt)}</span>
         </span>
         <span className="flex items-center gap-2">
-          <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${attemptStatusTone(attempt.status)}`}>{attemptStatusLabel(attempt.status)}</span>
+          {attempt.percent !== null && attempt.percent !== undefined && (
+            <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${attempt.passed ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}`}>
+              {Number(attempt.percent).toFixed(0)}% {attempt.passed ? 'passed' : 'failed'}
+            </span>
+          )}
           {pendingCount > 0 && <span className="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">{pendingCount} to grade</span>}
           <span className="text-xs font-semibold text-slate-600">{formatScore(attempt.autoScore, attempt.maxScore)}</span>
         </span>
@@ -169,8 +175,8 @@ export default function ExamGrading({ examId }) {
     return (
       <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
         <i className="fa-solid fa-user-check text-2xl text-slate-300" aria-hidden="true" />
-        <p className="mt-2 text-sm font-semibold text-slate-700">Nothing to grade</p>
-        <p className="mt-1 text-xs text-slate-500">Submitted answers that need a manual mark land here.</p>
+        <p className="mt-2 text-sm font-semibold text-slate-700">No attempts yet</p>
+        <p className="mt-1 text-xs text-slate-500">Submitted exams are auto-scored against the answer key and land here for review.</p>
       </div>
     )
   }
@@ -179,7 +185,7 @@ export default function ExamGrading({ examId }) {
     <div className="space-y-4">
       <p className="text-xs text-slate-500">
         <i className="fa-solid fa-circle-info mr-1.5" aria-hidden="true" />
-        Auto-marked answers come pre-filled — adjust the ones flagged for review, then save.
+        Every attempt is auto-scored against the answer key on submit — adjust any mark and save to override.
       </p>
       {errorMessage && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{errorMessage}</p>}
       {queue.map((attempt) => (
