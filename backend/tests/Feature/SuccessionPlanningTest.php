@@ -91,6 +91,63 @@ class SuccessionPlanningTest extends TestCase
             ->assertOk();
     }
 
+    public function test_adding_the_same_candidate_twice_returns_the_existing_row(): void
+    {
+        $position = $this->position('Senior Engineer', true);
+        $token = $this->manager->createToken('api')->plainTextToken;
+
+        $created = $this->withToken($token)
+            ->postJson('/api/successors', [
+                'succession_position_id' => $position->id,
+                'employee_id' => $this->candidate->id,
+            ])->assertCreated();
+
+        $this->withToken($token)
+            ->postJson('/api/successors', [
+                'succession_position_id' => $position->id,
+                'employee_id' => $this->candidate->id,
+            ])
+            ->assertOk()
+            ->assertJsonPath('successor.id', $created->json('id'))
+            ->assertJsonPath('message', 'Already in the pool.');
+
+        $this->assertSame(1, SuccessorPool::count());
+    }
+
+    public function test_readding_a_removed_candidate_restores_the_pool_row(): void
+    {
+        $position = $this->position('Senior Engineer', true);
+        $token = $this->manager->createToken('api')->plainTextToken;
+
+        $this->withToken($token)
+            ->postJson('/api/successors', [
+                'succession_position_id' => $position->id,
+                'employee_id' => $this->candidate->id,
+            ])->assertCreated();
+
+        $successor = SuccessorPool::first();
+        $this->withToken($token)
+            ->deleteJson("/api/successors/candidate/{$successor->id}")
+            ->assertOk();
+        $this->assertNotNull($successor->fresh()->archived_at);
+
+        // Re-adding the same pair restores the archived row under its old id.
+        $this->withToken($token)
+            ->postJson('/api/successors', [
+                'succession_position_id' => $position->id,
+                'employee_id' => $this->candidate->id,
+                'readiness_level' => 'ready',
+            ])
+            ->assertOk()
+            ->assertJsonPath('successor.id', $successor->id)
+            ->assertJsonPath('successor.readiness_level', 'ready')
+            ->assertJsonPath('successor.status', 'active')
+            ->assertJsonPath('message', 'Already in the pool — restored.');
+
+        $this->assertSame(1, SuccessorPool::count());
+        $this->assertNull($successor->fresh()->archived_at);
+    }
+
     public function test_employee_cannot_add_successor_candidate(): void
     {
         $position = $this->position('Senior Engineer', true);

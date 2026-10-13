@@ -9,6 +9,7 @@ use App\Models\SuccessorPool;
 use App\Services\ReadinessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 
 class SuccessorController extends Controller
@@ -86,6 +87,28 @@ class SuccessorController extends Controller
         $validated['added_by'] = Auth::id();
         $validated['status'] = $validated['status'] ?? 'active';
         $validated['readiness_level'] = $validated['readiness_level'] ?? 'not_ready';
+
+        // The unique key covers archived rows too: a repeat add returns the
+        // existing candidate — restored first when it had been removed —
+        // instead of hitting a unique violation.
+        $existing = SuccessorPool::withArchived()
+            ->where('succession_position_id', $validated['succession_position_id'])
+            ->where('employee_id', $validated['employee_id'])
+            ->first();
+
+        if ($existing) {
+            $restored = false;
+            if ($existing->isArchived()) {
+                $existing->restore();
+                $existing->update(Arr::except($validated, ['succession_position_id', 'employee_id']));
+                $restored = true;
+            }
+
+            return response()->json([
+                'successor' => $existing->load(['successionPosition.jobPosition', 'employee.user', 'addedBy']),
+                'message' => $restored ? 'Already in the pool — restored.' : 'Already in the pool.',
+            ]);
+        }
 
         $successor = SuccessorPool::create($validated);
 
