@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { enrollmentStatusLabel, enrollmentStatusTone, formatCourseDate } from '../../lib/learning'
 import { downloadCsv } from '../../lib/csv'
+import ConfirmDialog from '../ui/ConfirmDialog'
 
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : '-')
 
@@ -23,6 +25,8 @@ export default function CourseCertificates({ courseId }) {
   const revoke = useMutation({ mutationFn: (enrollmentId) => api.delete(`/learning/enrollments/${enrollmentId}/certificate`), onSuccess: refresh })
   const busyId = grant.isPending ? grant.variables : revoke.isPending ? revoke.variables : null
   const failure = grant.error || revoke.error
+  // The enrollment whose certificate is being asked about in the confirm dialog.
+  const [revoking, setRevoking] = useState(null)
 
   if (isLoading) {
     return <div className="space-y-3" aria-busy="true">{Array.from({ length: 4 }, (_, index) => <div key={index} className="h-16 animate-pulse rounded-lg bg-slate-100" />)}</div>
@@ -131,7 +135,7 @@ export default function CourseCertificates({ courseId }) {
                         <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" />View certificate
                       </Link>
                       <span className="text-xs text-slate-500">Granted {formatDate(enrollment.certificate_granted_at)}</span>
-                      <button type="button" onClick={() => revoke.mutate(enrollment.id)} disabled={busyId !== null} className="ml-auto rounded-lg px-2 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60">{busy ? 'Revoking...' : 'Revoke'}</button>
+                      <button type="button" onClick={() => setRevoking(enrollment)} disabled={busyId !== null} className="ml-auto rounded-lg px-2 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60">{busy ? 'Revoking...' : 'Revoke'}</button>
                     </>
                   ) : enrollment.certificate_blocker ? (
                     // The server decides: the course is over, every lesson is done and every session was attended.
@@ -147,6 +151,17 @@ export default function CourseCertificates({ courseId }) {
           })}
         </ul>
       )}
+
+      <ConfirmDialog
+        isOpen={!!revoking}
+        onClose={() => setRevoking(null)}
+        onConfirm={() => revoke.mutate(revoking.id)}
+        title="Revoke certificate"
+        message={`Revoke ${revoking?.employee_name || `Employee #${revoking?.employee_id}`}'s certificate? They'll need to earn it again.`}
+        confirmLabel="Revoke"
+        cancelLabel="Cancel"
+        variant="danger"
+      />
     </div>
   )
 }

@@ -17,6 +17,7 @@ export default function ExamTake() {
 
   const [attemptId, setAttemptId] = useState(null)
   const [startError, setStartError] = useState('')
+  const [startGate, setStartGate] = useState(null)
   const [answers, setAnswers] = useState({})
   const [order, setOrder] = useState(null)
   const [secondsLeft, setSecondsLeft] = useState(null)
@@ -41,7 +42,16 @@ export default function ExamTake() {
     let cancelled = false
     api.post(`/exams/${examId}/attempts`)
       .then(({ data }) => { if (!cancelled) setAttemptId(data?.attempt?.id ?? data?.id) })
-      .catch((err) => { if (!cancelled) setStartError(apiError(err, 'Could not start this exam.')) })
+      .catch((err) => {
+        if (cancelled) return
+        // A 403 gated on a prerequisite course carries the course to send the
+        // employee to — keep it so the error view can link straight there.
+        const gate = err?.response?.data
+        if (err?.response?.status === 403 && gate?.prerequisite_course_id) {
+          setStartGate({ id: gate.prerequisite_course_id, title: gate.prerequisite_course_title })
+        }
+        setStartError(apiError(err, 'Could not start this exam.'))
+      })
     return () => { cancelled = true }
   }, [examId])
 
@@ -230,9 +240,20 @@ export default function ExamTake() {
           <i className="fa-solid fa-lock text-2xl text-slate-400" aria-hidden="true" />
           <h1 className="mt-3 text-lg font-bold text-slate-900">Cannot take this exam</h1>
           <p className="mt-1 text-sm text-slate-500">{startError}</p>
-          <Link to="/training" className="mt-5 inline-flex items-center gap-2 rounded-lg bg-brand-dark px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">
-            <i className="fa-solid fa-arrow-left" aria-hidden="true" />Back to trainings
-          </Link>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+            {startGate && (
+              <Link
+                to={`/learning?course=${startGate.id}`}
+                title={startGate.title ? `Open "${startGate.title}"` : undefined}
+                className="inline-flex items-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900"
+              >
+                <i className="fa-solid fa-book-open" aria-hidden="true" />Open the course
+              </Link>
+            )}
+            <Link to="/training" className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold ${startGate ? 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50' : 'bg-brand-dark text-white hover:bg-slate-800'}`}>
+              <i className="fa-solid fa-arrow-left" aria-hidden="true" />Back to trainings
+            </Link>
+          </div>
         </div>
       </MainLayout>
     )

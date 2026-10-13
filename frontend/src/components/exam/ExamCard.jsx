@@ -5,7 +5,7 @@ import { api } from '../../lib/api'
 import { apiError, asList, attemptStatusLabel, attemptStatusTone, formatAttemptDate, formatWindowDate } from '../../lib/exams'
 
 // The employee's own attempts on one exam — loaded only when the row expands.
-function AttemptHistory({ examId }) {
+function AttemptHistory({ examId, locked }) {
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['exams', 'detail', examId],
     queryFn: async () => (await api.get(`/exams/${examId}`)).data,
@@ -20,7 +20,7 @@ function AttemptHistory({ examId }) {
   const inProgress = attempts.find((attempt) => attempt.status === 'in_progress')
   // A failed graded attempt gets a Retake link while attempts remain and none
   // is still open — the server re-checks eligibility and the course gate.
-  const retakeAvailable = !inProgress && (exam.max_attempts == null || attempts.length < exam.max_attempts)
+  const retakeAvailable = !locked && !inProgress && (exam.max_attempts == null || attempts.length < exam.max_attempts)
 
   if (attempts.length === 0) {
     return <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">No attempts yet.</p>
@@ -45,7 +45,7 @@ function AttemptHistory({ examId }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {attempts.map((attempt) => (
+          {attempts.map((attempt, index) => (
             <tr key={attempt.id}>
               <td className="py-1.5 pr-3 font-semibold text-slate-800">#{attempt.attempt_no ?? attempt.id}</td>
               <td className="py-1.5 pr-3">
@@ -60,7 +60,7 @@ function AttemptHistory({ examId }) {
                 {attempt.status === 'graded' && attempt.score_points !== null && attempt.score_points !== undefined ? `${attempt.score_points}/${attempt.max_points ?? '—'}` : '—'}
               </td>
               <td className="py-1.5 text-slate-500">{formatAttemptDate(attempt.submitted_at)}</td>
-              {attempt.status === 'graded' && attempt.passed === false && retakeAvailable && (
+              {index === 0 && attempt.status === 'graded' && attempt.passed === false && retakeAvailable && (
                 <td className="py-1.5 pl-3 text-right">
                   <Link to={`/exams/${examId}/take`} className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-blue hover:underline">
                     <i className="fa-solid fa-rotate-right" aria-hidden="true" />Retake
@@ -86,15 +86,14 @@ function ExamRow({ exam }) {
   const now = Date.now()
   const notOpenYet = !!exam.available_from && new Date(exam.available_from).getTime() > now
   const closed = !!exam.available_until && new Date(exam.available_until).getTime() < now
-  const best = exam.best
-  const bestText = best === null || best === undefined
-    ? null
-    : typeof best === 'object'
-      ? (best.percent !== undefined ? `${best.percent}%` : null)
-      : `${best}%`
+  const best = exam.my_attempts?.best_percent
+  const bestText = best === null || best === undefined ? null : `${best}%`
+  // eligible === false means the gate is shut: locked_reason says whether it's
+  // attendance ('attendance') or an unfinished prerequisite course.
+  const locked = exam.eligible === false
 
   return (
-    <li className="rounded-xl border border-slate-200 p-4">
+    <li className={`rounded-xl border border-slate-200 p-4 ${locked ? 'bg-slate-50' : ''}`}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -126,7 +125,23 @@ function ExamRow({ exam }) {
             <i className={`fa-solid ${expanded ? 'fa-chevron-up' : 'fa-chevron-down'}`} aria-hidden="true" />
             {expanded ? 'Hide attempts' : 'My attempts'}
           </button>
-          {notOpenYet ? (
+          {locked ? (
+            exam.locked_reason === 'prerequisite' && exam.prerequisite?.course_id ? (
+              <Link
+                to={`/learning?course=${exam.prerequisite.course_id}`}
+                title={`Finish "${exam.prerequisite.course_title}" to unlock this exam`}
+                className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+              >
+                <i className="fa-solid fa-lock" aria-hidden="true" />
+                Finish "{exam.prerequisite.course_title}" first
+              </Link>
+            ) : (
+              <span className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-500">
+                <i className="fa-solid fa-lock" aria-hidden="true" />
+                {exam.locked_reason === 'attendance' ? 'Available after you attend a session' : 'Not available yet'}
+              </span>
+            )
+          ) : notOpenYet ? (
             <span className="text-xs font-medium text-slate-400">Opens {formatWindowDate(exam.available_from)}</span>
           ) : closed ? (
             <span className="text-xs font-medium text-slate-400">Closed</span>
@@ -153,7 +168,7 @@ function ExamRow({ exam }) {
         </div>
       </div>
       {exam.instructions && expanded && <p className="mt-2 whitespace-pre-line text-xs text-slate-500">{exam.instructions}</p>}
-      {expanded && <AttemptHistory examId={exam.id} />}
+      {expanded && <AttemptHistory examId={exam.id} locked={locked} />}
     </li>
   )
 }
@@ -164,16 +179,28 @@ function ExamRow({ exam }) {
 export default function ExamCard({ examinableType, examinableId }) {
   const contextKey = examinableType === 'course' ? 'course_id' : 'training_id'
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['exams', 'mine', examinableType, examinableId],
     queryFn: async () => (await api.get(`/exams?${contextKey}=${examinableId}&archived=0`)).data,
     staleTime: 0,
   })
 
+  if (isError) {
+    return (
+      <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+        <span className="inline-flex items-center gap-2">
+          <i className="fa-solid fa-circle-exclamation" aria-hidden="true" />
+          {apiError(error, 'Could not load the exams.')}
+        </span>
+        <button type="button" onClick={() => refetch()} className="font-semibold underline">Retry</button>
+      </div>
+    )
+  }
+
   // Employees only see published exams — drafts are managed from the builder.
   const exams = asList(data).filter((exam) => exam.is_published !== false)
 
-  if (isLoading || isError || exams.length === 0) return null
+  if (isLoading || exams.length === 0) return null
 
   return (
     <section className="rounded-xl border border-blue-200 bg-blue-50/50 p-4" aria-label="Exams">

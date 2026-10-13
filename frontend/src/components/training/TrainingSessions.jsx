@@ -5,6 +5,7 @@ import { downloadCsv } from '../../lib/csv'
 import { examStatusTones } from '../../lib/exams'
 import ExamCard from '../exam/ExamCard'
 import ExamPanel from '../exam/ExamPanel'
+import ConfirmDialog from '../ui/ConfirmDialog'
 
 const attended = (attendance) => ['present', 'late'].includes(attendance.status)
 
@@ -64,6 +65,8 @@ export default function TrainingSessions({ training, canManage, canAttend, canMa
   const [pickedTab, setPickedTab] = useState(null)
   const activeTab = pickedTab || (groups.today.length ? 'today' : groups.upcoming.length ? 'upcoming' : 'past')
   const visibleSessions = groups[activeTab]
+  // The attendance row whose certificate is being asked about in the confirm dialog.
+  const [revoking, setRevoking] = useState(null)
 
   return (
     <div className="space-y-4">
@@ -235,7 +238,7 @@ export default function TrainingSessions({ training, canManage, canAttend, canMa
                                   <i className="fa-solid fa-award" aria-hidden="true" />View
                                 </Link>
                                 {canManage && !session.archived_at && (
-                                  <button type="button" onClick={() => onRevokeCertificate(attendance)} disabled={certificateBusyId !== null} aria-label={`Revoke the certificate of ${name}`} className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-60">
+                                  <button type="button" onClick={() => setRevoking(attendance)} disabled={certificateBusyId !== null} aria-label={`Revoke the certificate of ${name}`} className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-60">
                                     {busy ? 'Revoking...' : 'Revoke'}
                                   </button>
                                 )}
@@ -280,6 +283,17 @@ export default function TrainingSessions({ training, canManage, canAttend, canMa
       ) : (
         !canManage && !canAttend && <ExamCard examinableType="training" examinableId={training.id} />
       )}
+
+      <ConfirmDialog
+        isOpen={!!revoking}
+        onClose={() => setRevoking(null)}
+        onConfirm={() => onRevokeCertificate(revoking)}
+        title="Revoke certificate"
+        message={`Revoke ${revoking?.employee?.user?.name || `Employee #${revoking?.employee_id}`}'s certificate? They'll need to earn it again.`}
+        confirmLabel="Revoke"
+        cancelLabel="Cancel"
+        variant="danger"
+      />
     </div>
   )
 }
