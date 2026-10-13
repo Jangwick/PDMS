@@ -86,6 +86,8 @@ class CourseModuleGenerationTest extends TestCase
                 $module->lessons()->where('title', $title)->value('video_url')
             );
         }
+        // The label carries the real video's length (PT6M), not the model's guess.
+        $this->assertSame(6, (int) $module->lessons()->where('title', 'Firewalls')->value('duration_minutes'));
 
         // The search used the lesson's course + module + topic as its query.
         Http::assertSent(fn ($request) => $request->method() === 'GET'
@@ -117,6 +119,8 @@ class CourseModuleGenerationTest extends TestCase
         $module = CourseModule::firstWhere('course_id', $this->course->id);
         // Search failed: the verified AI link is kept, the invented one dropped.
         $this->assertSame('https://youtu.be/abcdefghijk', $module->lessons()->where('title', 'Firewalls')->value('video_url'));
+        // oEmbed verifies but carries no duration — the model's guess stays.
+        $this->assertSame(8, (int) $module->lessons()->where('title', 'Firewalls')->value('duration_minutes'));
         $this->assertNull($module->lessons()->where('title', 'Phishing')->value('video_url'));
     }
 

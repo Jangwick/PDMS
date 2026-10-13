@@ -110,15 +110,16 @@ class CourseModuleGeneratorService
             return null;
         }
 
-        $video = app(YouTubeSearchService::class)
-            ->findVideo("{$course->title} {$moduleTitle} {$title}")
-            ?? $this->usableVideo(trim((string) ($lesson['video_url'] ?? '')));
+        $meta = app(YouTubeSearchService::class)
+            ->findVideoMeta("{$course->title} {$moduleTitle} {$title}");
 
         return [
             'title' => $title,
             'content' => trim((string) ($lesson['content'] ?? '')) ?: null,
-            'video_url' => $video,
-            'duration_minutes' => ($m = (int) ($lesson['duration_minutes'] ?? 0)) > 0 ? $m : null,
+            'video_url' => $meta['url'] ?? $this->usableVideo(trim((string) ($lesson['video_url'] ?? ''))),
+            // The label says how long the video runs — use the searched
+            // video's real length, not the model's guess.
+            'duration_minutes' => $meta['duration_minutes'] ?? (($m = (int) ($lesson['duration_minutes'] ?? 0)) > 0 ? $m : null),
         ];
     }
 

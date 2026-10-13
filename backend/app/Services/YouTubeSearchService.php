@@ -13,6 +13,17 @@ class YouTubeSearchService
 {
     public function findVideo(string $query): ?string
     {
+        return $this->findVideoMeta($query)['url'] ?? null;
+    }
+
+    /**
+     * Same vetting as findVideo, plus the real video duration so callers can
+     * label the lesson accurately instead of trusting the AI's guess.
+     *
+     * @return array{url: string, duration_minutes: int}|null
+     */
+    public function findVideoMeta(string $query): ?array
+    {
         $key = config('services.youtube.key');
         if (! $key) {
             return null;
@@ -36,9 +47,12 @@ class YouTubeSearchService
             return null;
         }
 
-        $id = $this->firstPlayable($ids->all(), $key);
+        $hit = $this->firstPlayable($ids->all(), $key);
 
-        return $id ? "https://www.youtube.com/watch?v={$id}" : null;
+        return $hit ? [
+            'url' => "https://www.youtube.com/watch?v={$hit['id']}",
+            'duration_minutes' => $hit['minutes'],
+        ] : null;
     }
 
     /**
@@ -46,7 +60,7 @@ class YouTubeSearchService
      * flagged embeddable, not region-blocked in PH/US, and not a seconds-long
      * clip — 45s+ keeps Shorts and spam results out of lessons.
      */
-    private function firstPlayable(array $ids, string $key): ?string
+    private function firstPlayable(array $ids, string $key): ?array
     {
         if ($ids === []) {
             return null;
@@ -63,19 +77,24 @@ class YouTubeSearchService
             return null;
         }
 
-        return collect($ids)->first(function ($id) use ($videos) {
+        foreach ($ids as $id) {
             $v = $videos->get($id);
             if (! $v || ! ($v['status']['embeddable'] ?? false)) {
-                return false;
+                continue;
             }
 
             $blocked = $v['contentDetails']['regionRestriction']['blocked'] ?? [];
             if (array_intersect(['PH', 'US'], $blocked)) {
-                return false;
+                continue;
             }
 
-            return $this->seconds($v['contentDetails']['duration'] ?? 'PT0S') >= 45;
-        });
+            $seconds = $this->seconds($v['contentDetails']['duration'] ?? 'PT0S');
+            if ($seconds >= 45) {
+                return ['id' => $id, 'minutes' => max(1, (int) round($seconds / 60))];
+            }
+        }
+
+        return null;
     }
 
     private function seconds(string $iso): int
