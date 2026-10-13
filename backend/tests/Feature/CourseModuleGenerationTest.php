@@ -120,6 +120,43 @@ class CourseModuleGenerationTest extends TestCase
         $this->assertNull($module->lessons()->where('title', 'Phishing')->value('video_url'));
     }
 
+    public function test_generate_skips_titles_the_course_already_has(): void
+    {
+        // An existing title in another letter case is still the same module.
+        CourseModule::create(['course_id' => $this->course->id, 'title' => 'basics', 'order_index' => 1]);
+
+        $this->fakeGemini([
+            'modules' => [
+                [
+                    'title' => 'Basics',
+                    'lessons' => [['title' => 'Firewalls', 'content' => 'What they filter.', 'duration_minutes' => 8]],
+                ],
+                [
+                    'title' => 'Advanced',
+                    'lessons' => [['title' => 'Zero trust', 'content' => 'Assume breach.', 'duration_minutes' => 7]],
+                ],
+            ],
+        ]);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson("/api/courses/{$this->course->id}/modules/generate", ['modules' => 2])
+            ->assertCreated()
+            ->assertJsonPath('skipped', 1)
+            ->assertJsonCount(1, 'modules')
+            ->assertJsonPath('modules.0.title', 'Advanced')
+            ->assertJsonPath('modules.0.order_index', 2);
+
+        $this->assertSame(2, CourseModule::count());
+
+        // A second identical call skips the whole draft.
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson("/api/courses/{$this->course->id}/modules/generate", ['modules' => 2])
+            ->assertCreated()
+            ->assertJsonPath('skipped', 2)
+            ->assertJsonCount(0, 'modules');
+        $this->assertSame(2, CourseModule::count());
+    }
+
     public function test_generate_aborts_on_junk_and_is_manager_only(): void
     {
         $this->fakeGemini(['modules' => []]);

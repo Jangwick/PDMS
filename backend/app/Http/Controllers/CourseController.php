@@ -159,9 +159,9 @@ class CourseController extends Controller
         abort_if($course->isArchived(), 422, 'This course is archived.');
         $request->validate(['modules' => 'sometimes|integer|min:1|max:8']);
 
-        $created = $generator->generate($course, (int) $request->input('modules', 3));
+        $result = $generator->generate($course, (int) $request->input('modules', 3));
 
-        return response()->json(['modules' => $created], 201);
+        return response()->json($result, 201);
     }
 
     public function getModules(Request $request, Course $course)

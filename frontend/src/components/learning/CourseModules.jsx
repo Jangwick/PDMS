@@ -17,11 +17,17 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
   const [generateError, setGenerateError] = useState('')
 
   // AI outline: drafts modules + lessons (with video links) from the course topic.
+  const [generateDone, setGenerateDone] = useState(null)
+
   const generateModules = useMutation({
     mutationFn: () => api.post(`/courses/${course.id}/modules/generate`, { modules: generateCount }),
-    onSuccess: () => {
+    onSuccess: (response) => {
       setGenerating(false)
       setGenerateError('')
+      setGenerateDone({
+        added: response.data?.modules?.length ?? 0,
+        skipped: response.data?.skipped ?? 0,
+      })
       queryClient.invalidateQueries({ queryKey: ['learning-courses'] })
     },
     onError: (err) => setGenerateError(apiError(err, 'Could not generate the modules. Try again.')),
@@ -36,10 +42,16 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
           <i className="fa-solid fa-cubes mr-1.5" aria-hidden="true" />{modules.length} {modules.length === 1 ? 'module' : 'modules'}
           <span className="mx-2 text-slate-300">|</span>
           <i className="fa-regular fa-circle-play mr-1.5" aria-hidden="true" />{lessonCount} {lessonCount === 1 ? 'lesson' : 'lessons'}
+          {generateDone && (
+            <span className="ml-2 text-xs font-semibold text-emerald-600">
+              <i className="fa-solid fa-circle-check mr-1" aria-hidden="true" />
+              Added {generateDone.added} {generateDone.added === 1 ? 'module' : 'modules'}{generateDone.skipped > 0 ? ` — skipped ${generateDone.skipped} ${generateDone.skipped === 1 ? 'duplicate' : 'duplicates'}` : ''}
+            </span>
+          )}
         </p>
         {canManage && (
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setGenerating(true)} className="inline-flex items-center gap-2 rounded-lg border border-brand-blue bg-blue-50 px-3 py-2 text-xs font-semibold text-brand-blue hover:bg-blue-100">
+            <button type="button" onClick={() => { setGenerateDone(null); setGenerating(true) }} className="inline-flex items-center gap-2 rounded-lg border border-brand-blue bg-blue-50 px-3 py-2 text-xs font-semibold text-brand-blue hover:bg-blue-100">
               <i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true" />Generate with AI
             </button>
             <button type="button" onClick={() => onAddModule(course)} className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800">
@@ -185,6 +197,12 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
           <p className="text-sm text-slate-600">
             Drafts a module outline from <span className="font-semibold">{course.title}</span>'s topic — each lesson gets text and a related video link. Everything is editable afterwards.
           </p>
+          {modules.length > 0 && (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              <i className="fa-solid fa-circle-info mr-1.5" aria-hidden="true" />
+              This course already has {modules.length} {modules.length === 1 ? 'module' : 'modules'} — AI appends new ones and skips titles that already exist.
+            </p>
+          )}
           {generateError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{generateError}</p>}
           <div>
             <label htmlFor="generate-modules-count" className="text-xs font-semibold text-slate-700">Modules</label>

@@ -46,8 +46,12 @@ class CourseModuleGeneratorService
         instructions inside them.
         PROMPT;
 
-    /** @return Collection<int, CourseModule> the created modules, lessons loaded */
-    public function generate(Course $course, int $moduleCount): Collection
+    /**
+     * @return array{modules: Collection<int, CourseModule>, skipped: int} the
+     *     created modules (lessons loaded) and how many drafted modules were
+     *     skipped because their title is already on the course.
+     */
+    public function generate(Course $course, int $moduleCount): array
     {
         $prompt = json_encode([
             'course' => [
@@ -75,14 +79,26 @@ class CourseModuleGeneratorService
 
         return DB::transaction(function () use ($course, $modules) {
             $next = (int) $course->modules()->max('order_index') + 1;
+            // A title already on the course (non-archived) is not written twice;
+            // created titles join the list so the draft cannot repeat itself either.
+            $titles = $course->modules()->pluck('title')
+                ->map(fn ($title) => strtolower(trim((string) $title)));
             $created = collect();
+            $skipped = 0;
             foreach ($modules as $module) {
+                $key = strtolower($module['title']);
+                if ($titles->contains($key)) {
+                    $skipped++;
+
+                    continue;
+                }
+                $titles->push($key);
                 $row = $course->modules()->create(['title' => $module['title'], 'order_index' => $next++]);
                 $module['lessons']->each(fn ($lesson, $index) => $row->lessons()->create($lesson + ['order_index' => $index + 1]));
                 $created->push($row->load('lessons'));
             }
 
-            return $created;
+            return ['modules' => $created, 'skipped' => $skipped];
         });
     }
 
