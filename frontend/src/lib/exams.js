@@ -112,6 +112,7 @@ export const initialExamForm = {
   shuffle_questions: false,
   available_from: '',
   available_until: '',
+  prerequisite_course_id: '',
   is_published: false,
 }
 
@@ -125,6 +126,7 @@ export function examFormFrom(exam) {
     shuffle_questions: !!exam.shuffle_questions,
     available_from: toDateTimeLocal(exam.available_from),
     available_until: toDateTimeLocal(exam.available_until),
+    prerequisite_course_id: exam.prerequisite_course_id ?? '',
     is_published: !!exam.is_published,
   }
 }
@@ -141,6 +143,7 @@ export function examPayload(form) {
     shuffle_questions: !!form.shuffle_questions,
     available_from: instant(form.available_from),
     available_until: instant(form.available_until),
+    prerequisite_course_id: form.prerequisite_course_id ? Number(form.prerequisite_course_id) : null,
     is_published: !!form.is_published,
   }
 }

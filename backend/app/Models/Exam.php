@@ -16,6 +16,7 @@ class Exam extends Model
     protected $fillable = [
         'examinable_type',
         'examinable_id',
+        'prerequisite_course_id',
         'title',
         'instructions',
         'passing_percent',
@@ -51,6 +52,33 @@ class Exam extends Model
     public function attempts()
     {
         return $this->hasMany(ExamAttempt::class);
+    }
+
+    // Optional gate: employees must finish this course before starting an attempt.
+    public function prerequisiteCourse()
+    {
+        return $this->belongsTo(Course::class, 'prerequisite_course_id')->withArchived();
+    }
+
+    /**
+     * null = no blocker; otherwise the reason to show the employee.
+     * A deleted course releases the gate.
+     */
+    public function prerequisiteBlocker(Employee $employee): ?string
+    {
+        if (! $this->prerequisite_course_id) {
+            return null;
+        }
+        $course = $this->prerequisiteCourse;
+        if (! $course) {
+            return null;
+        }
+        $finished = Enrollment::where('employee_id', $employee->id)
+            ->where('course_id', $course->id)
+            ->where('status', 'completed')
+            ->exists();
+
+        return $finished ? null : "Finish the course \"{$course->title}\" first.";
     }
 
     public function creator()

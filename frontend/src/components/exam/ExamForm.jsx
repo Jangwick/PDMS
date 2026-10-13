@@ -1,3 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../../lib/api'
+import { asList } from '../../lib/exams'
+
 const fieldClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
 
 function Field({ label, htmlFor, help, children }) {
@@ -14,9 +18,18 @@ function Field({ label, htmlFor, help, children }) {
 
 // The exam's own settings — the questions live in the builder's question editor.
 // Form-state helpers (initialExamForm, examFormFrom, examPayload) live in lib/exams.js.
-export default function ExamForm({ form, setForm, formError, editing, isPending, onSubmit, onCancel }) {
+export default function ExamForm({ form, setForm, formError, editing, isPending, onSubmit, onCancel, examinableType }) {
   const update = (field) => (event) =>
     setForm({ ...form, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
+
+  // Trainings only: optional "finish this course first" gate for the exam.
+  const { data: coursesData } = useQuery({
+    queryKey: ['courses', 'for-exam-prerequisite'],
+    queryFn: async () => (await api.get('/courses?per_page=100&archived=0')).data,
+    enabled: examinableType === 'training',
+    staleTime: 60_000,
+  })
+  const courses = asList(coursesData)
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
@@ -59,6 +72,15 @@ export default function ExamForm({ form, setForm, formError, editing, isPending,
         </div>
         <p className="mt-2 text-xs text-slate-500">Blank on a side means no limit on that side — the exam is open the moment it is published until it closes.</p>
       </fieldset>
+
+      {examinableType === 'training' && (
+        <Field label="Prerequisite course" htmlFor="exam-prereq" help="Employees must finish this course before they can start the exam.">
+          <select id="exam-prereq" value={form.prerequisite_course_id ?? ''} onChange={update('prerequisite_course_id')} className={fieldClass}>
+            <option value="">None — attendance is enough</option>
+            {courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}
+          </select>
+        </Field>
+      )}
 
       <div className="space-y-2">
         <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">

@@ -369,6 +369,7 @@ export default function ExamBuilder({ examId: examIdProp, onClose }) {
           isPending={saveExam.isPending}
           onSubmit={submitExam}
           onCancel={() => setEditing(false)}
+          examinableType={exam.examinable_type === 'App\\Models\\Course' || exam.examinable_type === 'course' ? 'course' : 'training'}
         />
       </Modal>
 

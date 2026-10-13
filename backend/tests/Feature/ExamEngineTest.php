@@ -441,6 +441,34 @@ class ExamEngineTest extends TestCase
         $this->as($this->admin)->postJson("/api/training-attendance/{$attendance->id}/certificate")->assertOk();
     }
 
+    public function test_a_prerequisite_course_gates_the_training_exam(): void
+    {
+        $exam = $this->examOn($this->training, [
+            'is_published' => true,
+            'prerequisite_course_id' => $this->course->id,
+        ]);
+        $this->question($exam, 'true_false', ['correct' => ['true']]);
+        $this->attend($this->alice);
+
+        // Attended the training but has not finished the course yet.
+        $this->as($this->alice->user)->postJson("/api/exams/{$exam->id}/attempts")
+            ->assertForbidden()
+            ->assertJsonPath('message', "Finish the course \"{$this->course->title}\" first.");
+
+        // Enrolled but not finished is still not enough.
+        $enrollment = Enrollment::create(['employee_id' => $this->alice->id, 'course_id' => $this->course->id, 'status' => 'enrolled', 'enrolled_at' => now()]);
+        $this->as($this->alice->user)->postJson("/api/exams/{$exam->id}/attempts")->assertForbidden();
+
+        // Completed the course → the exam unlocks, and the list advertises it.
+        $enrollment->update(['status' => 'completed', 'completed_at' => now()]);
+        $this->as($this->alice->user)->postJson("/api/exams/{$exam->id}/attempts")->assertCreated();
+
+        $listed = $this->as($this->alice->user)->getJson("/api/exams?training_id={$this->training->id}")
+            ->assertOk()->json('data.0.prerequisite');
+        $this->assertSame($this->course->title, $listed['course_title']);
+        $this->assertTrue($listed['completed']);
+    }
+
     public function test_the_course_certificate_ignores_exams(): void
     {
         $enrollment = Enrollment::create([

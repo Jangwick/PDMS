@@ -235,6 +235,7 @@ export default function ExamPanel({ examinableType, examinable, showNotice }) {
           isPending={saveExam.isPending}
           onSubmit={handleSubmit}
           onCancel={closeForm}
+          examinableType={examinableType}
         />
       </Modal>
 

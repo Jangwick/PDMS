@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Attendance;
+use App\Models\Course;
 use App\Models\Employee;
 use App\Models\Exam;
 use App\Models\ExamQuestion;
@@ -46,6 +47,17 @@ class CybersecurityExamSeeder extends Seeder
                 'created_by' => $trainer?->id,
             ]
         );
+
+        // Gate the exam on the matching course: employees must finish it first.
+        // Only fills an unset value — an admin's later change wins.
+        if (! $exam->prerequisite_course_id) {
+            $course = Course::where('title', 'ilike', '%cyber%')
+                ->orWhere('description', 'ilike', '%cyber%')
+                ->first();
+            if ($course) {
+                $exam->forceFill(['prerequisite_course_id' => $course->id])->save();
+            }
+        }
 
         $questions = [
             [

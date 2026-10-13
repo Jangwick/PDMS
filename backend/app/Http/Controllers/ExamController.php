@@ -75,8 +75,9 @@ class ExamController extends Controller
         // The employee's own attempts summary, so the page can offer "Resume / Retake".
         if (! $user->hasAnyRole(['Admin', 'Trainer'])) {
             $employeeId = (int) $user->employee?->id;
-            $exams->getCollection()->load(['attempts' => fn ($q) => $q->where('employee_id', $employeeId)]);
-            $exams->getCollection()->each(function (Exam $exam) {
+            $completedCourses = Enrollment::where('employee_id', $employeeId)->where('status', 'completed')->pluck('course_id');
+            $exams->getCollection()->load(['attempts' => fn ($q) => $q->where('employee_id', $employeeId), 'prerequisiteCourse']);
+            $exams->getCollection()->each(function (Exam $exam) use ($completedCourses) {
                 $attempts = $exam->getRelation('attempts');
                 $exam->setAttribute('my_attempts', [
                     'attempts_used' => $attempts->count(),
@@ -84,6 +85,13 @@ class ExamController extends Controller
                     'passed' => $attempts->contains('passed', true),
                 ]);
                 $exam->unsetRelation('attempts');
+                if ($exam->prerequisiteCourse) {
+                    $exam->setAttribute('prerequisite', [
+                        'course_id' => $exam->prerequisiteCourse->id,
+                        'course_title' => $exam->prerequisiteCourse->title,
+                        'completed' => $completedCourses->contains($exam->prerequisiteCourse->id),
+                    ]);
+                }
             });
         }
 
@@ -346,6 +354,7 @@ class ExamController extends Controller
             'available_from' => 'sometimes|nullable|date',
             'available_until' => 'sometimes|nullable|date|after:available_from',
             'is_published' => 'sometimes|boolean',
+            'prerequisite_course_id' => 'sometimes|nullable|exists:courses,id',
         ]);
     }
 
