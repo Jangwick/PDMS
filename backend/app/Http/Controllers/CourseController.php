@@ -23,6 +23,11 @@ class CourseController extends Controller
     {
         $listQuery = $this->applyArchivedFilter(Course::query(), $request);
 
+        // A Trainer only ever sees the courses they are assigned to.
+        if ($this->isTrainer($request)) {
+            $listQuery->where('trainer_id', $request->user()->id);
+        }
+
         if ($request->filled('category')) {
             $listQuery->where('category', $request->input('category'));
         }
@@ -73,6 +78,7 @@ class CourseController extends Controller
             // A session at the same time every day between the two dates.
             'session_start_time' => 'nullable|date_format:H:i',
             'session_end_time' => 'nullable|date_format:H:i|after:session_start_time|required_with:session_start_time',
+            'trainer_id' => 'nullable|exists:users,id',
         ]);
 
         $validated['created_by'] = Auth::id();
@@ -85,12 +91,14 @@ class CourseController extends Controller
 
     public function show(Request $request, Course $course)
     {
+        abort_if($this->isTrainer($request) && (int) $course->trainer_id !== (int) $request->user()->id, 404);
+
         return response()->json($course->load(['modules.lessons', 'creator', 'enrollments' => $this->ownRows($request), 'enrollments.employee']));
     }
 
     public function update(Request $request, Course $course)
     {
-        $this->requireManagerOrHigher($request);
+        $this->requireAdminOrAssignedTrainer($request, $course->trainer_id);
 
         $validated = $request->validate([
             'title' => 'sometimes|string|max:255',
@@ -104,7 +112,14 @@ class CourseController extends Controller
             // A session at the same time every day between the two dates.
             'session_start_time' => 'nullable|date_format:H:i',
             'session_end_time' => 'nullable|date_format:H:i|after:session_start_time|required_with:session_start_time',
+            'trainer_id' => 'nullable|exists:users,id',
         ]);
+
+        // Assigning the trainer account is an Admin call; anyone else who
+        // sends trainer_id simply has it ignored.
+        if (! $this->isAdmin($request)) {
+            unset($validated['trainer_id']);
+        }
 
         $course->update($validated);
 
@@ -113,10 +128,8 @@ class CourseController extends Controller
 
     public function addModule(Request $request, $course)
     {
-        $this->requireManagerOrHigher($request);
-
         // An archived course is a 422, not a 404: it cannot take new modules until restored.
-        $course = Course::withArchived()->findOrFail($course);
+        $course = $this->editableCourse($request, $course);
         abort_if($course->isArchived(), 422, 'This course is archived.');
 
         $validated = $request->validate([
@@ -133,14 +146,16 @@ class CourseController extends Controller
         return response()->json($module->load('lessons'), 201);
     }
 
-    public function getModules(Course $course)
+    public function getModules(Request $request, Course $course)
     {
+        abort_if($this->isTrainer($request) && (int) $course->trainer_id !== (int) $request->user()->id, 404);
+
         return response()->json($course->modules()->with('lessons')->orderBy('order_index')->get());
     }
 
     public function updateModule(Request $request, Course $course, CourseModule $module)
     {
-        $this->requireManagerOrHigher($request);
+        $this->editableCourse($request, $course);
 
         $validated = $request->validate([
             'title' => 'sometimes|string|max:255',
@@ -154,7 +169,7 @@ class CourseController extends Controller
 
     public function archiveModule(Request $request, $course, $module)
     {
-        $this->requireManagerOrHigher($request);
+        $this->editableCourse($request, $course);
         $request->validate(['reason' => 'nullable|string|max:255']);
 
         $module = CourseModule::findOrFail($module);
@@ -168,7 +183,7 @@ class CourseController extends Controller
 
     public function restoreModule(Request $request, $course, $module)
     {
-        $this->requireManagerOrHigher($request);
+        $this->editableCourse($request, $course);
 
         $module = CourseModule::withArchived()->findOrFail($module);
         abort_unless($module->course_id === (int) $course, 404);
@@ -183,10 +198,8 @@ class CourseController extends Controller
      */
     public function addMaterial(Request $request, $course, $module)
     {
-        $this->requireManagerOrHigher($request);
-
         // Archived parents answer 422: they cannot take new materials until restored.
-        $course = Course::withArchived()->findOrFail($course);
+        $course = $this->editableCourse($request, $course);
         abort_if($course->isArchived(), 422, 'This course is archived.');
         $module = CourseModule::withArchived()->findOrFail($module);
         abort_if($module->isArchived(), 422, 'This module is archived.');
@@ -220,7 +233,7 @@ class CourseController extends Controller
 
     public function archiveMaterial(Request $request, $course, $module, $material)
     {
-        $this->requireManagerOrHigher($request);
+        $this->editableCourse($request, $course);
         $request->validate(['reason' => 'nullable|string|max:255']);
 
         $module = CourseModule::findOrFail($module);
@@ -236,7 +249,7 @@ class CourseController extends Controller
 
     public function restoreMaterial(Request $request, $course, $module, $material)
     {
-        $this->requireManagerOrHigher($request);
+        $this->editableCourse($request, $course);
 
         $module = CourseModule::withArchived()->findOrFail($module);
         abort_unless($module->course_id === (int) $course, 404);
@@ -268,17 +281,17 @@ class CourseController extends Controller
         ]);
     }
 
-    public function getLessons(Course $course, CourseModule $module)
+    public function getLessons(Request $request, Course $course, CourseModule $module)
     {
+        abort_if($this->isTrainer($request) && (int) $course->trainer_id !== (int) $request->user()->id, 404);
+
         return response()->json($module->lessons()->orderBy('order_index')->get());
     }
 
     public function addLesson(Request $request, $course, $module)
     {
-        $this->requireManagerOrHigher($request);
-
         // Archived parents answer 422: they cannot take new lessons until restored.
-        $course = Course::withArchived()->findOrFail($course);
+        $course = $this->editableCourse($request, $course);
         abort_if($course->isArchived(), 422, 'This course is archived.');
         $module = CourseModule::withArchived()->findOrFail($module);
         abort_if($module->isArchived(), 422, 'This module is archived.');
@@ -303,7 +316,7 @@ class CourseController extends Controller
 
     public function updateLesson(Request $request, Course $course, CourseModule $module, Lesson $lesson)
     {
-        $this->requireManagerOrHigher($request);
+        $this->editableCourse($request, $course);
 
         $validated = $request->validate([
             'title' => 'sometimes|string|max:255',
@@ -320,7 +333,7 @@ class CourseController extends Controller
 
     public function archiveLesson(Request $request, $course, $module, $lesson)
     {
-        $this->requireManagerOrHigher($request);
+        $this->editableCourse($request, $course);
         $request->validate(['reason' => 'nullable|string|max:255']);
 
         $module = CourseModule::findOrFail($module);
@@ -336,7 +349,7 @@ class CourseController extends Controller
 
     public function restoreLesson(Request $request, $course, $module, $lesson)
     {
-        $this->requireManagerOrHigher($request);
+        $this->editableCourse($request, $course);
 
         $module = CourseModule::withArchived()->findOrFail($module);
         abort_unless($module->course_id === (int) $course, 404);
@@ -346,6 +359,19 @@ class CourseController extends Controller
         $lesson->restore();
 
         return response()->json(['message' => class_basename($lesson).' restored.', 'data' => $lesson]);
+    }
+
+    /**
+     * The course a module/lesson/material write targets: Admin may touch any,
+     * a Trainer only the one assigned to them. Comes back so callers keep
+     * their archived-parent checks.
+     */
+    private function editableCourse(Request $request, Course|int|string $course): Course
+    {
+        $course = $course instanceof Course ? $course : Course::withArchived()->findOrFail($course);
+        $this->requireAdminOrAssignedTrainer($request, $course->trainer_id);
+
+        return $course;
     }
 
     private function summary(Builder $query): array

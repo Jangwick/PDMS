@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import MainLayout from '../components/layout/MainLayout'
+import TrainerDashboard from '../components/trainer/TrainerDashboard'
 import StatCard from '../components/dashboard/StatCard'
 import BreakdownCard from '../components/dashboard/BreakdownCard'
 import ActivityRow from '../components/dashboard/ActivityRow'
@@ -48,19 +49,25 @@ function ActivitySkeleton() {
 }
 
 export default function Dashboard() {
-  const { user } = useAuthStore()
+  const { user, roles } = useAuthStore()
+  const roleNames = (Array.isArray(roles) ? roles : []).map((role) => (typeof role === 'string' ? role : role?.name))
+  // A trainer without Admin rights gets their own dashboard instead of this one.
+  const isTrainerOnly = roleNames.includes('Trainer') && !roleNames.includes('Admin')
+
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['dashboard'],
     queryFn: async () => {
       const { data } = await api.get('/reports/dashboard')
       return data
     },
+    enabled: !isTrainerOnly,
   })
 
   // What the signed-in person themselves has been granted.
   const { data: myAwards } = useQuery({
     queryKey: ['recognitions', 'mine'],
     queryFn: async () => (await api.get('/recognitions?mine=1&status=approved&per_page=12')).data,
+    enabled: !isTrainerOnly,
   })
   const awards = myAwards?.data || []
 
@@ -72,6 +79,8 @@ export default function Dashboard() {
   const scoreProgress = Math.min(100, Math.max(0, avgScore))
   const firstName = user?.name?.split(' ')[0] || 'User'
   const today = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())
+
+  if (isTrainerOnly) return <TrainerDashboard />
 
   return (
     <MainLayout>

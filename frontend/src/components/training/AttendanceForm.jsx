@@ -37,7 +37,7 @@ export default function AttendanceForm({ form, setForm, formError, isPending, em
             <option value="">Select employee</option>
             {employees?.map((emp) => (
               <option key={emp.id} value={emp.id}>
-                {emp.user?.name} ({emp.employee_code})
+                {emp.user?.name}{emp.employee_code ? ` (${emp.employee_code})` : ''}
               </option>
             ))}
           </select>

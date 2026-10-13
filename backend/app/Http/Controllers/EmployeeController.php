@@ -25,6 +25,17 @@ class EmployeeController extends Controller
             ->orderBy('employee_code');
 
         $employees = $query->paginate(min((int) $request->input('per_page', 20), 100));
+
+        // A Trainer only needs a name list (attendance marking and grading):
+        // identity fields, nothing else about the person.
+        if ($this->isTrainer($request)) {
+            return response()->json($employees->through(fn (Employee $employee) => [
+                'id' => $employee->id,
+                'employee_code' => $employee->employee_code,
+                'name' => $employee->user?->name,
+            ]));
+        }
+
         $statusCounts = Employee::query()
             ->selectRaw('status, count(*) as aggregate')
             ->groupBy('status')
@@ -83,6 +94,9 @@ class EmployeeController extends Controller
 
     public function show(Request $request, Employee $employee)
     {
+        // Trainers get the name list only; a profile belongs to its owner and Admins.
+        abort_if($this->isTrainer($request) && $employee->id !== $this->ownEmployeeId($request), 403, 'You can only access your own records.');
+
         $relations = ['user.roles', 'department', 'jobPosition'];
 
         // A colleague's profile is directory information; assessments are for the employee and Admins.

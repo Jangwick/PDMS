@@ -33,6 +33,10 @@ class DatabaseSeeder extends Seeder
             SuccessionSeeder::class,
             RecognitionsSeeder::class,
             NotificationsSeeder::class,
+            // Trainer account + profile + assignments (needs trainings/courses seeded).
+            TrainerDemoSeeder::class,
+            // A published demo exam on the trainer's training.
+            ExamDemoSeeder::class,
             // Seeding runs without model events, so this also calculates the sourced KPIs.
             KpiDemoSeeder::class,
         ]);

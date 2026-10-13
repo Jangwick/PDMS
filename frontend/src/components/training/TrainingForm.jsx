@@ -11,7 +11,7 @@ function Field({ label, htmlFor, children }) {
   )
 }
 
-export default function TrainingForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel }) {
+export default function TrainingForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel, trainerOptions = null }) {
   const update = (field) => (event) =>
     setForm({ ...form, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
 
@@ -37,15 +37,33 @@ export default function TrainingForm({ form, setForm, formError, editingId, isPe
       </Field>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Trainer" htmlFor="training-trainer">
-          <input
-            id="training-trainer"
-            value={form.trainer}
-            onChange={update('trainer')}
-            placeholder="Trainer name"
-            className={fieldClass}
-          />
-        </Field>
+        {trainerOptions ? (
+          <Field label="Trainer (account)" htmlFor="training-trainer-account">
+            <select
+              id="training-trainer-account"
+              value={form.trainer_id}
+              onChange={update('trainer_id')}
+              className={fieldClass}
+            >
+              <option value="">No trainer account</option>
+              {trainerOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : (
+          <Field label="Trainer" htmlFor="training-trainer">
+            <input
+              id="training-trainer"
+              value={form.trainer}
+              onChange={update('trainer')}
+              placeholder="Trainer name"
+              className={fieldClass}
+            />
+          </Field>
+        )}
 
         <Field label="Location" htmlFor="training-location">
           <input
@@ -57,6 +75,18 @@ export default function TrainingForm({ form, setForm, formError, editingId, isPe
           />
         </Field>
       </div>
+
+      {trainerOptions && (
+        <Field label="Trainer (external / no account)" htmlFor="training-trainer">
+          <input
+            id="training-trainer"
+            value={form.trainer}
+            onChange={update('trainer')}
+            placeholder="Name of a trainer without an account"
+            className={fieldClass}
+          />
+        </Field>
+      )}
 
       <Field label="Description" htmlFor="training-description">
         <textarea

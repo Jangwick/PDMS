@@ -272,6 +272,45 @@ Row-level rules are enforced in the controllers, not in the database: the API co
 
 Session times are sent as exact instants (ISO 8601 with a zone). Sessions saved before 2026-10-02 hold clock times with no zone and display shifted by the viewer's UTC offset.
 
+## Trainers
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`  | `/trainers` | List trainer profiles — `?search`, `?archived` (Admin only) |
+| `POST` | `/trainers` | Create the account and profile in one step (Admin only). Omit `password` to generate a temporary one, returned once as `temporary_password` and forcing a change at first sign-in; `employee_id` links an internal trainer, `is_external` marks an outside one |
+| `GET`  | `/trainers/{id}` | Profile with the account, linked employee and assigned trainings/courses (Admin only) |
+| `PUT`  | `/trainers/{id}` | Update profile fields and the account name (Admin only) |
+| `POST` | `/trainers/{id}/archive` | Archive the profile (Admin; body may carry `reason`) |
+| `POST` | `/trainers/{id}/restore` | Restore the profile (Admin only) |
+| `GET`  | `/trainers/me/schedule` | The signed-in trainer's sessions — training sessions plus dated course ranges — `?format=csv` downloads it (Trainer only) |
+| `GET`  | `/trainers/me/dashboard` | `{today_sessions, week_sessions, trainees_to_grade, pass_rates}` for the signed-in trainer |
+
+**The Trainer role.** A trainer sees only what they are assigned to: `GET /trainings`, `/courses`, their sessions and attendance are filtered to rows where `trainer_id` is their user id; another trainer's rows answer 404 on read and 403 on write. Trainers may edit their own trainings/courses (but never `trainer_id` — assignment is Admin-only), manage modules/lessons/materials on their own courses, and mark attendance on their own sessions. `GET /employees` answers name-only rows for them (attendance and grading pickers); every Admin surface stays forbidden. `trainings.trainer` free text remains as the display fallback when no account is linked.
+
+## Exams
+
+One engine for trainings and courses: an exam's `examinable` is a `training` or `course` (the API spells the type in lowercase).
+
+| Method | Path | Description |
+|---|---|---|
+| `GET`  | `/exams` | List — `?training_id`, `?course_id`, `?archived`. Employees see only published exams they are eligible for, in the availability window, with their own attempt summary |
+| `POST` | `/exams` | Create (Admin or the trainer who owns the parent): `title`, `passing_percent` 1–100, `time_limit_minutes`, `max_attempts` (default 2), `shuffle_questions`, `available_from`/`until`, `is_published` |
+| `GET`  | `/exams/{id}` | Staff get the exam with questions incl. correct answers; eligible employees get the published exam without `correct` plus their attempts |
+| `PUT`  | `/exams/{id}` | Update fields incl. `is_published` — publishing an exam with no questions answers 422 |
+| `POST` | `/exams/{id}/archive` / `restore` | Archive/restore (Admin or owning trainer; archive body may carry `reason`) |
+| `POST` | `/exams/{id}/questions` | Add a question — `type` `multiple_choice`/`multiple_select`/`true_false`/`short_answer`, `options` `[{key,text}]`, `correct`, `points`, `explanation` |
+| `PUT`/`DELETE` | `/exam-questions/{id}` | Edit or remove a question (hard delete — questions are exam children) |
+| `POST` | `/exams/{id}/questions/reorder` | `{order: [question ids]}` rewrites `sort_order` |
+| `POST` | `/exams/{id}/attempts` | Start (or resume the in-progress) attempt — 422 unless eligible: enrolled in the course, or present/late at ≥1 session of the training; published, in window, under `max_attempts` |
+| `GET`  | `/exam-attempts/{id}` | The attempt with questions (no `correct`) and saved answers; graded attempts add per-question feedback |
+| `PUT`  | `/exam-attempts/{id}` | Autosave `answers` (the frontend sends every 15 s); 422 `Time limit exceeded` once `started_at + time_limit_minutes` has passed — the submit below still scores what was saved |
+| `POST` | `/exam-attempts/{id}/submit` | Score now: mc/tf exact match, multiple_select all-or-nothing, short answers auto-match case-insensitively against accepted answers; unmatched short answers leave the attempt `submitted` for grading, otherwise it lands `graded` with `percent`/`passed` |
+| `POST` | `/exam-attempts/{id}/grade` | Human grading (Admin or owning trainer): `{marks: [{question_id, points}]}` must cover every pending question and may override auto scores; recomputes percent/passed |
+| `GET`  | `/exams/{id}/results` | `{rows, summary:{taken, submitted, graded, passed, pass_rate, average_percent}}`; `?format=csv` downloads it (Admin or owning trainer) |
+| `GET`  | `/exams/{id}/grading` | The pending queue: submitted attempts with their short answers and the accepted answers to compare against |
+
+**Exams and certificates.** When a training or course has a published exam, its certificate requires a passed attempt on **every** published exam — the roster's `certificate_blocker` and the grant's 422 say `Exam not passed yet`. Enrolled/roster and attendee payloads carry `exam_status`: `passed` | `failed` | `not_taken` (null when the parent has no published exam). The old unused `quizzes` table is gone.
+
 ## Recognition
 
 | Method | Path | Description |

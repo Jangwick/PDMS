@@ -19,6 +19,11 @@ class TrainingController extends Controller
         $listQuery = Training::query();
         $listQuery = $this->applyArchivedFilter($listQuery, $request);
 
+        // A Trainer only ever sees the trainings they are assigned to.
+        if ($this->isTrainer($request)) {
+            $listQuery->where('trainer_id', $request->user()->id);
+        }
+
         if ($request->filled('is_mandatory')) {
             $isMandatory = filter_var($request->input('is_mandatory'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
             if ($isMandatory !== null) {
@@ -41,7 +46,7 @@ class TrainingController extends Controller
         $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
         // The page lists each session's attendees, so they have to come with the sessions.
         // An employee only gets their own attendance, not their colleagues'.
-        $trainings = $listQuery->with(['sessions.attendances' => $this->ownRows($request), 'sessions.attendances.employee.user'])->withCount('sessions')->latest()->paginate($perPage);
+        $trainings = $listQuery->with(['sessions.attendances' => $this->attendanceRows($request), 'sessions.attendances.employee.user'])->withCount('sessions')->latest()->paginate($perPage);
 
         return response()->json([
             ...$trainings->toArray(),
@@ -57,6 +62,7 @@ class TrainingController extends Controller
             'title' => 'required|string|max:255',
             'description' => 'nullable|string',
             'trainer' => 'nullable|string|max:255',
+            'trainer_id' => 'nullable|exists:users,id',
             'location' => 'nullable|string|max:255',
             'is_mandatory' => 'nullable|boolean',
         ]);
@@ -70,20 +76,29 @@ class TrainingController extends Controller
 
     public function show(Request $request, Training $training)
     {
-        return response()->json($training->load(['sessions.attendances' => $this->ownRows($request), 'sessions.attendances.employee']));
+        abort_if($this->isTrainer($request) && (int) $training->trainer_id !== (int) $request->user()->id, 404);
+
+        return response()->json($training->load(['sessions.attendances' => $this->attendanceRows($request), 'sessions.attendances.employee']));
     }
 
     public function update(Request $request, Training $training)
     {
-        $this->requireManagerOrHigher($request);
+        $this->requireAdminOrAssignedTrainer($request, $training->trainer_id);
 
         $validated = $request->validate([
             'title' => 'sometimes|string|max:255',
             'description' => 'nullable|string',
             'trainer' => 'nullable|string|max:255',
+            'trainer_id' => 'nullable|exists:users,id',
             'location' => 'nullable|string|max:255',
             'is_mandatory' => 'sometimes|boolean',
         ]);
+
+        // Assigning the trainer account is an Admin call; anyone else who
+        // sends trainer_id simply has it ignored.
+        if (! $this->isAdmin($request)) {
+            unset($validated['trainer_id']);
+        }
 
         $training->update($validated);
 
@@ -116,7 +131,9 @@ class TrainingController extends Controller
 
     public function getSessions(Request $request, Training $training)
     {
-        return response()->json($training->sessions()->with(['attendances' => $this->ownRows($request), 'attendances.employee'])->orderBy('start_time')->get());
+        abort_if($this->isTrainer($request) && (int) $training->trainer_id !== (int) $request->user()->id, 404);
+
+        return response()->json($training->sessions()->with(['attendances' => $this->attendanceRows($request), 'attendances.employee'])->orderBy('start_time')->get());
     }
 
     public function updateSession(Request $request, Training $training, TrainingSession $session)

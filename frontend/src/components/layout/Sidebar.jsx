@@ -53,9 +53,19 @@ export default function Sidebar({ isOpen, onClose }) {
     })
   }
 
-  const navItems = allRoles.includes('Admin')
-    ? [...baseNavItems, { name: 'Users', path: '/users', icon: 'fa-user-shield' }, { name: 'Audit Logs', path: '/audit-logs', icon: 'fa-shield-halved' }]
-    : baseNavItems
+  // A trainer only runs their own teaching: dashboard, their courses and
+  // trainings, and settings. Admin keeps the full menu plus its extra items.
+  const isTrainerOnly = allRoles.includes('Trainer') && !allRoles.includes('Admin')
+  const navItems = isTrainerOnly
+    ? [
+        baseNavItems[0], // Dashboard
+        baseNavItems[2], // Learning Management
+        baseNavItems[3], // Training Management
+        { name: 'Settings', path: '/settings', icon: 'fa-gear' },
+      ]
+    : allRoles.includes('Admin')
+      ? [...baseNavItems, { name: 'Users', path: '/users', icon: 'fa-user-shield' }, { name: 'Audit Logs', path: '/audit-logs', icon: 'fa-shield-halved' }]
+      : baseNavItems
 
   const handleHover = (path) => {
     // Debounce prefetch so quick mouse movement across the sidebar

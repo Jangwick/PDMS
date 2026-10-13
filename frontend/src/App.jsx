@@ -24,6 +24,8 @@ const Reports = lazy(() => import('./pages/Reports'))
 const AuditLogs = lazy(() => import('./pages/AuditLogs'))
 const Users = lazy(() => import('./pages/Users'))
 const Settings = lazy(() => import('./pages/Settings'))
+const ExamTake = lazy(() => import('./pages/ExamTake'))
+const ExamBuilder = lazy(() => import('./pages/ExamBuilder'))
 
 function App() {
   const { token, isAuthenticated } = useAuthStore()
@@ -208,6 +210,24 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['Admin']}>
                 <AuditLogs />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/exams/:examId/take"
+            element={
+              <ProtectedRoute>
+                <ExamTake />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/exams/:examId/builder"
+            element={
+              <ProtectedRoute allowedRoles={['Admin', 'Trainer']}>
+                <ExamBuilder />
               </ProtectedRoute>
             }
           />

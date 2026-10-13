@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { enrollmentStatusLabel, enrollmentStatusTone, formatCourseDate } from '../../lib/learning'
+import { examStatusTones } from '../../lib/exams'
 import { downloadCsv } from '../../lib/csv'
 
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : '-')
@@ -99,6 +100,11 @@ export default function CourseCertificates({ courseId }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-semibold text-slate-900">{enrollment.employee_name || `Employee #${enrollment.employee_id}`}</p>
                   <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${enrollmentStatusTone(enrollment.status)}`}>{enrollmentStatusLabel(enrollment.status)}</span>
+                  {enrollment.exam_status && (
+                    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${examStatusTones[enrollment.exam_status]?.tone || 'bg-slate-100 text-slate-600'}`}>
+                      <i className="fa-solid fa-file-circle-question" aria-hidden="true" />{examStatusTones[enrollment.exam_status]?.label || enrollment.exam_status}
+                    </span>
+                  )}
                   {enrollment.certificate_granted_at && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white"><i className="fa-solid fa-award" aria-hidden="true" />Certified</span>}
                 </div>
 

@@ -40,6 +40,9 @@ class UsersSeeder extends Seeder
             ['name' => 'Employee Eighteen', 'email' => 'employee.eighteen@example.com', 'role' => 'Employee'],
             ['name' => 'Employee Nineteen', 'email' => 'employee.nineteen@example.com', 'role' => 'Employee'],
             ['name' => 'Employee Twenty', 'email' => 'employee.twenty@example.com', 'role' => 'Employee'],
+            // Trainer account (Phase 4); its employee row, profile and
+            // assignments are added by TrainerDemoSeeder.
+            ['name' => 'Trainer One', 'email' => 'trainer.one@example.com', 'role' => 'Trainer'],
         ];
 
         foreach ($users as $data) {

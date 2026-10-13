@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { enrollmentStatusLabel, enrollmentStatusTone, formatCourseDate, formatCourseTimeSlot } from '../../lib/learning'
+import { examStatusTones } from '../../lib/exams'
 
 export default function EnrollmentCard({ enrollment, canManage, onOpen, onCertificates, onRemove, onRestore }) {
   const isCompleted = enrollment.status === 'completed'
@@ -14,6 +15,11 @@ export default function EnrollmentCard({ enrollment, canManage, onOpen, onCertif
           </span>
           {enrollment.certificate_granted_at && (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white"><i className="fa-solid fa-award" aria-hidden="true" />Certified</span>
+          )}
+          {enrollment.exam_status && (
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${examStatusTones[enrollment.exam_status]?.tone || 'bg-slate-100 text-slate-600'}`}>
+              <i className="fa-solid fa-file-circle-question" aria-hidden="true" />{examStatusTones[enrollment.exam_status]?.label || enrollment.exam_status}
+            </span>
           )}
           {enrollment.archived_at && (
             <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600"><i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived</span>

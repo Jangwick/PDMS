@@ -21,6 +21,7 @@ class Course extends Model
         'end_date',
         'session_start_time',
         'session_end_time',
+        'trainer_id',
     ];
 
     protected $casts = [
@@ -104,5 +105,17 @@ class Course extends Model
     public function enrollments()
     {
         return $this->hasMany(Enrollment::class);
+    }
+
+    // Named trainerAccount (not trainer) to match Training, where `trainer`
+    // is also the free-text fallback column and would shadow the relation.
+    public function trainerAccount()
+    {
+        return $this->belongsTo(User::class, 'trainer_id');
+    }
+
+    public function exams()
+    {
+        return $this->morphMany(Exam::class, 'examinable');
     }
 }

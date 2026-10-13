@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../../lib/api'
 import ModuleMaterials from './ModuleMaterials'
+import ExamCard from '../exam/ExamCard'
 
 const byOrder = (a, b) => (a.order_index ?? 0) - (b.order_index ?? 0) || a.id - b.id
 
-export default function CourseProgress({ enrollmentId }) {
+export default function CourseProgress({ enrollmentId, showExam = false }) {
   const queryClient = useQueryClient()
   const { data, isLoading, error } = useQuery({
     queryKey: ['learning-progress', enrollmentId],
@@ -121,6 +122,8 @@ export default function CourseProgress({ enrollmentId }) {
           </section>
         ))
       )}
+
+      {showExam && enrollment.course?.id && <ExamCard examinableType="course" examinableId={enrollment.course.id} />}
     </div>
   )
 }

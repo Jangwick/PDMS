@@ -16,6 +16,7 @@ const routeTitles = [
   ['/reports', 'Reports'],
   ['/audit-logs', 'Audit Logs'],
   ['/settings', 'Settings'],
+  ['/exams', 'Exams'],
 ]
 
 export default function Topbar({ sidebarOpen, onMenuClick }) {

@@ -4,7 +4,10 @@ import CourseSessions from './CourseSessions'
 import Modal from '../ui/Modal'
 import { courseStatusLabel, courseStatusTone, formatCourseDate, formatCourseTimeSlot, formatDuration } from '../../lib/learning'
 
-export default function CourseCard({ course, canManage, onCertificates, onEdit, onDelete, onRestore, onAddModule, onEditModule, onDeleteModule, onRestoreModule, onAddLesson, onEditLesson, onDeleteLesson, onRestoreLesson }) {
+// `canManage` is the Admin's control of the course record and certificates;
+// `canEditContent` also covers the course's own trainer, who manages its
+// modules, lessons, session attendance and exams but not the course itself.
+export default function CourseCard({ course, canManage, canEditContent, onCertificates, onExams, onEdit, onDelete, onRestore, onAddModule, onEditModule, onDeleteModule, onRestoreModule, onAddLesson, onEditLesson, onDeleteLesson, onRestoreLesson }) {
   // One pop-up per course, with its modules and its daily sessions as tabs. Null while it is closed.
   const [openTab, setOpenTab] = useState(null)
   const modules = course.modules || []
@@ -67,6 +70,28 @@ export default function CourseCard({ course, canManage, onCertificates, onEdit, 
               <i className="fa-solid fa-cubes" aria-hidden="true" />
               Modules &amp; sessions
             </button>
+            {canEditContent && !course.archived_at && (
+              <button
+                type="button"
+                onClick={() => onExams(course)}
+                aria-label={`Exams for ${course.title}`}
+                title="Exams"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-violet-600 hover:bg-violet-50"
+              >
+                <i className="fa-solid fa-file-circle-question" aria-hidden="true" />
+              </button>
+            )}
+            {canEditContent && !course.archived_at && (
+              <button
+                type="button"
+                onClick={() => onAddModule(course)}
+                aria-label="Add module"
+                title="Add module"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-blue hover:bg-blue-50"
+              >
+                <i className="fa-solid fa-circle-plus" aria-hidden="true" />
+              </button>
+            )}
             {canManage && !course.archived_at && (
               <>
                 <button
@@ -77,15 +102,6 @@ export default function CourseCard({ course, canManage, onCertificates, onEdit, 
                   className="flex h-8 w-8 items-center justify-center rounded-lg text-emerald-600 hover:bg-emerald-50"
                 >
                   <i className="fa-solid fa-award" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onAddModule(course)}
-                  aria-label="Add module"
-                  title="Add module"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-blue hover:bg-blue-50"
-                >
-                  <i className="fa-solid fa-circle-plus" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -148,7 +164,7 @@ export default function CourseCard({ course, canManage, onCertificates, onEdit, 
               {openTab === 'modules' ? (
                 <CourseModules
                   course={course}
-                  canManage={canManage}
+                  canManage={canEditContent}
                   onAddModule={onAddModule}
                   onEditModule={onEditModule}
                   onDeleteModule={onDeleteModule}
@@ -159,7 +175,7 @@ export default function CourseCard({ course, canManage, onCertificates, onEdit, 
                   onRestoreLesson={onRestoreLesson}
                 />
               ) : (
-                <CourseSessions course={course} canManage={canManage} />
+                <CourseSessions course={course} canManage={canEditContent} />
               )}
             </div>
           </div>

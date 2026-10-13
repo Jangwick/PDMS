@@ -13,6 +13,7 @@ import CourseForm from '../components/learning/CourseForm'
 import ModuleForm from '../components/learning/ModuleForm'
 import LessonForm from '../components/learning/LessonForm'
 import EnrollmentForm from '../components/learning/EnrollmentForm'
+import ExamPanel from '../components/exam/ExamPanel'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
 import { courseCategories } from '../lib/learning'
@@ -51,6 +52,7 @@ const initialCourseForm = {
   description: '',
   category: '',
   is_published: false,
+  trainer_id: '',
   start_date: '',
   end_date: '',
   session_start_time: '',
@@ -79,7 +81,7 @@ const initialEnrollmentForm = {
 
 export default function LearningManagement() {
   const queryClient = useQueryClient()
-  const { roles } = useAuthStore()
+  const { user, roles } = useAuthStore()
   const canManage = roles.some((role) => ['Admin'].includes(typeof role === 'string' ? role : role?.name))
 
   const [activeTab, setActiveTab] = useState('courses')
@@ -103,6 +105,7 @@ export default function LearningManagement() {
   const [enrollmentModal, setEnrollmentModal] = useState(false)
   const [openEnrollment, setOpenEnrollment] = useState(null)
   const [certificateCourse, setCertificateCourse] = useState(null)
+  const [examTarget, setExamTarget] = useState(null)
 
   const [editingCourseId, setEditingCourseId] = useState(null)
   const [editingModuleId, setEditingModuleId] = useState(null)
@@ -191,7 +194,21 @@ export default function LearningManagement() {
     queryFn: async () => (await api.get('/employees?per_page=100')).data,
   })
 
+  // Active trainer accounts feed the course's "Trainer (account)" select — Admin only.
+  const { data: trainerSelect } = useQuery({
+    queryKey: ['trainer-options'],
+    queryFn: async () => (await api.get('/trainers?archived=0&per_page=100')).data,
+    enabled: canManage,
+  })
+
   const employeeList = asList(employeeSelect)
+  const trainerOptions = asList(trainerSelect).map((profile) => ({
+    id: profile.user_id ?? profile.user?.id,
+    name: profile.user?.name || 'Trainer',
+  }))
+  // An Admin manages everything; the assigned trainer manages a course's own
+  // modules, lessons, materials, session attendance and exams — not the course record.
+  const canEditContent = (course) => canManage || course.trainer_id === user?.id
   const courseList = asList(courses)
   const enrollmentList = asList(enrollments)
 
@@ -370,6 +387,7 @@ export default function LearningManagement() {
       description: course.description || '',
       category: course.category || '',
       is_published: course.is_published,
+      trainer_id: course.trainer_id || '',
       start_date: course.start_date || '',
       end_date: course.end_date || '',
       // The server stores HH:MM:SS; the time input works in HH:MM.
@@ -410,6 +428,7 @@ export default function LearningManagement() {
     setCourseError('')
     const payload = {
       ...courseForm,
+      trainer_id: courseForm.trainer_id ? Number(courseForm.trainer_id) : null,
       // No duration here: the server takes it from the daily session times.
       start_date: courseForm.start_date || null,
       end_date: courseForm.end_date || null,
@@ -693,7 +712,9 @@ export default function LearningManagement() {
                     key={course.id}
                     course={course}
                     canManage={canManage}
+                    canEditContent={canEditContent(course)}
                     onCertificates={setCertificateCourse}
+                    onExams={setExamTarget}
                     onEdit={startCourseEdit}
                     onDelete={handleDeleteCourse}
                     onRestore={handleRestoreCourse}
@@ -847,6 +868,7 @@ export default function LearningManagement() {
           isPending={createCourse.isPending || updateCourse.isPending}
           onSubmit={submitCourse}
           onCancel={resetCourseForm}
+          trainerOptions={canManage ? trainerOptions : null}
         />
       </Modal>
 
@@ -884,7 +906,17 @@ export default function LearningManagement() {
       </Modal>
 
       <Modal isOpen={!!openEnrollment} onClose={() => setOpenEnrollment(null)} title={openEnrollment?.course?.title || 'Course'}>
-        {openEnrollment && <CourseProgress enrollmentId={openEnrollment.id} />}
+        {openEnrollment && (
+          <CourseProgress
+            enrollmentId={openEnrollment.id}
+            showExam={!canManage && openEnrollment.course?.trainer_id !== user?.id}
+          />
+        )}
+      </Modal>
+
+      {/* The exams attached to one course, managed by the Admin or its trainer. */}
+      <Modal isOpen={!!examTarget} onClose={() => setExamTarget(null)} title={`${examTarget?.title || 'Course'}: exams`}>
+        {examTarget && <ExamPanel examinableType="course" examinable={examTarget} showNotice={showNotice} />}
       </Modal>
 
       <Modal isOpen={enrollmentModal} onClose={resetEnrollmentForm} title="Enroll employee">

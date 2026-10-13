@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Attendance;
 use App\Models\Evaluation;
+use App\Models\Exam;
 use App\Models\TrainingSession;
 use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,6 +22,11 @@ class TrainingSessionController extends Controller
         // Sessions under an archived training go with it.
         $listQuery = TrainingSession::query()->whereHas('training');
         $listQuery = $this->applyArchivedFilter($listQuery, $request);
+
+        // A Trainer only ever sees the sessions of their own trainings.
+        if ($this->isTrainer($request)) {
+            $listQuery->whereHas('training', fn (Builder $q) => $q->where('trainer_id', $request->user()->id));
+        }
 
         if ($request->filled('training_id')) {
             $listQuery->where('training_id', $request->input('training_id'));
@@ -43,7 +49,7 @@ class TrainingSessionController extends Controller
         $summary = $this->summary($listQuery);
 
         $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $sessions = $listQuery->with(['training', 'attendances' => $this->ownRows($request), 'attendances.employee', 'evaluations' => $this->ownRows($request)])->orderBy('start_time')->paginate($perPage);
+        $sessions = $listQuery->with(['training', 'attendances' => $this->attendanceRows($request), 'attendances.employee', 'evaluations' => $this->ownRows($request)])->orderBy('start_time')->paginate($perPage);
 
         return response()->json([
             ...$sessions->toArray(),
@@ -74,9 +80,11 @@ class TrainingSessionController extends Controller
 
     public function show(Request $request, TrainingSession $trainingSession)
     {
+        abort_if($this->isTrainer($request) && (int) $trainingSession->training?->trainer_id !== (int) $request->user()->id, 404);
+
         return response()->json($trainingSession->load([
             'training',
-            'attendances' => $this->ownRows($request),
+            'attendances' => $this->attendanceRows($request),
             'attendances.employee',
             'evaluations' => $this->ownRows($request),
             'evaluations.employee',
@@ -106,12 +114,19 @@ class TrainingSessionController extends Controller
 
     public function getAttendees(Request $request, TrainingSession $trainingSession)
     {
-        return response()->json($trainingSession->attendances()->tap($this->ownRows($request))->with('employee')->get());
+        abort_if($this->isTrainer($request) && (int) $trainingSession->training?->trainer_id !== (int) $request->user()->id, 404);
+
+        $attendees = $trainingSession->attendances()->tap($this->attendanceRows($request))->with('employee')->get();
+        $examStatus = $trainingSession->training ? Exam::examStatusMap($trainingSession->training, $attendees->pluck('employee_id')) : [];
+
+        return response()->json($attendees->map(
+            fn (Attendance $row) => $row->setAttribute('exam_status', $examStatus[$row->employee_id] ?? null)
+        ));
     }
 
     public function markAttendance(Request $request, TrainingSession $trainingSession)
     {
-        $this->requireManagerOrHigher($request);
+        $this->requireAdminOrAssignedTrainer($request, $trainingSession->training?->trainer_id);
 
         $validated = $request->validate([
             'employee_id' => 'required|exists:employees,id',
@@ -184,6 +199,12 @@ class TrainingSessionController extends Controller
             422,
             'A certificate can be granted once the session has ended, to employees who attended it.'
         );
+
+        // A published exam on the training must also be passed (Phase 4).
+        $training = $attendance->session?->training;
+        if ($training && $attendance->employee && ($blocker = Exam::publishedExamBlocker($attendance->employee, $training))) {
+            abort(422, $blocker);
+        }
 
         // Granting twice keeps the original date and does not notify again.
         if (! $attendance->certificate_granted_at) {

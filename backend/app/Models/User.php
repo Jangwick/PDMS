@@ -65,4 +65,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(Notification::class);
     }
+
+    public function trainerProfile()
+    {
+        return $this->hasOne(TrainerProfile::class);
+    }
 }

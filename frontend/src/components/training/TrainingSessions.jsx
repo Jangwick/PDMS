@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatDateTime, formatSessionEnd, sessionStatusLabel, sessionStatusTone, attendanceLabel, attendanceTone } from '../../lib/trainings'
 import { downloadCsv } from '../../lib/csv'
+import { examStatusTones } from '../../lib/exams'
+import ExamCard from '../exam/ExamCard'
 
 const attended = (attendance) => ['present', 'late'].includes(attendance.status)
 
@@ -52,7 +54,9 @@ function exportSession(training, session) {
 }
 
 // Modal body for one training: every session with the employees recorded on it.
-export default function TrainingSessions({ training, canManage, onAddSession, onEditSession, onDeleteSession, onRestoreSession, onAddAttendance, onGrantCertificate, onRevokeCertificate, certificateBusyId }) {
+// `canManage` is the Admin's full control; `canAttend` also covers the training's
+// own trainer, who may mark attendance but not change sessions or certificates.
+export default function TrainingSessions({ training, canManage, canAttend, notice, onAddSession, onEditSession, onDeleteSession, onRestoreSession, onAddAttendance, onGrantCertificate, onRevokeCertificate, certificateBusyId }) {
   const sessions = training.sessions || []
   const groups = groupSessions(sessions)
   // Until a tab is picked, open on what matters now: today's sessions, else the next ones, else the past.
@@ -64,7 +68,7 @@ export default function TrainingSessions({ training, canManage, onAddSession, on
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-500">
-          <i className="fa-solid fa-chalkboard-user mr-1.5" aria-hidden="true" />{training.trainer || 'Trainer to be decided'}
+          <i className="fa-solid fa-chalkboard-user mr-1.5" aria-hidden="true" />{training.trainer_account?.name || training.trainer || 'Trainer to be decided'}
           <span className="mx-2 text-slate-300">|</span>
           <i className="fa-solid fa-location-dot mr-1.5" aria-hidden="true" />{training.location || 'Location to be decided'}
         </p>
@@ -74,6 +78,15 @@ export default function TrainingSessions({ training, canManage, onAddSession, on
           </button>
         )}
       </div>
+
+      {/* Certificate results (e.g. "Exam not passed yet") land on the page notice;
+          repeat it here so it is visible while this modal covers the page. */}
+      {notice && (
+        <div role="status" className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${notice.type === 'error' ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}`}>
+          <i className={`fa-solid ${notice.type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'}`} aria-hidden="true" />
+          {notice.message}
+        </div>
+      )}
 
       {sessions.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center">
@@ -127,17 +140,21 @@ export default function TrainingSessions({ training, canManage, onAddSession, on
                     {session.capacity > 0 && ` · capacity ${session.capacity}`}
                   </p>
                 </div>
-                {canManage && !session.archived_at && (
+                {(canManage || canAttend) && !session.archived_at && (
                   <div className="flex shrink-0 items-center gap-1">
                     <button type="button" onClick={() => onAddAttendance(session)} className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">
                       <i className="fa-solid fa-user-check" aria-hidden="true" />Mark attendance
                     </button>
+                    {canManage && (
+                    <>
                     <button type="button" onClick={() => onEditSession(training, session)} aria-label="Edit session" title="Edit session" className="flex h-8 w-8 items-center justify-center rounded-lg text-brand-blue hover:bg-blue-50">
                       <i className="fa-regular fa-pen-to-square" aria-hidden="true" />
                     </button>
                     <button type="button" onClick={() => onDeleteSession(training, session)} aria-label="Archive session" title="Archive session" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900">
                       <i className="fa-solid fa-box-archive" aria-hidden="true" />
                     </button>
+                    </>
+                    )}
                   </div>
                 )}
                 {canManage && session.archived_at && (
@@ -180,6 +197,7 @@ export default function TrainingSessions({ training, canManage, onAddSession, on
                     <tr>
                       <th scope="col" className="px-4 py-2 font-semibold">Employee</th>
                       <th scope="col" className="px-4 py-2 font-semibold">Attendance</th>
+                      {attendances.some((attendance) => attendance.exam_status) && <th scope="col" className="px-4 py-2 font-semibold">Exam</th>}
                       <th scope="col" className="px-4 py-2 text-right font-semibold">Certificate</th>
                     </tr>
                   </thead>
@@ -194,6 +212,15 @@ export default function TrainingSessions({ training, canManage, onAddSession, on
                           <td className="px-4 py-2.5">
                             <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${attendanceTone(attendance.status)}`}>{attendanceLabel(attendance.status)}</span>
                           </td>
+                          {attendances.some((item) => item.exam_status) && (
+                            <td className="px-4 py-2.5">
+                              {attendance.exam_status && (
+                                <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${examStatusTones[attendance.exam_status]?.tone || 'bg-slate-100 text-slate-600'}`}>
+                                  {examStatusTones[attendance.exam_status]?.label || attendance.exam_status}
+                                </span>
+                              )}
+                            </td>
+                          )}
                           <td className="px-4 py-2.5 text-right">
                             {attendance.certificate_granted_at ? (
                               <span className="inline-flex items-center gap-3">
@@ -229,6 +256,10 @@ export default function TrainingSessions({ training, canManage, onAddSession, on
           })}
         </div>
       )}
+
+      {/* A published exam on this training is the employee's way in — the Admin
+          and the owner-trainer manage it from the card's Exams button instead. */}
+      {!canManage && !canAttend && <ExamCard examinableType="training" examinableId={training.id} />}
     </div>
   )
 }

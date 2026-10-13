@@ -68,8 +68,24 @@ class RolesAndPermissionsSeeder extends Seeder
             'create feedback',
         ];
 
+        // Trainer (Phase 4): own-view dashboard/reports, read names for
+        // attendance and grading, and write access only to the trainings and
+        // courses they are assigned to — the controllers scope edits to
+        // `trainer_id === user.id` for this role.
+        $trainerPermissions = [
+            'view dashboard',
+            'view employees',
+            'view competencies',
+            'view training',
+            'edit training',
+            'view courses',
+            'edit courses',
+            'view reports',
+        ];
+
         $roles = [
             'Employee' => $employeePermissions,
+            'Trainer' => $trainerPermissions,
             'Admin' => $allPermissionNames,
         ];
 

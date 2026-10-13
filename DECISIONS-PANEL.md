@@ -61,3 +61,23 @@ Decisions made while building the panel revisions (`docs/prompts/panel-revisions
 26. **Skill assessments reuse the competency evidence bar** (min 10 chars) -- consistent validation, and the frontend shares the evidence input component between the two forms.
 
 27. **Work Ethics and Skill seeders are upsert-idempotent.** Both key on names (not IDs), use `updateOrCreate`/`firstOrCreate`, and never `update` a row they didn't create -- re-running on the shared Supabase database adds only missing rows.
+
+## Phase 4 — Trainer accounts and exams
+
+28. **`trainerAccount()` not `trainer()`.** `trainings.trainer` is a real column; a `trainer()` relation would be shadowed by the attribute and silently break `$training->trainer`. The relation is `trainerAccount()` on both Training and Course; the free text stays as the no-account fallback the spec asks to keep.
+
+29. **Trainer scoping lives in one base-controller gate.** `isTrainer()` (has Trainer role AND not Admin — an admin who also holds Trainer keeps the full view) plus `requireAdminOrAssignedTrainer($request, $trainerId)` and `attendanceRows()` (like `ownRows` but pass-through for trainers, since marking attendance needs the full attendee list). Non-own rows answer 404 on read, 403 on write. Trainers may *edit* own trainings/courses but never `trainer_id` (stripped from validated input for non-admins, not 422 — least surprise) and cannot create/archive them.
+
+30. **Employees index is name-only for trainers** (`{id, employee_code, name}`) — spec says names only for attendance/grading pickers. Employee detail stays Admin/owner.
+
+31. **`quizzes` dropped, not migrated.** The table was unused and empty everywhere, and `quizzes.questions` is one free-form JSON blob with no faithful `exam_questions` mapping. The migration drops it (logs a warning if a stray DB ever has rows) and `down()` recreates it; the `Quiz` model and its observer registration are gone.
+
+32. **Attempt-scoped shuffle without a column.** Shuffled question order is stored inside `answers._order` at attempt start — stable across 15s autosaves and restarts, no schema needed. `_marks` (human marks) lives in the same JSON; autosave whitelists only question ids + `_order` so employees can't self-grade. `array_replace` not `array_merge` — merge renumbers int keys and loses question ids.
+
+33. **Time limit = refuse writes, not the submit.** Autosave 422s after `started_at + time_limit_minutes` (an employee can't bank answers past the deadline), while `submit` always scores what's saved. Kinder than hard-rejecting the submit and still enforces the spec's server-side limit.
+
+34. **Pending short answers are the only queue.** mc/tf exact-match, multi_select all-or-nothing (documented), short_answer auto-matches case-insensitive+trimmed; an unmatched non-empty answer marks the attempt `submitted` (percent/passed null) until a human assigns `marks`, which must cover every pending question and may override auto scores. Auto-grading never sets `graded_by/at` — those mean a human did it.
+
+35. **Cert gate requires every published exam passed.** `Exam::publishedExamBlocker` → `"Exam not passed yet"` (exact — the frontend keys on it); same aggregate drives `exam_status` on course rosters and session attendee lists (passed only if all published exams passed). `exam_status` is null when no published exam exists — nothing to report.
+
+36. **Taking an exam requires an Employee record regardless of role** (403 otherwise) — attempts are per-employee rows, not per-user.

@@ -13,6 +13,9 @@ use App\Http\Controllers\CourseController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EmployeeSkillController;
+use App\Http\Controllers\ExamAttemptController;
+use App\Http\Controllers\ExamController;
+use App\Http\Controllers\ExamQuestionController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\GoalController;
 use App\Http\Controllers\JobPositionController;
@@ -27,6 +30,7 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SkillController;
 use App\Http\Controllers\SuccessionPositionController;
 use App\Http\Controllers\SuccessorController;
+use App\Http\Controllers\TrainerController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\TrainingSessionController;
 use App\Http\Controllers\UserController;
@@ -235,6 +239,36 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/training-sessions/{id}/archive', [TrainingSessionController::class, 'archive']);
     Route::post('/training-sessions/{id}/restore', [TrainingSessionController::class, 'restore']);
     Route::apiResource('training-sessions', TrainingSessionController::class)->except(['destroy']);
+
+    // Trainers (Phase 4): admin manages trainer accounts; /me/* are the signed-in trainer's views.
+    // The literal /trainers/me/* routes must stay above /trainers/{trainer}.
+    Route::get('/trainers', [TrainerController::class, 'index']);
+    Route::post('/trainers', [TrainerController::class, 'store']);
+    Route::get('/trainers/me/schedule', [TrainerController::class, 'mySchedule']);
+    Route::get('/trainers/me/dashboard', [TrainerController::class, 'myDashboard']);
+    Route::get('/trainers/{trainer}', [TrainerController::class, 'show']);
+    Route::put('/trainers/{trainer}', [TrainerController::class, 'update']);
+    Route::post('/trainers/{trainer}/archive', [TrainerController::class, 'archive']);
+    Route::post('/trainers/{trainer}/restore', [TrainerController::class, 'restore']);
+
+    // Exams (Phase 4): one engine for trainings and courses.
+    Route::get('/exams/{exam}/results', [ExamController::class, 'results']);
+    Route::get('/exams/{exam}/grading', [ExamController::class, 'grading']);
+    Route::post('/exams/{exam}/questions', [ExamQuestionController::class, 'store']);
+    Route::post('/exams/{exam}/questions/reorder', [ExamQuestionController::class, 'reorder']);
+    Route::put('/exam-questions/{examQuestion}', [ExamQuestionController::class, 'update']);
+    Route::delete('/exam-questions/{examQuestion}', [ExamQuestionController::class, 'destroy']);
+    Route::post('/exams/{exam}/attempts', [ExamAttemptController::class, 'store']);
+    Route::get('/exam-attempts/{examAttempt}', [ExamAttemptController::class, 'show']);
+    Route::put('/exam-attempts/{examAttempt}', [ExamAttemptController::class, 'update']);
+    Route::post('/exam-attempts/{examAttempt}/submit', [ExamAttemptController::class, 'submit']);
+    Route::post('/exam-attempts/{examAttempt}/grade', [ExamAttemptController::class, 'grade']);
+    Route::get('/exams', [ExamController::class, 'index']);
+    Route::post('/exams', [ExamController::class, 'store']);
+    Route::get('/exams/{exam}', [ExamController::class, 'show']);
+    Route::put('/exams/{exam}', [ExamController::class, 'update']);
+    Route::post('/exams/{exam}/archive', [ExamController::class, 'archive']);
+    Route::post('/exams/{exam}/restore', [ExamController::class, 'restore']);
 
     // Recognitions
     Route::post('/recognitions/{recognition}/approve', [RecognitionController::class, 'approve']);

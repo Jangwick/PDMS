@@ -11,6 +11,8 @@ import TrainingSessions from '../components/training/TrainingSessions'
 import TrainingForm from '../components/training/TrainingForm'
 import SessionForm from '../components/training/SessionForm'
 import AttendanceForm from '../components/training/AttendanceForm'
+import TrainersPanel from '../components/trainer/TrainersPanel'
+import ExamPanel from '../components/exam/ExamPanel'
 import { useAuthStore } from '../store/authStore'
 import { api } from '../lib/api'
 import { toDateTimeLocal } from '../lib/trainings'
@@ -48,6 +50,7 @@ const initialTrainingForm = {
   title: '',
   description: '',
   trainer: '',
+  trainer_id: '',
   location: '',
   is_mandatory: false,
 }
@@ -67,9 +70,10 @@ const initialAttendanceForm = {
 
 export default function Training() {
   const queryClient = useQueryClient()
-  const { roles } = useAuthStore()
+  const { user, roles } = useAuthStore()
   const canManage = roles.some((role) => ['Admin'].includes(typeof role === 'string' ? role : role?.name))
 
+  const [activeTab, setActiveTab] = useState('trainings')
   const [page, setPage] = useState(1)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
@@ -97,6 +101,7 @@ export default function Training() {
   const [restoreTarget, setRestoreTarget] = useState(null)
   const [notice, setNotice] = useState(null)
   const [archived, setArchived] = useState('0')
+  const [examTarget, setExamTarget] = useState(null)
 
   useEffect(() => {
     const timeout = setTimeout(() => { setSearch(searchInput.trim()); setPage(1) }, 350)
@@ -130,6 +135,13 @@ export default function Training() {
     queryFn: async () => (await api.get('/employees?per_page=100')).data,
   })
 
+  // Active trainer accounts feed the "Trainer (account)" select — Admin only.
+  const { data: trainerSelect } = useQuery({
+    queryKey: ['trainer-options'],
+    queryFn: async () => (await api.get('/trainers?archived=0&per_page=100')).data,
+    enabled: canManage,
+  })
+
   // Shares the list's key prefix, so refresh() also reloads it when attendance or a session changes.
   const { data: myCertificates = [] } = useQuery({
     queryKey: ['trainings', 'my-certificates'],
@@ -138,6 +150,11 @@ export default function Training() {
   })
 
   const employeeList = asList(employeeSelect)
+  // The select needs the profile's user, which is who trainings.trainer_id points at.
+  const trainerOptions = asList(trainerSelect).map((profile) => ({
+    id: profile.user_id ?? profile.user?.id,
+    name: profile.user?.name || 'Trainer',
+  }))
   const trainingList = asList(trainings)
   // Looked up from the live list so the open modal follows attendance and session changes.
   const viewedTraining = trainingList.find((training) => training.id === viewTrainingId)
@@ -245,6 +262,7 @@ export default function Training() {
       title: training.title,
       description: training.description || '',
       trainer: training.trainer || '',
+      trainer_id: training.trainer_id || '',
       location: training.location || '',
       is_mandatory: training.is_mandatory,
     })
@@ -269,8 +287,9 @@ export default function Training() {
   const submitTraining = (event) => {
     event.preventDefault()
     setTrainingError('')
-    if (editingTrainingId) updateTraining.mutate({ id: editingTrainingId, payload: trainingForm })
-    else createTraining.mutate(trainingForm)
+    const payload = { ...trainingForm, trainer_id: trainingForm.trainer_id ? Number(trainingForm.trainer_id) : null }
+    if (editingTrainingId) updateTraining.mutate({ id: editingTrainingId, payload })
+    else createTraining.mutate(payload)
   }
 
   const submitSession = (event) => {
@@ -359,7 +378,7 @@ export default function Training() {
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Training Management</h1>
             <p className="mt-1 text-sm text-slate-500">Manage training programs, scheduled sessions, and attendance.</p>
           </div>
-          {canManage && (
+          {canManage && activeTab === 'trainings' && (
             <button
               type="button"
               onClick={() => { resetTrainingForm(); setTrainingModal(true) }}
@@ -378,6 +397,29 @@ export default function Training() {
           </div>
         )}
 
+        {canManage && (
+          <div className="flex items-center gap-4 border-b border-slate-200">
+            {[['trainings', 'Trainings'], ['trainers', 'Trainers']].map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setActiveTab(key)}
+                className={`border-b-2 pb-2 text-sm font-semibold transition-colors ${
+                  activeTab === key ? 'border-brand-blue text-brand-blue' : 'border-transparent text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {activeTab === 'trainers' && canManage && (
+          <TrainersPanel showNotice={showNotice} employees={employeeList} />
+        )}
+
+        {activeTab === 'trainings' && (
+        <>
         <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Training summary">
           {summaryCards.map((card) => (
             <SummaryCard key={card.label} label={card.label} value={card.value} icon={card.icon} tone={card.tone} loading={isLoading} />
@@ -472,11 +514,13 @@ export default function Training() {
                   key={training.id}
                   training={training}
                   canManage={canManage}
+                  canManageExams={canManage || training.trainer_id === user?.id}
                   onView={(item) => setViewTrainingId(item.id)}
                   onEdit={startTrainingEdit}
                   onDelete={handleDeleteTraining}
                   onRestore={handleRestoreTraining}
                   onAddSession={handleAddSession}
+                  onExams={setExamTarget}
                 />
               ))}
             </div>
@@ -493,6 +537,8 @@ export default function Training() {
             />
           </div>
         </section>
+        </>
+        )}
       </div>
 
       {/* Rendered before the forms so that a form opened from inside it sits on top. */}
@@ -501,6 +547,8 @@ export default function Training() {
           <TrainingSessions
             training={viewedTraining}
             canManage={canManage}
+            canAttend={canManage || viewedTraining.trainer_id === user?.id}
+            notice={notice}
             onAddSession={handleAddSession}
             onEditSession={startSessionEdit}
             onDeleteSession={handleDeleteSession}
@@ -522,7 +570,13 @@ export default function Training() {
           isPending={createTraining.isPending || updateTraining.isPending}
           onSubmit={submitTraining}
           onCancel={resetTrainingForm}
+          trainerOptions={canManage ? trainerOptions : null}
         />
+      </Modal>
+
+      {/* The exams attached to one training, managed by the Admin or its trainer. */}
+      <Modal isOpen={!!examTarget} onClose={() => setExamTarget(null)} title={`${examTarget?.title || 'Training'}: exams`}>
+        {examTarget && <ExamPanel examinableType="training" examinable={examTarget} showNotice={showNotice} />}
       </Modal>
 
       <Modal isOpen={sessionModal} onClose={resetSessionForm} title={editingSessionId ? 'Edit session' : 'Create session'}>

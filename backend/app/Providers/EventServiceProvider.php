@@ -15,6 +15,9 @@ use App\Models\Employee;
 use App\Models\EmployeeCompetency;
 use App\Models\Enrollment;
 use App\Models\Evaluation;
+use App\Models\Exam;
+use App\Models\ExamAttempt;
+use App\Models\ExamQuestion;
 use App\Models\Feedback;
 use App\Models\Goal;
 use App\Models\GoalAssignee;
@@ -29,13 +32,13 @@ use App\Models\PerformanceImprovementPlan;
 use App\Models\PerformanceReview;
 use App\Models\Point;
 use App\Models\Progress;
-use App\Models\Quiz;
 use App\Models\Recognition;
 use App\Models\RecognitionCategory;
 use App\Models\Recommendation;
 use App\Models\ReviewAssessor;
 use App\Models\SuccessionPosition;
 use App\Models\SuccessorPool;
+use App\Models\TrainerProfile;
 use App\Models\Training;
 use App\Models\TrainingSession;
 use App\Models\User;
@@ -61,6 +64,9 @@ class EventServiceProvider extends ServiceProvider
             EmployeeCompetency::class,
             Enrollment::class,
             Evaluation::class,
+            Exam::class,
+            ExamAttempt::class,
+            ExamQuestion::class,
             Feedback::class,
             Goal::class,
             GoalAssignee::class,
@@ -75,13 +81,13 @@ class EventServiceProvider extends ServiceProvider
             PerformanceReview::class,
             Point::class,
             Progress::class,
-            Quiz::class,
             Recognition::class,
             RecognitionCategory::class,
             Recommendation::class,
             ReviewAssessor::class,
             SuccessionPosition::class,
             SuccessorPool::class,
+            TrainerProfile::class,
             Training::class,
             TrainingSession::class,
             User::class,

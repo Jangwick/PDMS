@@ -46,8 +46,9 @@ The `endpoint=<endpoint-id>$` prefix in the password is the Neon workaround for 
 | Organization | `departments`, `job_positions`, `employees` |
 | Performance | `goals`, `goal_assignees`, `goal_updates`, `kpis`, `kpi_measurements`, `performance_cycles`, `performance_reviews`, `review_assessors`, `feedbacks`, `performance_improvement_plans` |
 | Competencies | `competency_categories`, `competencies`, `competency_level_criteria`, `employee_competencies`, `skills`, `employee_skills` |
-| Learning | `courses`, `course_modules`, `lessons`, `quizzes`, `enrollments`, `progress` |
+| Learning | `courses`, `course_modules`, `lessons`, `enrollments`, `progress` (`quizzes` dropped — replaced by `exams`) |
 | Training | `trainings`, `training_sessions`, `attendance`, `evaluations` |
+| Trainers & exams | `trainer_profiles`, `exams`, `exam_questions`, `exam_attempts` |
 | Recognition | `recognition_categories`, `badges`, `recognitions`, `points` |
 | Succession | `succession_positions`, `successor_pools`, `career_development_plans` |
 | AI | `ai_scores`, `recommendations` |
@@ -82,6 +83,11 @@ The `endpoint=<endpoint-id>$` prefix in the password is the Neon workaround for 
 - `training_sessions` → `trainings`
 - `attendance` → `training_sessions`, `employees`
 - `evaluations` → `training_sessions`, `employees`
+- `trainer_profiles` → `users` (unique), `employees` nullable (internal trainers) — `is_external` marks outside trainers
+- `trainings.trainer_id` / `courses.trainer_id` → `users` (the assigned trainer account; `trainings.trainer` free text stays as fallback)
+- `exams` → polymorphic `examinable` → `trainings` | `courses`
+- `exam_questions` → `exams` — 4 types, `options`/`correct` JSON, `sort_order`
+- `exam_attempts` → `exams`, `employees`, `users` (`graded_by`) — `answers` JSON incl. `_order` (shuffled question order) and `_marks` (human marks); `status` in_progress → submitted → graded
 - `succession_positions` → `job_positions`
 - `successor_pools` → `succession_positions`, `employees`
 - `career_development_plans` → `employees`, `job_positions`
@@ -116,6 +122,8 @@ Current seeders:
 - `CompetenciesSeeder`
 - `WorkEthicsSeeder` — adds the Work Ethics category and its six competencies with five criteria rows each; safe to run again, it never resets existing data
 - `SkillSeeder` — seeds 3–4 skills under every competency; idempotent
+- `TrainerDemoSeeder` — `trainer.one@example.com` (Trainer role) with a profile, linked employee and one assigned training + course; idempotent
+- `ExamDemoSeeder` — one published 5-question demo exam on the demo training; idempotent
 
 ## Migration to Neon
 

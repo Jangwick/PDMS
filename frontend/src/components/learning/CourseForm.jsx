@@ -15,7 +15,7 @@ function Field({ label, htmlFor, children }) {
   )
 }
 
-export default function CourseForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel }) {
+export default function CourseForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel, trainerOptions = null }) {
   const update = (field) => (event) =>
     setForm({ ...form, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
   const dailyMinutes = minutesBetween(form.session_start_time, form.session_end_time)
@@ -54,6 +54,19 @@ export default function CourseForm({ form, setForm, formError, editingId, isPend
           ))}
         </select>
       </Field>
+
+      {trainerOptions && (
+        <Field label="Trainer (account)" htmlFor="course-trainer">
+          <select id="course-trainer" value={form.trainer_id} onChange={update('trainer_id')} className={fieldClass}>
+            <option value="">No trainer account</option>
+            {trainerOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
 
       <Field label="Description" htmlFor="course-description">
         <textarea

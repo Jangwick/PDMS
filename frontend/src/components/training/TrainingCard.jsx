@@ -1,4 +1,4 @@
-export default function TrainingCard({ training, canManage, onView, onEdit, onDelete, onRestore, onAddSession }) {
+export default function TrainingCard({ training, canManage, canManageExams, onView, onEdit, onDelete, onRestore, onAddSession, onExams }) {
   const sessions = training.sessions || []
   const attendeeCount = sessions.reduce((total, session) => total + (session.attendances?.length || 0), 0)
 
@@ -26,7 +26,7 @@ export default function TrainingCard({ training, canManage, onView, onEdit, onDe
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
               <span className="inline-flex items-center gap-1">
                 <i className="fa-solid fa-chalkboard-user" aria-hidden="true" />
-                {training.trainer || 'TBD'}
+                {training.trainer_account?.name || training.trainer || 'TBD'}
               </span>
               <span className="inline-flex items-center gap-1">
                 <i className="fa-solid fa-location-dot" aria-hidden="true" />
@@ -52,6 +52,17 @@ export default function TrainingCard({ training, canManage, onView, onEdit, onDe
               <i className="fa-solid fa-users" aria-hidden="true" />
               Sessions &amp; attendees
             </button>
+            {canManageExams && !training.archived_at && (
+              <button
+                type="button"
+                onClick={() => onExams(training)}
+                aria-label={`Exams for ${training.title}`}
+                title="Exams"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-violet-600 hover:bg-violet-50"
+              >
+                <i className="fa-solid fa-file-circle-question" aria-hidden="true" />
+              </button>
+            )}
             {canManage && !training.archived_at && (
               <>
                 <button
