@@ -22,6 +22,7 @@ class Course extends Model
         'session_start_time',
         'session_end_time',
         'trainer_id',
+        'competency_id',
     ];
 
     protected $casts = [
@@ -112,6 +113,12 @@ class Course extends Model
     public function trainerAccount()
     {
         return $this->belongsTo(User::class, 'trainer_id');
+    }
+
+    // The competency this course teaches; used to recommend it after reviews.
+    public function competency()
+    {
+        return $this->belongsTo(Competency::class);
     }
 
     public function exams()

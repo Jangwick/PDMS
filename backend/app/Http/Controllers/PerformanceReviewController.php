@@ -3,11 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\HandlesArchive;
+use App\Models\Attendance;
+use App\Models\Employee;
+use App\Models\Enrollment;
+use App\Models\ExamAttempt;
 use App\Models\Feedback;
 use App\Models\PerformanceReview;
+use App\Models\Progress;
+use App\Models\Recommendation;
 use App\Models\ReviewAssessor;
 use App\Models\User;
 use App\Services\NotificationService;
+use App\Services\ReviewRecommendationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -79,6 +86,10 @@ class PerformanceReviewController extends Controller
         $review = PerformanceReview::create($validated);
         $review->load(['cycle', 'employee.user', 'manager']);
 
+        if ($review->status === 'completed') {
+            $this->recommend($review);
+        }
+
         if ($review->employee?->user) {
             $cycleName = $review->cycle?->name ?? 'the current cycle';
 
@@ -98,7 +109,59 @@ class PerformanceReviewController extends Controller
     {
         abort_unless($this->canAccess($request->user(), $performanceReview), 403, 'You do not have access to this review.');
 
-        return response()->json($this->loadReview($performanceReview));
+        $payload = $this->loadReview($performanceReview)->toArray();
+
+        // Learning & training evidence so a reviewer sees what the employee
+        // actually did, plus the recommendations this review generated.
+        $payload['learning_summary'] = $this->learningSummary($performanceReview->employee);
+        $payload['training_summary'] = $this->trainingSummary($performanceReview->employee);
+        $payload['recommendations'] = $performanceReview->employee
+            ? Recommendation::where('employee_id', $performanceReview->employee_id)
+                ->with(['competency:id,name', 'course:id,title', 'training:id,title'])
+                ->latest()->take(10)->get()
+            : [];
+
+        return response()->json($payload);
+    }
+
+    private function learningSummary(?Employee $employee): array
+    {
+        if (! $employee) {
+            return ['courses_completed' => 0, 'courses_in_progress' => 0, 'lessons_completed' => 0, 'certificates' => 0, 'exam_pass_rate' => null];
+        }
+
+        $enrollments = Enrollment::where('employee_id', $employee->id)
+            ->where('status', '!=', 'dropped')->whereHas('course')->get(['id', 'status', 'certificate_granted_at']);
+
+        $lessons = Progress::whereIn('enrollment_id', $enrollments->pluck('id'))
+            ->where('is_completed', true)->count();
+
+        $attempts = ExamAttempt::where('employee_id', $employee->id)->where('status', 'graded');
+
+        return [
+            'courses_completed' => (int) $enrollments->where('status', 'completed')->count(),
+            'courses_in_progress' => (int) $enrollments->where('status', '!=', 'completed')->count(),
+            'lessons_completed' => $lessons,
+            'certificates' => (int) $enrollments->whereNotNull('certificate_granted_at')->count(),
+            'exam_pass_rate' => ($graded = (clone $attempts)->count()) > 0
+                ? round((clone $attempts)->where('passed', true)->count() / $graded * 100, 1)
+                : null,
+        ];
+    }
+
+    private function trainingSummary(?Employee $employee): array
+    {
+        if (! $employee) {
+            return ['sessions_attended' => 0, 'sessions_scheduled' => 0, 'certificates' => 0];
+        }
+
+        $marks = Attendance::where('employee_id', $employee->id)->whereHas('session.training')->get(['status', 'certificate_granted_at']);
+
+        return [
+            'sessions_attended' => (int) $marks->whereIn('status', Attendance::ATTENDED)->count(),
+            'sessions_scheduled' => (int) $marks->count(),
+            'certificates' => (int) $marks->whereNotNull('certificate_granted_at')->count(),
+        ];
     }
 
     public function update(Request $request, PerformanceReview $performanceReview)
@@ -114,7 +177,14 @@ class PerformanceReviewController extends Controller
             'summary' => 'nullable|string',
         ]);
 
+        $becameCompleted = ($validated['status'] ?? null) === 'completed'
+            && $performanceReview->status !== 'completed';
+
         $performanceReview->update($validated);
+
+        if ($becameCompleted) {
+            $this->recommend($performanceReview);
+        }
 
         return response()->json($this->loadReview($performanceReview->fresh()));
     }
@@ -217,6 +287,27 @@ class PerformanceReviewController extends Controller
     private function isManager(User $user): bool
     {
         return $user->hasAnyRole(['Admin']);
+    }
+
+    /**
+     * Completing a review writes development recommendations for the employee's
+     * weak competencies and lets them know. Generation is deduped inside.
+     */
+    private function recommend(PerformanceReview $review): void
+    {
+        $created = app(ReviewRecommendationService::class)->generateFor($review);
+
+        if ($created->isEmpty() || ! $review->employee?->user) {
+            return;
+        }
+
+        app(NotificationService::class)->forEmployee(
+            $review->employee,
+            'performance_recommendation',
+            'Development recommendations added',
+            "Your latest review added {$created->count()} course/training recommendation(s) — see Performance → Your next steps.",
+            ['performance_review_id' => $review->id, 'recommendations' => $created->pluck('id')->all()]
+        );
     }
 
     private function loadReview(PerformanceReview $review): PerformanceReview

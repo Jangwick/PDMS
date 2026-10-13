@@ -27,6 +27,7 @@ use App\Http\Controllers\LearningController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PerformanceCycleController;
 use App\Http\Controllers\PerformanceReviewController;
+use App\Http\Controllers\RecommendationController;
 use App\Http\Controllers\PositionQualificationController;
 use App\Http\Controllers\RecognitionController;
 use App\Http\Controllers\RecognitionCategoryController;
@@ -191,6 +192,11 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/performance-reviews/{id}/archive', [PerformanceReviewController::class, 'archive']);
     Route::post('/performance-reviews/{id}/restore', [PerformanceReviewController::class, 'restore']);
     Route::apiResource('performance-reviews', PerformanceReviewController::class)->except(['index', 'destroy']);
+
+    // Development recommendations (generated on review completion)
+    Route::get('/recommendations', [RecommendationController::class, 'index']);
+    Route::post('/recommendations/{recommendation}/accept', [RecommendationController::class, 'accept']);
+    Route::post('/recommendations/{recommendation}/dismiss', [RecommendationController::class, 'dismiss']);
 
     // Feedback
     Route::post('/feedbacks/{id}/archive', [FeedbackController::class, 'archive']);

@@ -14,6 +14,7 @@ class Training extends Model
         'trainer',
         'trainer_id',
         'course_id',
+        'competency_id',
         'location',
         'is_mandatory',
     ];
@@ -32,6 +33,12 @@ class Training extends Model
     public function trainerAccount()
     {
         return $this->belongsTo(User::class, 'trainer_id');
+    }
+
+    // The competency this training develops; used for review recommendations.
+    public function competency()
+    {
+        return $this->belongsTo(Competency::class);
     }
 
     // The course this training's sessions/exams line up with in Learning Management.
