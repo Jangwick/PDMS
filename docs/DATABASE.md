@@ -131,7 +131,7 @@ Current seeders:
 - `WorkEthicsSeeder` — adds the Work Ethics category and its six competencies with five criteria rows each; safe to run again, it never resets existing data
 - `SkillSeeder` — seeds 3–4 skills under every competency; idempotent
 - `TrainerDemoSeeder` — `trainer.one@example.com` (Trainer role) with a profile, linked employee and one assigned training + course; idempotent
-- `ExamDemoSeeder` — one published 5-question demo exam on the demo training; idempotent
+- `ExamDemoSeeder` — one published 5-question demo exam on the demo training + one graded (passed) attempt by `employee.one`; idempotent
 - `VacancyDemoSeeder` — two vacant positions with qualification rows; idempotent
 - `WorkforceDemoSeeder` — 12 monthly `demo`-source workforce records per demo employee; idempotent
 

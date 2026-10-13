@@ -56,9 +56,10 @@ npm run build
 - There is no public `POST /register`; accounts come from `/users` or `POST /employees`
 - Spatie laravel-permission for RBAC
 - Demo accounts (password: `password`):
-  - `hr.admin@example.com` (HR Admin)
-  - `manager.one@example.com` (Manager)
-  - `employee.one@example.com` (Employee)
+  - `hr.admin@example.com` (HR Admin) · `system.admin@example.com` (System Admin)
+  - `trainer.one@example.com` (Trainer — own dashboard, schedule, attendance, exam builder/grading)
+  - `employee.one@example.com` … `employee.*` (Employee)
+  - A fresh `php artisan migrate:fresh --seed` gives the full demo: competencies + level criteria + skills + Work Ethics, trainings + sessions + attendance, a published exam with a graded attempt, KPIs, recognitions, two vacant positions with qualifications, 12 months of demo workforce records per employee.
 
 ## API
 

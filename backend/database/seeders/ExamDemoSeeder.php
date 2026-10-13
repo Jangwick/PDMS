@@ -2,7 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Models\Employee;
 use App\Models\Exam;
+use App\Models\ExamAttempt;
 use App\Models\ExamQuestion;
 use App\Models\Training;
 use App\Models\User;
@@ -105,6 +107,32 @@ class ExamDemoSeeder extends Seeder
             ExamQuestion::firstOrCreate(
                 ['exam_id' => $exam->id, 'prompt' => $question['prompt']],
                 $question + ['sort_order' => $index + 1]
+            );
+        }
+
+        // One graded attempt so a fresh demo shows the exam engine's output,
+        // not just the paper. Idempotent on (exam, employee, attempt_no).
+        $employee = Employee::whereHas('user', fn ($q) => $q->where('email', 'employee.one@example.com'))->first()
+            ?? Employee::first();
+        if ($employee) {
+            $answers = ['_order' => $exam->questions()->orderBy('sort_order')->pluck('id')->all()];
+            foreach ($exam->questions as $question) {
+                $answers[$question->id] = $question->correct;
+            }
+            ExamAttempt::firstOrCreate(
+                ['exam_id' => $exam->id, 'employee_id' => $employee->id, 'attempt_no' => 1],
+                [
+                    'started_at' => now()->subHour(),
+                    'submitted_at' => now()->subMinutes(50),
+                    'answers' => $answers,
+                    'score_points' => $exam->questions->sum('points'),
+                    'max_points' => $exam->questions->sum('points'),
+                    'percent' => 100,
+                    'passed' => true,
+                    'graded_by' => $trainer?->id,
+                    'graded_at' => now()->subMinutes(40),
+                    'status' => 'graded',
+                ]
             );
         }
     }
