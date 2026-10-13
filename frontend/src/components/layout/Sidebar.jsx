@@ -56,9 +56,11 @@ export default function Sidebar({ isOpen, onClose }) {
     })
   }
 
-  // A trainer only runs their own teaching: dashboard, their courses and
-  // trainings, and settings. Admin keeps the full menu plus its extra items.
+  // Menu by role. A trainer only runs their own teaching; an employee only
+  // gets self-service views — Employees, Reports, Succession, Competency are
+  // management surfaces the API refuses anyway. Admin keeps the full menu.
   const isTrainerOnly = allRoles.includes('Trainer') && !allRoles.includes('Admin')
+  const isEmployeeOnly = allRoles.includes('Employee') && !allRoles.includes('Admin') && !allRoles.includes('Trainer')
   const navItems = isTrainerOnly
     ? [
         baseNavItems[0], // Dashboard
@@ -68,7 +70,17 @@ export default function Sidebar({ isOpen, onClose }) {
       ]
     : allRoles.includes('Admin')
       ? [...baseNavItems, { name: 'Users', path: '/users', icon: 'fa-user-shield' }, { name: 'Audit Logs', path: '/audit-logs', icon: 'fa-shield-halved' }]
-      : baseNavItems.filter((item) => !item.adminOnly)
+      : isEmployeeOnly
+        ? [
+            baseNavItems[0], // Dashboard
+            baseNavItems[2], // Learning Management
+            baseNavItems[3], // Training Management
+            baseNavItems[4], // Goals
+            baseNavItems[5], // Performance Management
+            baseNavItems[7], // Social Recognition
+            { name: 'Settings', path: '/settings', icon: 'fa-gear' },
+          ]
+        : baseNavItems.filter((item) => !item.adminOnly)
 
   const handleHover = (path) => {
     // Debounce prefetch so quick mouse movement across the sidebar
