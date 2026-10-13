@@ -630,8 +630,8 @@ export default function LearningManagement() {
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-blue">Development</p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Learning Management</h1>
-            <p className="mt-1 text-sm text-slate-500">Manage courses, modules, lessons, and employee enrollments.</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{canManage ? 'Learning Management' : 'Learning Materials'}</h1>
+            <p className="mt-1 text-sm text-slate-500">{canManage ? 'Manage courses, modules, lessons, and employee enrollments.' : 'Browse your courses and track your progress.'}</p>
           </div>
           {canManage && (
             <button
