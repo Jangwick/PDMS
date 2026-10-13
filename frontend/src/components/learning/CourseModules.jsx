@@ -11,6 +11,7 @@ import { apiError } from '../../lib/exams'
 export default function CourseModules({ course, canManage, onAddModule, onEditModule, onDeleteModule, onRestoreModule, onAddLesson, onEditLesson, onDeleteLesson, onRestoreLesson }) {
   const queryClient = useQueryClient()
   const [openModuleId, setOpenModuleId] = useState(null)
+  const [openLessonId, setOpenLessonId] = useState(null)
   const [generating, setGenerating] = useState(false)
   const [generateCount, setGenerateCount] = useState(3)
   const [generateError, setGenerateError] = useState('')
@@ -117,15 +118,25 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
                 <p id={`module-${module.id}-lessons`} className="border-t border-slate-200 p-4 text-center text-xs text-slate-500">No lessons in this module yet.</p>
               ) : (
                 <ol id={`module-${module.id}-lessons`} className="divide-y divide-slate-100 border-t border-slate-200">
-                  {lessons.map((lesson, lessonIndex) => (
+                  {lessons.map((lesson, lessonIndex) => {
+                    const lessonOpen = openLessonId === lesson.id
+                    return (
                     <li key={lesson.id} className="px-4 py-2.5">
                       <div className="flex items-center justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-3 text-sm text-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => setOpenLessonId(lessonOpen ? null : lesson.id)}
+                        aria-expanded={lessonOpen}
+                        aria-controls={`lesson-${lesson.id}-detail`}
+                        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left text-sm text-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-200"
+                      >
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">{lessonIndex + 1}</span>
                         <span className="truncate font-medium">{lesson.title}</span>
                         {lesson.archived_at && <span className="inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600"><i className="fa-solid fa-box-archive mr-1" aria-hidden="true" />Archived</span>}
+                        {lesson.video_url && <i className="fa-regular fa-circle-play shrink-0 text-xs text-brand-blue" title="Has video" aria-hidden="true" />}
                         {lesson.duration_minutes > 0 && <span className="shrink-0 text-xs text-slate-500">{lesson.duration_minutes} min</span>}
-                      </div>
+                        <i className={`fa-solid ${lessonOpen ? 'fa-chevron-up' : 'fa-chevron-down'} ml-auto w-4 shrink-0 text-xs text-slate-400`} aria-hidden="true" />
+                      </button>
                       {canManage && (
                         <div className="flex shrink-0 items-center gap-1">
                           {!lesson.archived_at && (
@@ -146,15 +157,20 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
                         </div>
                       )}
                       </div>
-                      {lesson.video_url && (
-                        <div className="mt-2 pl-9">
-                          {youtubeId(lesson.video_url)
-                            ? <VideoEmbed url={lesson.video_url} />
-                            : <a href={lesson.video_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-blue hover:underline"><i className="fa-solid fa-circle-play" aria-hidden="true" />Watch video</a>}
+                      {lessonOpen && (
+                        <div id={`lesson-${lesson.id}-detail`} className="mt-2 space-y-3 pl-9">
+                          {lesson.content
+                            ? <p className="whitespace-pre-line text-sm leading-relaxed text-slate-600">{lesson.content}</p>
+                            : <p className="text-sm italic text-slate-400">No written content for this lesson.</p>}
+                          {lesson.video_url && (
+                            youtubeId(lesson.video_url)
+                              ? <VideoEmbed url={lesson.video_url} />
+                              : <a href={lesson.video_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-blue hover:underline"><i className="fa-solid fa-circle-play" aria-hidden="true" />Watch video</a>
+                          )}
                         </div>
                       )}
                     </li>
-                  ))}
+                  )})}
                 </ol>
               )}
             </section>
