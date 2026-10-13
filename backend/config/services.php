@@ -37,6 +37,11 @@ return [
         'model' => env('PDMS_GEMINI_MODEL', 'gemini-3.1-flash-lite'),
     ],
 
+    // YouTube Data API v3: finds a real embeddable video per generated lesson.
+    'youtube' => [
+        'key' => env('PDMS_YOUTUBE_API_KEY'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

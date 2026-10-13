@@ -11,9 +11,10 @@ use Illuminate\Support\Facades\Http;
 /**
  * Drafts a course's module outline with Gemini: module titles plus lessons with
  * text content and a video link each. Everything lands as normal module/lesson
- * rows the trainer can still edit. Video URLs are kept only when they point at
- * http(s) — the model invents links sometimes, so a broken URL is dropped
- * rather than shown to employees (the lesson survives without it).
+ * rows the trainer can still edit. Each lesson's video comes from a real
+ * YouTube topic search first (embeddable only); the model's own link is a
+ * fallback kept only after it is verified to exist — the model invents links,
+ * so a broken URL is dropped rather than shown to employees.
  */
 class CourseModuleGeneratorService
 {
@@ -65,7 +66,7 @@ class CourseModuleGeneratorService
             ->filter(fn ($m) => $m !== null && trim((string) ($m['title'] ?? '')) !== '')
             ->map(fn ($m) => [
                 'title' => trim((string) $m['title']),
-                'lessons' => collect($m['lessons'] ?? [])->map(fn ($l) => $this->normalizeLesson(is_array($l) ? $l : []))->filter()->values(),
+                'lessons' => collect($m['lessons'] ?? [])->map(fn ($l) => $this->normalizeLesson(is_array($l) ? $l : [], $course, trim((string) $m['title'])))->filter()->values(),
             ])
             ->filter(fn ($m) => $m['lessons']->isNotEmpty())
             ->values();
@@ -86,14 +87,16 @@ class CourseModuleGeneratorService
     }
 
     /** Same shape rules as addLesson: invalid lessons return null. */
-    private function normalizeLesson(array $lesson): ?array
+    private function normalizeLesson(array $lesson, Course $course, string $moduleTitle): ?array
     {
         $title = trim((string) ($lesson['title'] ?? ''));
         if ($title === '') {
             return null;
         }
 
-        $video = $this->usableVideo(trim((string) ($lesson['video_url'] ?? '')));
+        $video = app(YouTubeSearchService::class)
+            ->findVideo("{$course->title} {$moduleTitle} {$title}")
+            ?? $this->usableVideo(trim((string) ($lesson['video_url'] ?? '')));
 
         return [
             'title' => $title,
@@ -104,12 +107,12 @@ class CourseModuleGeneratorService
     }
 
     /**
-     * The model invents video URLs, so a link is only kept when the video
+     * Fallback for the model's own suggestion, kept only when the video
      * actually exists. YouTube links are checked through the public oEmbed
      * endpoint (no key needed); other https links are trusted as before.
-     * Ponytail: oEmbed confirms existence, not the embeddable flag — a few
-     * embed-restricted videos may still slip through until a YouTube Data API
-     * key checks `videoEmbeddable`.
+     * Ceiling: oEmbed confirms existence, not the embeddable flag — a few
+     * embed-restricted videos may slip through this fallback path (the
+     * primary Data API search already filters on `videoEmbeddable`).
      */
     private function usableVideo(string $url): ?string
     {

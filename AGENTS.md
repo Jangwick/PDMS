@@ -216,6 +216,7 @@ Browser → Vercel CDN
    DB_SSLMODE=require
    VITE_API_URL=/api
    PDMS_GEMINI_API_KEY=<optional, enables AI notes on KPIs>
+   PDMS_YOUTUBE_API_KEY=<optional, attaches a real YouTube video per AI-generated lesson>
    ```
    See `backend/.env.vercel` for the full template.
 

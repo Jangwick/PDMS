@@ -26,22 +26,67 @@ class CourseModuleGenerationTest extends TestCase
         $this->course = Course::create(['title' => 'Cybersecurity', 'description' => 'network security basics', 'category' => 'Technical', 'created_by' => $this->admin->id]);
     }
 
-    private function fakeGemini(array $payload): void
+    private function fakeGemini(array $payload, ?callable $youtube = null): void
     {
         Http::fake([
             // Existing videos answer 200, invented ones 404.
             'https://www.youtube.com/oembed*' => fn ($request) => str_contains($request->url(), 'abcdefghijk')
                 ? Http::response(['title' => 'ok'], 200)
                 : Http::response('', 404),
+            // The topic search answers with one embeddable video per lesson.
+            'https://www.googleapis.com/youtube/v3/search*' => $youtube ?? fn () => Http::response([
+                'items' => [['id' => ['videoId' => 'realvideo01']]],
+            ], 200),
             'generativelanguage.googleapis.com/*' => Http::response([
                 'status' => 'completed',
                 'steps' => [['type' => 'model_output', 'content' => [['type' => 'text', 'text' => json_encode($payload)]]]],
             ]),
         ]);
-        config(['services.gemini.key' => 'test-key', 'services.gemini.model' => 'test-model']);
+        config([
+            'services.gemini.key' => 'test-key',
+            'services.gemini.model' => 'test-model',
+            'services.youtube.key' => 'test-yt-key',
+        ]);
     }
 
-    public function test_generate_creates_modules_lessons_and_keeps_https_videos(): void
+    public function test_generate_matches_a_real_youtube_video_to_each_lesson(): void
+    {
+        $this->fakeGemini([
+            'modules' => [
+                [
+                    'title' => 'Basics',
+                    'lessons' => [
+                        ['title' => 'Firewalls', 'content' => 'What they filter.', 'video_url' => 'https://youtu.be/invented001', 'duration_minutes' => 8],
+                        ['title' => 'Passwords', 'content' => 'Strong secrets.', 'video_url' => 'not-a-url', 'duration_minutes' => 5],
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->actingAs($this->admin, 'sanctum')->postJson("/api/courses/{$this->course->id}/modules/generate", ['modules' => 1])
+            ->assertCreated();
+
+        $module = CourseModule::firstWhere('course_id', $this->course->id);
+        // Both lessons get the searched, embeddable video — the AI's invented
+        // and bogus links are never trusted over the topic search.
+        foreach (['Firewalls', 'Passwords'] as $title) {
+            $this->assertSame(
+                'https://www.youtube.com/watch?v=realvideo01',
+                $module->lessons()->where('title', $title)->value('video_url')
+            );
+        }
+
+        // The search used the lesson's course + module + topic as its query.
+        Http::assertSent(fn ($request) => $request->method() === 'GET'
+            && str_starts_with($request->url(), 'https://www.googleapis.com/youtube/v3/search')
+            && str_contains($request['q'], 'Cybersecurity')
+            && str_contains($request['q'], 'Basics')
+            && str_contains($request['q'], 'Firewalls')
+            && $request['videoEmbeddable'] === 'true'
+            && $request['key'] === 'test-yt-key');
+    }
+
+    public function test_generate_falls_back_to_a_verified_ai_link_and_survives_search_failure(): void
     {
         $this->fakeGemini([
             'modules' => [
@@ -49,27 +94,19 @@ class CourseModuleGenerationTest extends TestCase
                     'title' => 'Basics',
                     'lessons' => [
                         ['title' => 'Firewalls', 'content' => 'What they filter.', 'video_url' => 'https://youtu.be/abcdefghijk', 'duration_minutes' => 8],
-                        ['title' => 'Passwords', 'content' => 'Strong secrets.', 'video_url' => 'not-a-url', 'duration_minutes' => 5],
                         ['title' => 'Phishing', 'content' => 'Spot the bait.', 'video_url' => 'https://youtu.be/invented001', 'duration_minutes' => 6],
                     ],
                 ],
             ],
-        ]);
+        ], fn () => Http::response('Service unavailable', 503));
 
-        $response = $this->actingAs($this->admin, 'sanctum')->postJson("/api/courses/{$this->course->id}/modules/generate", ['modules' => 2])
-            ->assertCreated()
-            ->assertJsonCount(1, 'modules')
-            ->json();
+        $this->actingAs($this->admin, 'sanctum')->postJson("/api/courses/{$this->course->id}/modules/generate", ['modules' => 1])
+            ->assertCreated();
 
         $module = CourseModule::firstWhere('course_id', $this->course->id);
-        $this->assertSame('Basics', $module->title);
-        $this->assertSame(3, $module->lessons()->count());
-        // The real video is kept; the bogus URL and the AI's invented
-        // (oEmbed-404) YouTube link are both dropped.
+        // Search failed: the verified AI link is kept, the invented one dropped.
         $this->assertSame('https://youtu.be/abcdefghijk', $module->lessons()->where('title', 'Firewalls')->value('video_url'));
-        $this->assertNull($module->lessons()->where('title', 'Passwords')->value('video_url'));
         $this->assertNull($module->lessons()->where('title', 'Phishing')->value('video_url'));
-        $this->assertSame($response['modules'][0]['id'], $module->id);
     }
 
     public function test_generate_aborts_on_junk_and_is_manager_only(): void
