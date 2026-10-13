@@ -81,6 +81,27 @@ class ReportsTest extends TestCase
             );
     }
 
+    public function test_employee_dashboard_activities_only_cover_themselves(): void
+    {
+        // Someone else's goal and recognition must not leak into the feed.
+        $other = $this->employee('Other Person', 'other@example.com', 'EMP-002');
+        Goal::create(['employee_id' => $other->id, 'manager_id' => $this->manager->id, 'created_by' => $this->manager->id, 'title' => 'Not yours', 'status' => 'active']);
+        $category = RecognitionCategory::first();
+        Recognition::create(['from_employee_id' => $other->id, 'to_employee_id' => $other->id, 'recognition_category_id' => $category->id, 'title' => 'Theirs', 'status' => 'approved', 'points' => 5, 'recognized_at' => now()]);
+
+        $activities = $this->withToken($this->employee->user->createToken('api')->plainTextToken)
+            ->getJson('/api/reports/dashboard')
+            ->assertOk()
+            ->json('recent_activities');
+
+        $this->assertNotEmpty($activities);
+        // Every row involves this employee — nothing about the other person.
+        $this->assertTrue(collect($activities)->every(fn ($a) => $a['employee'] === 'Employee' || $a['employee'] === 'System'));
+        $this->assertFalse(collect($activities)->contains(fn ($a) => $a['description'] === 'Not yours' || $a['description'] === 'Theirs'));
+        // And the enrolled course shows as a personal activity.
+        $this->assertTrue(collect($activities)->contains(fn ($a) => $a['title'] === 'Course enrolled' && $a['description'] === 'Leadership 101'));
+    }
+
     public function test_dashboard_filters_by_department(): void
     {
         Department::create(['name' => 'Sales', 'code' => 'SAL']);

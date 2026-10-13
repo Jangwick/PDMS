@@ -30,7 +30,10 @@ class ReportController extends Controller
         $counts = $this->getCounts($departmentId, $dateFrom, $dateTo);
         $breakdowns = $this->getBreakdowns($departmentId, $dateFrom, $dateTo);
         $avgScore = $this->getAveragePerformanceScore($departmentId, $dateFrom, $dateTo);
-        $recentActivities = $this->getRecentActivities($departmentId, $dateFrom, $dateTo, 10);
+        // An employee's feed is their own story; everyone else sees the org's.
+        $employeeOnly = ! $request->user()?->hasAnyRole(['Admin', 'Trainer']);
+        $recentActivities = $this->getRecentActivities($departmentId, $dateFrom, $dateTo, 10,
+            $employeeOnly ? $request->user()->employee?->id : null);
 
         return response()->json([
             'counts' => $counts,
@@ -391,7 +394,7 @@ class ReportController extends Controller
             ->avg('overall_score') ?? 0;
     }
 
-    private function getRecentActivities(?int $departmentId, ?string $dateFrom, ?string $dateTo, int $limit = 10): array
+    private function getRecentActivities(?int $departmentId, ?string $dateFrom, ?string $dateTo, int $limit = 10, ?int $employeeId = null): array
     {
         $dateRange = function (Builder $q, string $column) use ($dateFrom, $dateTo) {
             $q->when($dateFrom && $dateTo, fn (Builder $inner) => $inner->whereBetween($column, [$dateFrom, $dateTo]))
@@ -406,6 +409,9 @@ class ReportController extends Controller
             ->whereNull('g.archived_at')
             ->whereNull('e.archived_at')
             ->when($departmentId, fn (Builder $q) => $q->where('e.department_id', $departmentId))
+            ->when($employeeId, fn (Builder $q) => $q->where(fn (Builder $inner) => $inner->where('g.employee_id', $employeeId)->orWhereExists(function ($sub) use ($employeeId) {
+                $sub->selectRaw('1')->from('goal_assignees as ga')->whereColumn('ga.goal_id', 'g.id')->where('ga.employee_id', $employeeId);
+            })))
             ->tap(fn (Builder $q) => $dateRange($q, 'g.created_at'))
             ->orderByDesc('g.created_at')
             ->limit(5);
@@ -417,6 +423,7 @@ class ReportController extends Controller
             ->whereNull('pr.archived_at')
             ->whereNull('e.archived_at')
             ->when($departmentId, fn (Builder $q) => $q->where('e.department_id', $departmentId))
+            ->when($employeeId, fn (Builder $q) => $q->where('pr.employee_id', $employeeId))
             ->tap(fn (Builder $q) => $dateRange($q, 'pr.created_at'))
             ->orderByDesc('pr.created_at')
             ->limit(5);
@@ -428,23 +435,37 @@ class ReportController extends Controller
             ->whereNull('r.archived_at')
             ->whereNull('e_to.archived_at')
             ->when($departmentId, fn (Builder $q) => $q->where('e_to.department_id', $departmentId))
+            ->when($employeeId, fn (Builder $q) => $q->where(fn (Builder $inner) => $inner->where('r.to_employee_id', $employeeId)->orWhere('r.from_employee_id', $employeeId)))
             ->tap(fn (Builder $q) => $dateRange($q, 'r.created_at'))
             ->orderByDesc('r.created_at')
             ->limit(5);
 
+        // For an employee these sources become personal: enrolled courses and
+        // attended sessions, stamped with the enrollment/attendance date.
         $courses = DB::table('courses as c')
-            ->selectRaw("'course' as type, c.id, c.title as description, CASE WHEN c.is_published THEN 'published' ELSE 'draft' END as status, c.created_at, COALESCE(u.name, 'System') as employee_name")
+            ->selectRaw("'course' as type, c.id, c.title as description, ".($employeeId ? "en.status" : "CASE WHEN c.is_published THEN 'published' ELSE 'draft' END")." as status, ".($employeeId ? 'en.created_at' : 'c.created_at').", ".($employeeId ? 'u2.name' : "COALESCE(u.name, 'System')")." as employee_name")
             ->leftJoin('users as u', 'c.created_by', '=', 'u.id')
+            ->when($employeeId, fn (Builder $q) => $q
+                ->join('enrollments as en', 'en.course_id', '=', 'c.id')
+                ->where('en.employee_id', $employeeId)
+                ->join('employees as ae', 'en.employee_id', '=', 'ae.id')
+                ->join('users as u2', 'ae.user_id', '=', 'u2.id'))
             ->whereNull('c.archived_at')
-            ->tap(fn (Builder $q) => $dateRange($q, 'c.created_at'))
-            ->orderByDesc('c.created_at')
+            ->tap(fn (Builder $q) => $dateRange($q, $employeeId ? 'en.created_at' : 'c.created_at'))
+            ->orderByDesc($employeeId ? 'en.created_at' : 'c.created_at')
             ->limit(3);
 
         $trainings = DB::table('trainings as t')
-            ->selectRaw("'training' as type, t.id, t.title as description, 'scheduled' as status, t.created_at, t.trainer as employee_name")
+            ->selectRaw("'training' as type, t.id, t.title as description, ".($employeeId ? 'at.status' : "'scheduled'")." as status, ".($employeeId ? 'at.check_in' : 't.created_at').", ".($employeeId ? 'u2.name' : 't.trainer')." as employee_name")
+            ->when($employeeId, fn (Builder $q) => $q
+                ->join('training_sessions as ts', 'ts.training_id', '=', 't.id')
+                ->join('attendance as at', 'at.training_session_id', '=', 'ts.id')
+                ->where('at.employee_id', $employeeId)
+                ->join('employees as ae', 'at.employee_id', '=', 'ae.id')
+                ->join('users as u2', 'ae.user_id', '=', 'u2.id'))
             ->whereNull('t.archived_at')
-            ->tap(fn (Builder $q) => $dateRange($q, 't.created_at'))
-            ->orderByDesc('t.created_at')
+            ->tap(fn (Builder $q) => $dateRange($q, $employeeId ? 'at.check_in' : 't.created_at'))
+            ->orderByDesc($employeeId ? 'at.check_in' : 't.created_at')
             ->limit(3);
 
         $rows = $goals
@@ -463,8 +484,8 @@ class ReportController extends Controller
                     'goal' => 'New goal created',
                     'review' => 'Performance review',
                     'recognition' => 'Recognition given',
-                    'course' => 'Course '.($row->status === 'published' ? 'published' : 'drafted'),
-                    'training' => 'Training scheduled',
+                    'course' => $employeeId ? 'Course enrolled' : 'Course '.($row->status === 'published' ? 'published' : 'drafted'),
+                    'training' => $employeeId ? 'Training attended' : 'Training scheduled',
                 },
                 'description' => $row->description,
                 'employee' => $row->employee_name ?? 'System',

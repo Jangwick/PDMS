@@ -212,10 +212,12 @@ export default function Dashboard() {
               <h2 id="activity-heading" className="text-base font-semibold text-slate-900">Recent activity</h2>
               <p className="mt-0.5 text-xs text-slate-500">Latest updates across performance and development</p>
             </div>
-            <Link to="/reports" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-blue hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-300">
-              View reports
-              <i className="fa-solid fa-arrow-right" aria-hidden="true" />
-            </Link>
+            {!isEmployeeOnly && (
+              <Link to="/reports" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-blue hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-300">
+                View reports
+                <i className="fa-solid fa-arrow-right" aria-hidden="true" />
+              </Link>
+            )}
           </header>
           <div className="overflow-x-auto px-5 pb-2 sm:px-6">
             <table className="w-full min-w-[760px] text-sm">
