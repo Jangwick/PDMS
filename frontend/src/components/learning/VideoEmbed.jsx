@@ -35,21 +35,32 @@ export default function VideoEmbed({ url, onEnded }) {
   useEffect(() => {
     if (!id || !holder.current) return undefined
     let player
-    whenYouTubeReady(() => {
-      player = new window.YT.Player(holder.current, {
+    let mounted = true
+    const mount = () => {
+      if (!mounted || player) return
+      whenYouTubeReady(() => {
+        if (player) return
+        player = new window.YT.Player(holder.current, {
         videoId: id,
         playerVars: { controls: 0, disablekb: 1, fs: 0, rel: 0, modestbranding: 1, playsinline: 1 },
-        events: {
-          onStateChange: (event) => {
-            if (event.data === window.YT.PlayerState.ENDED) {
-              setWatched(true)
-              endedRef.current?.()
-            }
+          events: {
+            onStateChange: (event) => {
+              if (event.data === window.YT.PlayerState.ENDED) {
+                setWatched(true)
+                endedRef.current?.()
+              }
+            },
           },
-        },
+        })
       })
-    })
-    return () => player?.destroy()
+    }
+    // Players cost ~500KB each; mount only when scrolled into view.
+    const observer = new IntersectionObserver(
+      ([entry]) => entry.isIntersecting && (mount(), observer.disconnect()),
+      { rootMargin: '200px' }
+    )
+    observer.observe(holder.current)
+    return () => { mounted = false; observer.disconnect(); player?.destroy() }
   }, [id])
 
   if (!id) return null

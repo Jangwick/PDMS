@@ -157,16 +157,18 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
                         </div>
                       )}
                       </div>
+                      {lesson.video_url && (
+                        <div className="mt-2 pl-9">
+                          {youtubeId(lesson.video_url)
+                            ? <VideoEmbed url={lesson.video_url} />
+                            : <a href={lesson.video_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-blue hover:underline"><i className="fa-solid fa-circle-play" aria-hidden="true" />Watch video</a>}
+                        </div>
+                      )}
                       {lessonOpen && (
-                        <div id={`lesson-${lesson.id}-detail`} className="mt-2 space-y-3 pl-9">
+                        <div id={`lesson-${lesson.id}-detail`} className="mt-2 pl-9">
                           {lesson.content
                             ? <p className="whitespace-pre-line text-sm leading-relaxed text-slate-600">{lesson.content}</p>
                             : <p className="text-sm italic text-slate-400">No written content for this lesson.</p>}
-                          {lesson.video_url && (
-                            youtubeId(lesson.video_url)
-                              ? <VideoEmbed url={lesson.video_url} />
-                              : <a href={lesson.video_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-blue hover:underline"><i className="fa-solid fa-circle-play" aria-hidden="true" />Watch video</a>
-                          )}
                         </div>
                       )}
                     </li>
