@@ -94,14 +94,24 @@ class CompetencyManagementTest extends TestCase
             ->assertJsonPath('summary.with_competencies', 0);
     }
 
-    public function test_category_cannot_be_deleted_when_competencies_exist(): void
+    public function test_archiving_a_category_hides_its_competencies(): void
     {
-        $this->competency('Laravel', true);
+        $competency = $this->competency('Laravel', true);
+        $token = $this->manager->createToken('api')->plainTextToken;
 
-        $this->withToken($this->manager->createToken('api')->plainTextToken)
-            ->deleteJson("/api/competency-categories/{$this->category->id}")
-            ->assertUnprocessable()
-            ->assertJsonPath('message', 'Cannot delete category because it contains competencies.');
+        // Archiving a category is allowed even with competencies: they hide with it.
+        $this->withToken($token)
+            ->postJson("/api/competency-categories/{$this->category->id}/archive")
+            ->assertOk();
+
+        $this->withToken($token)->getJson('/api/competencies')
+            ->assertOk()->assertJsonCount(0, 'data');
+
+        $this->withToken($token)
+            ->postJson("/api/competency-categories/{$this->category->id}/restore")
+            ->assertOk();
+        $this->withToken($token)->getJson('/api/competencies')
+            ->assertOk()->assertJsonPath('data.0.id', $competency->id);
     }
 
     public function test_manager_can_manage_profiles_and_see_summary(): void

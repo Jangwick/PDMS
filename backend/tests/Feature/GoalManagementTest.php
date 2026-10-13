@@ -91,7 +91,7 @@ class GoalManagementTest extends TestCase
         $token = $this->owner->user->createToken('api')->plainTextToken;
 
         $this->withToken($token)->putJson('/api/goals/'.$goal->id, ['title' => 'Changed'])->assertForbidden();
-        $this->withToken($token)->deleteJson('/api/goals/'.$goal->id)->assertForbidden();
+        $this->withToken($token)->postJson('/api/goals/'.$goal->id.'/archive')->assertForbidden();
         $this->assertDatabaseHas('goals', ['id' => $goal->id, 'title' => 'Private goal']);
     }
 

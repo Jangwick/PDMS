@@ -87,7 +87,8 @@ class KpiAutoCalculationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.current_average', 40);
 
-        $this->as($this->adminToken)->deleteJson('/api/goals/'.$goal->id)->assertOk();
+        // Archiving the goal takes it out of the KPI input, so the measurement goes.
+        $this->as($this->adminToken)->postJson('/api/goals/'.$goal->id.'/archive')->assertOk();
         $this->assertDatabaseCount('kpi_measurements', 0);
         $this->assertTrue($kpi->fresh()->isSourced());
     }
@@ -114,9 +115,9 @@ class KpiAutoCalculationTest extends TestCase
         $mark($sessions[1], 'late');
         $this->assertSame('100.00', KpiMeasurement::sole()->measured_value);
 
-        // Deleting a session cascades its attendance away in the database.
-        $this->as($this->adminToken)->deleteJson('/api/training-sessions/'.$sessions[0]->id)->assertOk();
-        $this->as($this->adminToken)->deleteJson('/api/training-sessions/'.$sessions[1]->id)->assertOk();
+        // Archiving a session takes its attendance out of the KPI input.
+        $this->as($this->adminToken)->postJson('/api/training-sessions/'.$sessions[0]->id.'/archive')->assertOk();
+        $this->as($this->adminToken)->postJson('/api/training-sessions/'.$sessions[1]->id.'/archive')->assertOk();
         $this->assertDatabaseCount('kpi_measurements', 0);
     }
 

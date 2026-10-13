@@ -40,9 +40,13 @@ class KpiSourceObserver
         rescue(function () use ($model, $deleted) {
             $calculator = app(KpiCalculator::class);
 
+            // Archiving or restoring a source row removes it from (or returns
+            // it to) every KPI input, so it is recalculated like a delete.
+            $gone = $deleted || $model->wasChanged('archived_at');
+
             if ($model instanceof Employee) {
-                // Moving department changes which KPIs apply to the employee.
-                if (! $deleted && $model->wasChanged('department_id')) {
+                // Moving department or being archived changes which KPIs apply.
+                if (! $deleted && ($model->wasChanged('department_id') || $model->wasChanged('archived_at'))) {
                     $calculator->recalculateEmployee($model);
                 }
 
@@ -50,8 +54,8 @@ class KpiSourceObserver
             }
 
             // [module, employee ids]. Null ids means the change moves everyone's
-            // value: a lesson added to a course, or a parent record deleted, which
-            // the database cascades away without firing model events.
+            // value: a lesson added to a course, or a parent record deleted or
+            // archived, whose children leave the KPI inputs without firing events.
             [$module, $employeeIds] = match (true) {
                 $model instanceof Goal => ['goals', [$model->employee_id, $model->getOriginal('employee_id')]],
                 $model instanceof GoalUpdate => ['goals', [$model->goal?->employee_id]],
@@ -59,10 +63,10 @@ class KpiSourceObserver
                 $model instanceof Enrollment => ['learning', [$model->employee_id]],
                 $model instanceof Progress => ['learning', [$model->enrollment?->employee_id]],
                 $model instanceof Attendance => ['training', [$model->employee_id]],
-                $model instanceof Lesson && ($deleted || $model->wasRecentlyCreated) => ['learning', null],
-                $deleted && ($model instanceof Course || $model instanceof CourseModule) => ['learning', null],
-                $deleted && ($model instanceof Training || $model instanceof TrainingSession) => ['training', null],
-                $deleted && $model instanceof Competency => ['competency', null],
+                $model instanceof Lesson && ($gone || $model->wasRecentlyCreated) => ['learning', null],
+                $gone && ($model instanceof Course || $model instanceof CourseModule) => ['learning', null],
+                $gone && ($model instanceof Training || $model instanceof TrainingSession) => ['training', null],
+                $gone && $model instanceof Competency => ['competency', null],
                 default => [null, []],
             };
 

@@ -90,7 +90,7 @@ class KpiManagementTest extends TestCase
         $this->withToken($token)->putJson('/api/kpis/'.$kpi->id, [
             'name' => 'Unauthorized update',
         ])->assertForbidden();
-        $this->withToken($token)->deleteJson('/api/kpis/'.$kpi->id)->assertForbidden();
+        $this->withToken($token)->postJson('/api/kpis/'.$kpi->id.'/archive')->assertForbidden();
     }
 
     public function test_manager_can_create_update_and_delete_kpi(): void
@@ -118,9 +118,11 @@ class KpiManagementTest extends TestCase
             ->assertJsonPath('target_value', '95.00')
             ->assertJsonPath('is_active', false);
 
-        $this->withToken($token)->deleteJson('/api/kpis/'.$kpiId)
+        $this->withToken($token)->postJson('/api/kpis/'.$kpiId.'/archive')
             ->assertOk();
-        $this->assertDatabaseMissing('kpis', ['id' => $kpiId]);
+        // Archive keeps the row; it is hidden from live lists until restored.
+        $this->assertDatabaseHas('kpis', ['id' => $kpiId]);
+        $this->assertNotNull(Kpi::withArchived()->find($kpiId)->archived_at);
     }
 
     public function test_manager_can_record_measurement_and_view_history(): void
@@ -215,7 +217,7 @@ class KpiManagementTest extends TestCase
         ])->assertCreated();
         $this->withToken($token)->getJson('/api/kpis')->assertOk()->assertJsonPath('data.0.latest_measurement.measured_value', '7.00');
 
-        $this->withToken($token)->deleteJson('/api/kpis/'.$kpiId)->assertOk();
+        $this->withToken($token)->postJson('/api/kpis/'.$kpiId.'/archive')->assertOk();
         $this->withToken($token)->getJson('/api/kpis')->assertOk()->assertJsonPath('total', 0);
     }
 

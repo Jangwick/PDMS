@@ -47,13 +47,17 @@ class KpiCalculator
             'goals.completed' => $this->share(Goal::whereIn('status', ['active', 'completed']), $employeeIds, ['completed']),
             'competency.avg_level' => EmployeeCompetency::whereIn('employee_id', $employeeIds)
                 ->whereNotNull('proficiency_level')
+                // Profiles of an archived competency stop counting.
+                ->whereHas('competency')
                 ->groupBy('employee_id')
                 ->selectRaw('employee_id, avg(proficiency_level) as value')
                 ->pluck('value', 'employee_id')
                 ->all(),
-            'learning.courses_completed' => $this->share(Enrollment::where('status', '!=', 'dropped'), $employeeIds, ['completed']),
+            // Enrollments into an archived course and marks on sessions of an
+            // archived training leave the KPI inputs with their parents.
+            'learning.courses_completed' => $this->share(Enrollment::where('status', '!=', 'dropped')->whereHas('course'), $employeeIds, ['completed']),
             'learning.lessons_completed' => $this->lessonsCompleted($employeeIds),
-            'training.attendance_rate' => $this->share(Attendance::where('status', '!=', 'excused'), $employeeIds, ['present', 'late']),
+            'training.attendance_rate' => $this->share(Attendance::where('status', '!=', 'excused')->whereHas('session.training'), $employeeIds, ['present', 'late']),
             default => [],
         };
 
@@ -246,6 +250,7 @@ class KpiCalculator
     {
         $enrollments = Enrollment::whereIn('employee_id', $employeeIds)
             ->where('status', '!=', 'dropped')
+            ->whereHas('course')
             ->get(['id', 'employee_id', 'course_id']);
 
         if ($enrollments->isEmpty()) {
@@ -253,6 +258,8 @@ class KpiCalculator
         }
 
         $lessonsPerCourse = Lesson::join('course_modules', 'course_modules.id', '=', 'lessons.course_module_id')
+            // The join side bypasses the scope: archived modules count no lessons.
+            ->whereNull('course_modules.archived_at')
             ->whereIn('course_modules.course_id', $enrollments->pluck('course_id')->unique())
             ->groupBy('course_modules.course_id')
             ->selectRaw('course_modules.course_id, count(*) as total')

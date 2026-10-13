@@ -84,18 +84,19 @@ class EmployeeManagementTest extends TestCase
         $this->assertDatabaseHas('employees', ['id' => $second->id, 'status' => 'inactive']);
     }
 
-    public function test_deleting_employee_also_removes_linked_user_account(): void
+    public function test_archiving_employee_also_deactivates_linked_user_account(): void
     {
         $admin = $this->userWithRole('Admin', 'admin@example.com');
         $employee = $this->employee('Alice Engineer', 'alice@example.com', 'EMP-001', $this->engineering, $this->engineer, 'active');
         $userId = $employee->user_id;
 
         $this->withToken($admin->createToken('api')->plainTextToken)
-            ->deleteJson('/api/employees/'.$employee->id)
+            ->postJson('/api/employees/'.$employee->id.'/archive')
             ->assertOk();
 
-        $this->assertDatabaseMissing('employees', ['id' => $employee->id]);
-        $this->assertDatabaseMissing('users', ['id' => $userId]);
+        // The rows stay — archive, not delete — but the login is deactivated.
+        $this->assertNotNull(Employee::withArchived()->find($employee->id)->archived_at);
+        $this->assertNotNull(User::withArchived()->find($userId)->archived_at);
     }
 
     public function test_csv_export_respects_employee_filters(): void

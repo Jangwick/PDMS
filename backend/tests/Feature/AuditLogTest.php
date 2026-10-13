@@ -113,12 +113,12 @@ class AuditLogTest extends TestCase
     {
         $token = $this->systemAdmin->createToken('api')->plainTextToken;
 
-        // The session does not exist, so route model binding answers 404 before the audit middleware's handle().
-        $this->withToken($token)->deleteJson('/api/trainings/1/sessions/999')->assertNotFound();
+        // The training does not exist, so route model binding answers 404 before the audit middleware's handle().
+        $this->withToken($token)->getJson('/api/trainings/999')->assertNotFound();
 
         $this->assertDatabaseHas('audit_logs', [
             'user_id' => $this->systemAdmin->id,
-            'method' => 'DELETE',
+            'method' => 'GET',
             'status' => 'failure',
         ]);
     }
