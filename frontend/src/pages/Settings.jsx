@@ -5,6 +5,7 @@ import MainLayout from '../components/layout/MainLayout'
 import ConfirmDialog from '../components/ui/ConfirmDialog'
 import Modal from '../components/ui/Modal'
 import PasswordChecklist from '../components/ui/PasswordChecklist'
+import ProfileCollection from '../components/profile/ProfileCollection'
 import { api, signOut } from '../lib/api'
 import { useAuthStore } from '../store/authStore'
 
@@ -381,6 +382,8 @@ export default function Settings() {
             )}
           </section>
         )}
+
+        {activeTab === 'profile' && <ProfileCollection />}
 
         {activeTab === 'security' && (
           <section className="space-y-6">
