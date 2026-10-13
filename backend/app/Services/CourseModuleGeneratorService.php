@@ -6,6 +6,7 @@ use App\Models\Course;
 use App\Models\CourseModule;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 /**
  * Drafts a course's module outline with Gemini: module titles plus lessons with
@@ -92,8 +93,7 @@ class CourseModuleGeneratorService
             return null;
         }
 
-        $video = trim((string) ($lesson['video_url'] ?? ''));
-        $video = ($video !== '' && str_starts_with($video, 'https://')) ? $video : null;
+        $video = $this->usableVideo(trim((string) ($lesson['video_url'] ?? '')));
 
         return [
             'title' => $title,
@@ -101,5 +101,46 @@ class CourseModuleGeneratorService
             'video_url' => $video,
             'duration_minutes' => ($m = (int) ($lesson['duration_minutes'] ?? 0)) > 0 ? $m : null,
         ];
+    }
+
+    /**
+     * The model invents video URLs, so a link is only kept when the video
+     * actually exists. YouTube links are checked through the public oEmbed
+     * endpoint (no key needed); other https links are trusted as before.
+     * Ponytail: oEmbed confirms existence, not the embeddable flag — a few
+     * embed-restricted videos may still slip through until a YouTube Data API
+     * key checks `videoEmbeddable`.
+     */
+    private function usableVideo(string $url): ?string
+    {
+        if ($url === '' || ! str_starts_with($url, 'https://')) {
+            return null;
+        }
+
+        if (! str_contains($url, 'youtube.com/') && ! str_contains($url, 'youtu.be/')) {
+            return $url; // not a YouTube link — keep it
+        }
+
+        $id = $this->youtubeId($url);
+        if ($id === null) {
+            return null; // a YouTube URL with no parseable video id is invented
+        }
+
+        try {
+            return Http::timeout(5)
+                ->get('https://www.youtube.com/oembed', [
+                    'url' => "https://www.youtube.com/watch?v={$id}",
+                    'format' => 'json',
+                ])->ok() ? $url : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function youtubeId(string $url): ?string
+    {
+        return preg_match('#(?:youtube\.com/(?:watch\?v=|embed/|shorts/|live/)|youtu\.be/)([\w-]{11})#', $url, $m)
+            ? $m[1]
+            : null;
     }
 }

@@ -29,6 +29,10 @@ class CourseModuleGenerationTest extends TestCase
     private function fakeGemini(array $payload): void
     {
         Http::fake([
+            // Existing videos answer 200, invented ones 404.
+            'https://www.youtube.com/oembed*' => fn ($request) => str_contains($request->url(), 'abcdefghijk')
+                ? Http::response(['title' => 'ok'], 200)
+                : Http::response('', 404),
             'generativelanguage.googleapis.com/*' => Http::response([
                 'status' => 'completed',
                 'steps' => [['type' => 'model_output', 'content' => [['type' => 'text', 'text' => json_encode($payload)]]]],
@@ -44,8 +48,9 @@ class CourseModuleGenerationTest extends TestCase
                 [
                     'title' => 'Basics',
                     'lessons' => [
-                        ['title' => 'Firewalls', 'content' => 'What they filter.', 'video_url' => 'https://youtu.be/abc', 'duration_minutes' => 8],
+                        ['title' => 'Firewalls', 'content' => 'What they filter.', 'video_url' => 'https://youtu.be/abcdefghijk', 'duration_minutes' => 8],
                         ['title' => 'Passwords', 'content' => 'Strong secrets.', 'video_url' => 'not-a-url', 'duration_minutes' => 5],
+                        ['title' => 'Phishing', 'content' => 'Spot the bait.', 'video_url' => 'https://youtu.be/invented001', 'duration_minutes' => 6],
                     ],
                 ],
             ],
@@ -58,10 +63,12 @@ class CourseModuleGenerationTest extends TestCase
 
         $module = CourseModule::firstWhere('course_id', $this->course->id);
         $this->assertSame('Basics', $module->title);
-        $this->assertSame(2, $module->lessons()->count());
-        // The bogus video link was dropped, the https one kept.
-        $this->assertSame('https://youtu.be/abc', $module->lessons()->where('title', 'Firewalls')->value('video_url'));
+        $this->assertSame(3, $module->lessons()->count());
+        // The real video is kept; the bogus URL and the AI's invented
+        // (oEmbed-404) YouTube link are both dropped.
+        $this->assertSame('https://youtu.be/abcdefghijk', $module->lessons()->where('title', 'Firewalls')->value('video_url'));
         $this->assertNull($module->lessons()->where('title', 'Passwords')->value('video_url'));
+        $this->assertNull($module->lessons()->where('title', 'Phishing')->value('video_url'));
         $this->assertSame($response['modules'][0]['id'], $module->id);
     }
 
