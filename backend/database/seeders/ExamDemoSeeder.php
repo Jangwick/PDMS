@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Course;
 use App\Models\Employee;
 use App\Models\Exam;
 use App\Models\ExamAttempt;
@@ -134,6 +135,91 @@ class ExamDemoSeeder extends Seeder
                     'status' => 'graded',
                 ]
             );
+        }
+
+        // A second exam on a COURSE (the other morph target) with one
+        // submitted-but-ungraded attempt — it lands in the grading queue so
+        // the short-answer review flow is visible in the demo.
+        $course = Course::where('is_published', true)->orderBy('id')->first();
+        $courseExam = $course ? Exam::firstOrCreate(
+            [
+                'examinable_type' => Course::class,
+                'examinable_id' => $course->id,
+                'title' => 'Course completion check',
+            ],
+            [
+                'instructions' => 'Short assessment to unlock the certificate.',
+                'passing_percent' => 60,
+                'time_limit_minutes' => 15,
+                'max_attempts' => 3,
+                'shuffle_questions' => false,
+                'is_published' => true,
+                'created_by' => $trainer?->id,
+            ]
+        ) : null;
+
+        if ($courseExam) {
+            foreach ([
+                [
+                    'type' => 'multiple_choice',
+                    'prompt' => 'What is the main goal of this course?',
+                    'options' => [
+                        ['key' => 'a', 'text' => 'Apply the skill on the job'],
+                        ['key' => 'b', 'text' => 'Memorize the slides'],
+                        ['key' => 'c', 'text' => 'Pass time'],
+                        ['key' => 'd', 'text' => 'None of the above'],
+                    ],
+                    'correct' => ['a'],
+                    'points' => 1,
+                ],
+                [
+                    'type' => 'true_false',
+                    'prompt' => 'Completing the final lesson is required before this exam.',
+                    'options' => [
+                        ['key' => 'true', 'text' => 'True'],
+                        ['key' => 'false', 'text' => 'False'],
+                    ],
+                    'correct' => ['true'],
+                    'points' => 1,
+                ],
+                [
+                    'type' => 'short_answer',
+                    'prompt' => 'In one sentence, what did you learn?',
+                    'options' => null,
+                    'correct' => ['learned', 'skill', 'practice'],
+                    'points' => 2,
+                    'explanation' => 'Free text — the trainer reads and marks it.',
+                ],
+            ] as $index => $question) {
+                ExamQuestion::firstOrCreate(
+                    ['exam_id' => $courseExam->id, 'prompt' => $question['prompt']],
+                    $question + ['sort_order' => $index + 1]
+                );
+            }
+
+            $taker = Employee::whereHas('user', fn ($q) => $q->where('email', 'like', '%@example.com'))
+                ->where('id', '!=', $employee?->id ?? 0)->orderBy('id')->first();
+            if ($taker) {
+                $answers = ['_order' => $courseExam->questions()->orderBy('sort_order')->pluck('id')->all()];
+                foreach ($courseExam->questions as $question) {
+                    $answers[$question->id] = $question->type === 'short_answer'
+                        ? 'I learned to apply the skill in daily practice.'
+                        : $question->correct;
+                }
+                ExamAttempt::firstOrCreate(
+                    ['exam_id' => $courseExam->id, 'employee_id' => $taker->id, 'attempt_no' => 1],
+                    [
+                        'started_at' => now()->subHours(2),
+                        'submitted_at' => now()->subHours(2)->addMinutes(9),
+                        'answers' => $answers,
+                        'score_points' => 2, // auto-scored part only; short answer awaits the trainer
+                        'max_points' => $courseExam->questions->sum('points'),
+                        'percent' => 50,
+                        'passed' => null,
+                        'status' => 'submitted',
+                    ]
+                );
+            }
         }
     }
 }

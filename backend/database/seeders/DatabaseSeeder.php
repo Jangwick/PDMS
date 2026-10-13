@@ -43,6 +43,8 @@ class DatabaseSeeder extends Seeder
             VacancyDemoSeeder::class,
             // 12 months of demo HR2 figures per @example.com employee (Phase 5).
             WorkforceDemoSeeder::class,
+            // Skill ratings per demo employee — feeds competency suggestions + ML features.
+            SkillsDemoSeeder::class,
         ]);
     }
 }
