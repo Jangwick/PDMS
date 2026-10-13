@@ -77,8 +77,8 @@ export default function Sidebar({ isOpen, onClose }) {
       : isEmployeeOnly
         ? [
             baseNavItems[0], // Dashboard
-            baseNavItems[2], // Learning Management
-            baseNavItems[3], // Training Management
+            { ...baseNavItems[2], name: 'Learning Materials' }, // browse, not manage
+            { ...baseNavItems[3], name: 'Trainings' },
             baseNavItems[4], // Goals
             baseNavItems[5], // Performance Management
             baseNavItems[7], // Social Recognition
