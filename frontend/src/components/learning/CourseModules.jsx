@@ -1,8 +1,28 @@
 import { useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import Modal from '../ui/Modal'
 import ModuleMaterials from './ModuleMaterials'
+import { api } from '../../lib/api'
+import { apiError } from '../../lib/exams'
+
 // The "Modules & lessons" tab of a course's pop-up: its modules, each of which opens into its lessons.
 export default function CourseModules({ course, canManage, onAddModule, onEditModule, onDeleteModule, onRestoreModule, onAddLesson, onEditLesson, onDeleteLesson, onRestoreLesson }) {
+  const queryClient = useQueryClient()
   const [openModuleId, setOpenModuleId] = useState(null)
+  const [generating, setGenerating] = useState(false)
+  const [generateCount, setGenerateCount] = useState(3)
+  const [generateError, setGenerateError] = useState('')
+
+  // AI outline: drafts modules + lessons (with video links) from the course topic.
+  const generateModules = useMutation({
+    mutationFn: () => api.post(`/courses/${course.id}/modules/generate`, { modules: generateCount }),
+    onSuccess: () => {
+      setGenerating(false)
+      setGenerateError('')
+      queryClient.invalidateQueries({ queryKey: ['learning-courses'] })
+    },
+    onError: (err) => setGenerateError(apiError(err, 'Could not generate the modules. Try again.')),
+  })
   const modules = course.modules || []
   const lessonCount = modules.reduce((total, module) => total + (module.lessons?.length || 0), 0)
 
@@ -15,9 +35,14 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
           <i className="fa-regular fa-circle-play mr-1.5" aria-hidden="true" />{lessonCount} {lessonCount === 1 ? 'lesson' : 'lessons'}
         </p>
         {canManage && (
-          <button type="button" onClick={() => onAddModule(course)} className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800">
-            <i className="fa-solid fa-plus" aria-hidden="true" />Add module
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setGenerating(true)} className="inline-flex items-center gap-2 rounded-lg border border-brand-blue bg-blue-50 px-3 py-2 text-xs font-semibold text-brand-blue hover:bg-blue-100">
+              <i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true" />Generate with AI
+            </button>
+            <button type="button" onClick={() => onAddModule(course)} className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800">
+              <i className="fa-solid fa-plus" aria-hidden="true" />Add module
+            </button>
+          </div>
         )}
       </div>
 
@@ -125,6 +150,28 @@ export default function CourseModules({ course, canManage, onAddModule, onEditMo
           )
         })
       )}
+
+      <Modal isOpen={generating} onClose={() => !generateModules.isPending && setGenerating(false)} title="Generate modules with AI">
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Drafts a module outline from <span className="font-semibold">{course.title}</span>'s topic — each lesson gets text and a related video link. Everything is editable afterwards.
+          </p>
+          {generateError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{generateError}</p>}
+          <div>
+            <label htmlFor="generate-modules-count" className="text-xs font-semibold text-slate-700">Modules</label>
+            <select id="generate-modules-count" value={generateCount} onChange={(event) => setGenerateCount(Number(event.target.value))} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-blue focus:ring-2 focus:ring-blue-100">
+              {[2, 3, 5].map((count) => <option key={count} value={count}>{count} modules</option>)}
+            </select>
+          </div>
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setGenerating(false)} disabled={generateModules.isPending} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Cancel</button>
+            <button type="button" onClick={() => generateModules.mutate()} disabled={generateModules.isPending} className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60">
+              <i className={`fa-solid ${generateModules.isPending ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'}`} aria-hidden="true" />
+              {generateModules.isPending ? 'Generating...' : 'Generate modules'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

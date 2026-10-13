@@ -115,6 +115,11 @@ class ExamController extends Controller
 
         $validated['examinable_type'] = $class;
         $validated['created_by'] = $user->id;
+        // A training exam defaults its course gate to the training's own course;
+        // an explicit prerequisite_course_id still wins.
+        if ($examinable instanceof Training) {
+            $validated['prerequisite_course_id'] ??= $examinable->course_id;
+        }
         $exam = Exam::create($validated);
 
         return response()->json($exam->load('examinable'), 201);

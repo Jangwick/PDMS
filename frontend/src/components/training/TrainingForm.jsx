@@ -1,4 +1,11 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '../../lib/api'
+
 const fieldClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-blue-100'
+
+function asCourseList(payload) {
+  return Array.isArray(payload) ? payload : (payload?.data ?? [])
+}
 
 function Field({ label, htmlFor, children }) {
   return (
@@ -14,6 +21,14 @@ function Field({ label, htmlFor, children }) {
 export default function TrainingForm({ form, setForm, formError, editingId, isPending, onSubmit, onCancel, trainerOptions = null }) {
   const update = (field) => (event) =>
     setForm({ ...form, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value })
+
+  // The course this training's sessions/exams belong to in Learning Management.
+  const { data: coursesData } = useQuery({
+    queryKey: ['courses', 'for-training-link'],
+    queryFn: async () => (await api.get('/courses?per_page=100&archived=0')).data,
+    staleTime: 60_000,
+  })
+  const courses = asCourseList(coursesData)
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
@@ -64,6 +79,20 @@ export default function TrainingForm({ form, setForm, formError, editingId, isPe
             />
           </Field>
         )}
+
+        <Field label="Linked course" htmlFor="training-course">
+          <select
+            id="training-course"
+            value={form.course_id ?? ''}
+            onChange={update('course_id')}
+            className={fieldClass}
+          >
+            <option value="">None</option>
+            {courses.map((course) => (
+              <option key={course.id} value={course.id}>{course.title}</option>
+            ))}
+          </select>
+        </Field>
 
         <Field label="Location" htmlFor="training-location">
           <input

@@ -47,7 +47,7 @@ class TrainingController extends Controller
         $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
         // The page lists each session's attendees, so they have to come with the sessions.
         // An employee only gets their own attendance, not their colleagues'.
-        $trainings = $listQuery->with(['sessions.attendances' => $this->attendanceRows($request), 'sessions.attendances.employee.user'])->withCount('sessions')->latest()->paginate($perPage);
+        $trainings = $listQuery->with(['course', 'sessions.attendances' => $this->attendanceRows($request), 'sessions.attendances.employee.user'])->withCount('sessions')->latest()->paginate($perPage);
         $trainings->getCollection()->each(fn (Training $training) => $this->stampExamStatus($training));
 
         return response()->json([
@@ -65,6 +65,7 @@ class TrainingController extends Controller
             'description' => 'nullable|string',
             'trainer' => 'nullable|string|max:255',
             'trainer_id' => 'nullable|exists:users,id',
+            'course_id' => 'nullable|exists:courses,id',
             'location' => 'nullable|string|max:255',
             'is_mandatory' => 'nullable|boolean',
         ]);
@@ -80,7 +81,7 @@ class TrainingController extends Controller
     {
         abort_if($this->isTrainer($request) && (int) $training->trainer_id !== (int) $request->user()->id, 404);
 
-        $training->load(['sessions.attendances' => $this->attendanceRows($request), 'sessions.attendances.employee']);
+        $training->load(['course', 'sessions.attendances' => $this->attendanceRows($request), 'sessions.attendances.employee']);
         $this->stampExamStatus($training);
 
         return response()->json($training);
@@ -95,6 +96,7 @@ class TrainingController extends Controller
             'description' => 'nullable|string',
             'trainer' => 'nullable|string|max:255',
             'trainer_id' => 'nullable|exists:users,id',
+            'course_id' => 'sometimes|nullable|exists:courses,id',
             'location' => 'nullable|string|max:255',
             'is_mandatory' => 'sometimes|boolean',
         ]);

@@ -51,6 +51,7 @@ const initialTrainingForm = {
   description: '',
   trainer: '',
   trainer_id: '',
+  course_id: '',
   location: '',
   is_mandatory: false,
 }
@@ -263,6 +264,7 @@ export default function Training() {
       description: training.description || '',
       trainer: training.trainer || '',
       trainer_id: training.trainer_id || '',
+      course_id: training.course_id || '',
       location: training.location || '',
       is_mandatory: training.is_mandatory,
     })
@@ -287,7 +289,7 @@ export default function Training() {
   const submitTraining = (event) => {
     event.preventDefault()
     setTrainingError('')
-    const payload = { ...trainingForm, trainer_id: trainingForm.trainer_id ? Number(trainingForm.trainer_id) : null }
+    const payload = { ...trainingForm, trainer_id: trainingForm.trainer_id ? Number(trainingForm.trainer_id) : null, course_id: trainingForm.course_id ? Number(trainingForm.course_id) : null }
     if (editingTrainingId) updateTraining.mutate({ id: editingTrainingId, payload })
     else createTraining.mutate(payload)
   }

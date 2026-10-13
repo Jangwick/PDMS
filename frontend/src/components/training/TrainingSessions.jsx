@@ -72,6 +72,12 @@ export default function TrainingSessions({ training, canManage, canAttend, canMa
           <i className="fa-solid fa-chalkboard-user mr-1.5" aria-hidden="true" />{training.trainer_account?.name || training.trainer || 'Trainer to be decided'}
           <span className="mx-2 text-slate-300">|</span>
           <i className="fa-solid fa-location-dot mr-1.5" aria-hidden="true" />{training.location || 'Location to be decided'}
+          {training.course?.title && (
+            <>
+              <span className="mx-2 text-slate-300">|</span>
+              <i className="fa-solid fa-book-open mr-1.5" aria-hidden="true" />Course: {training.course.title}
+            </>
+          )}
         </p>
         {canManage && (
           <button type="button" onClick={() => onAddSession(training)} className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800">

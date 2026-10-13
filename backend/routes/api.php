@@ -200,6 +200,7 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     // Courses & modules
     Route::get('/courses/{course}/modules', [CourseController::class, 'getModules']);
     Route::post('/courses/{course}/modules', [CourseController::class, 'addModule']);
+    Route::post('/courses/{course}/modules/generate', [CourseController::class, 'generateModules']);
     Route::put('/courses/{course}/modules/{module}', [CourseController::class, 'updateModule']);
     Route::post('/courses/{course}/modules/{module}/archive', [CourseController::class, 'archiveModule']);
     Route::post('/courses/{course}/modules/{module}/restore', [CourseController::class, 'restoreModule']);

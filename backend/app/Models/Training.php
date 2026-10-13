@@ -13,6 +13,7 @@ class Training extends Model
         'description',
         'trainer',
         'trainer_id',
+        'course_id',
         'location',
         'is_mandatory',
     ];
@@ -31,6 +32,12 @@ class Training extends Model
     public function trainerAccount()
     {
         return $this->belongsTo(User::class, 'trainer_id');
+    }
+
+    // The course this training's sessions/exams line up with in Learning Management.
+    public function course()
+    {
+        return $this->belongsTo(Course::class)->withArchived();
     }
 
     public function exams()

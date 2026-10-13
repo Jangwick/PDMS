@@ -469,6 +469,18 @@ class ExamEngineTest extends TestCase
         $this->assertTrue($listed['completed']);
     }
 
+    public function test_a_training_exam_inherits_the_trainings_course_as_gate(): void
+    {
+        $linked = Training::create(['title' => 'Linked', 'trainer_id' => $this->trainer->id, 'course_id' => $this->course->id]);
+
+        $response = $this->as($this->admin)->postJson('/api/exams', [
+            'examinable_type' => 'training', 'examinable_id' => $linked->id,
+            'title' => 'Check', 'passing_percent' => 50,
+        ])->assertCreated();
+
+        $this->assertSame($this->course->id, $response->json('prerequisite_course_id'));
+    }
+
     public function test_the_course_certificate_ignores_exams(): void
     {
         $enrollment = Enrollment::create([

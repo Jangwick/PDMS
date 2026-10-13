@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\HandlesArchive;
 use App\Models\Course;
+use App\Services\CourseModuleGeneratorService;
 use App\Models\CourseModule;
 use App\Models\Lesson;
 use App\Models\ModuleMaterial;
@@ -144,6 +145,21 @@ class CourseController extends Controller
         $module = CourseModule::create($validated);
 
         return response()->json($module->load('lessons'), 201);
+    }
+
+    /**
+     * Draft the module outline with AI: modules + lessons (each optionally
+     * carrying a related video link). New modules append after existing ones.
+     */
+    public function generateModules(Request $request, $course, CourseModuleGeneratorService $generator)
+    {
+        $course = $this->editableCourse($request, $course);
+        abort_if($course->isArchived(), 422, 'This course is archived.');
+        $request->validate(['modules' => 'sometimes|integer|min:1|max:8']);
+
+        $created = $generator->generate($course, (int) $request->input('modules', 3));
+
+        return response()->json(['modules' => $created], 201);
     }
 
     public function getModules(Request $request, Course $course)

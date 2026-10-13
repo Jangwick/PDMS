@@ -85,6 +85,7 @@ class ExamGeneratorService
                 'shuffle_questions' => true,
                 'is_published' => false,
                 'created_by' => $createdBy,
+                'prerequisite_course_id' => $training->course_id,
             ]);
             foreach ($questions as $index => $question) {
                 ExamQuestion::create($question + ['exam_id' => $exam->id, 'sort_order' => $index + 1]);
