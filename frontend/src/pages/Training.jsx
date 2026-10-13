@@ -388,8 +388,8 @@ export default function Training() {
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-blue">Learning</p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Training Management</h1>
-            <p className="mt-1 text-sm text-slate-500">Manage training programs, scheduled sessions, and attendance.</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{canManage ? 'Training Management' : 'Trainings'}</h1>
+            <p className="mt-1 text-sm text-slate-500">{canManage ? 'Manage training programs, scheduled sessions, and attendance.' : 'Your trainings, sessions, and attendance.'}</p>
           </div>
           {canManage && activeTab === 'trainings' && (
             <button

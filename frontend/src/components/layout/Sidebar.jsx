@@ -80,7 +80,7 @@ export default function Sidebar({ isOpen, onClose }) {
             { ...baseNavItems[2], name: 'Learning Materials' }, // browse, not manage
             { ...baseNavItems[3], name: 'Trainings' },
             baseNavItems[4], // Goals
-            baseNavItems[5], // Performance Management
+            { ...baseNavItems[5], name: 'My performance' }, // self-service view
             baseNavItems[7], // Social Recognition
             { name: 'Settings', path: '/settings', icon: 'fa-gear' },
           ]

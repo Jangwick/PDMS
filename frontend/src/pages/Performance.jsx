@@ -362,8 +362,8 @@ export default function Performance() {
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-blue">Performance</p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Performance Management</h1>
-            <p className="mt-1 text-sm text-slate-500">Manage review cycles, employee evaluations, and 360° feedback.</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">{canManage ? 'Performance Management' : 'My performance'}</h1>
+            <p className="mt-1 text-sm text-slate-500">{canManage ? 'Manage review cycles, employee evaluations, and 360° feedback.' : 'Your reviews, feedback, and results.'}</p>
           </div>
           {canManage && activeTab !== 'kpis' && (
             <button

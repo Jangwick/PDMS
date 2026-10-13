@@ -91,9 +91,9 @@ export default function Dashboard() {
         <section className="overflow-hidden rounded-xl bg-brand-dark text-white shadow-sm" aria-labelledby="dashboard-title">
           <div className="grid gap-6 px-5 py-6 sm:px-7 lg:grid-cols-[1fr_auto] lg:items-center">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-200">Organization overview</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-200">{isEmployeeOnly ? 'Your overview' : 'Organization overview'}</p>
               <h1 id="dashboard-title" className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Welcome back, {firstName}</h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Monitor performance, development, and workforce activity from one place.</p>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">{isEmployeeOnly ? 'Track your goals, learning, and performance from one place.' : 'Monitor performance, development, and workforce activity from one place.'}</p>
               <p className="mt-4 flex items-center gap-2 text-xs font-medium text-slate-400">
                 <i className="fa-regular fa-calendar" aria-hidden="true" />
                 {today}

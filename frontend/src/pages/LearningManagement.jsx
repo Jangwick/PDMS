@@ -876,7 +876,7 @@ export default function LearningManagement() {
               <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center">
                 <i className="fa-solid fa-user-graduate text-3xl text-slate-300" aria-hidden="true" />
                 <h3 className="mt-3 font-semibold text-slate-800">No enrollments found</h3>
-                <p className="mt-1 text-sm text-slate-500">Enroll an employee or adjust the filters.</p>
+                <p className="mt-1 text-sm text-slate-500">{canManage ? 'Enroll an employee or adjust the filters.' : 'Enroll in a course or adjust the filters.'}</p>
               </div>
             ) : (
               <div className="space-y-3">
