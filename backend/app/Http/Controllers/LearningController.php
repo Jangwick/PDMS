@@ -109,12 +109,30 @@ class LearningController extends Controller
      */
     public function enroll(Request $request)
     {
-        $this->requireManagerOrHigher($request);
-
         $validated = $request->validate([
-            'employee_id' => 'required|exists:employees,id',
+            'employee_id' => 'nullable|exists:employees,id',
             'course_id' => 'required|exists:courses,id',
         ]);
+
+        // An employee enrolls only themselves, and only in a published course;
+        // an Admin enrolls anyone (employee_id required).
+        if ($this->isAdmin($request)) {
+            $request->validate(['employee_id' => 'required']);
+        } else {
+            $own = $this->ownEmployeeId($request);
+            abort_unless($own, 403, 'This account has no employee profile.');
+            abort_if(
+                ($validated['employee_id'] ?? null) && (int) $validated['employee_id'] !== $own,
+                403,
+                'You can only enroll yourself.'
+            );
+            $validated['employee_id'] = $own;
+            abort_unless(
+                Course::whereKey($validated['course_id'])->where('is_published', true)->exists(),
+                403,
+                'You can only enroll yourself in a published course.'
+            );
+        }
 
         // Archived rows pass the exists check (it reads the table, not the scope), so check here.
         abort_if(Course::withArchived()->findOrFail($validated['course_id'])->isArchived(), 422, 'This course is archived.');

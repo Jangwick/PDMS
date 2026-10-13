@@ -15,13 +15,15 @@ export default function CourseCard({ course, canManage, canEditContent, onCertif
   // Deep link (a locked exam's "Finish X first" chip): /learning?course=ID
   // opens this card's content straight to the modules the employee must finish.
   const [searchParams, setSearchParams] = useSearchParams()
+  // Admins get the catalog modal here; the page routes employees to their
+  // enrollment's progress view instead (that's where lessons get finished).
   useEffect(() => {
-    if (Number(searchParams.get('course')) === course.id) {
+    if (canManage && Number(searchParams.get('course')) === course.id) {
       setOpenTab('modules')
       searchParams.delete('course')
       setSearchParams(searchParams, { replace: true })
     }
-  }, [searchParams, course.id, setSearchParams])
+  }, [searchParams, course.id, setSearchParams, canManage])
 
   const modules = course.modules || []
   const contentTabs = [

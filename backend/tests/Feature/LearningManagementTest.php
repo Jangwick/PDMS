@@ -158,14 +158,30 @@ class LearningManagementTest extends TestCase
             ->assertJsonPath('summary.enrolled', 1);
     }
 
-    public function test_employee_cannot_enroll_without_permission(): void
+    public function test_employee_can_self_enroll_in_published_course_only(): void
     {
-        $course = $this->course('Leadership', true);
+        $published = $this->course('Leadership', true);
+        $draft = $this->course('Unreleased', false);
 
-        $this->withToken($this->owner->user->createToken('api')->plainTextToken)
+        $token = $this->owner->user->createToken('api')->plainTextToken;
+
+        // Course-only body: the server fills in the caller's own employee.
+        $this->withToken($token)
+            ->postJson('/api/learning/enroll', ['course_id' => $published->id])
+            ->assertCreated()
+            ->assertJsonPath('employee_id', $this->owner->id)
+            ->assertJsonPath('status', 'enrolled');
+
+        // Drafts stay Admin-only.
+        $this->withToken($token)
+            ->postJson('/api/learning/enroll', ['course_id' => $draft->id])
+            ->assertForbidden();
+
+        // And an employee still cannot enroll a colleague.
+        $this->withToken($token)
             ->postJson('/api/learning/enroll', [
-                'employee_id' => $this->owner->id,
-                'course_id' => $course->id,
+                'employee_id' => $this->otherEmployee->id,
+                'course_id' => $published->id,
             ])
             ->assertForbidden();
     }

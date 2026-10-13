@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import MainLayout from '../components/layout/MainLayout'
 import Modal from '../components/ui/Modal'
@@ -84,6 +85,35 @@ export default function LearningManagement() {
   const queryClient = useQueryClient()
   const { user, roles } = useAuthStore()
   const canManage = roles.some((role) => ['Admin'].includes(typeof role === 'string' ? role : role?.name))
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  // Deep link (a locked exam's "Finish X first" chip): /learning?course=ID
+  // for a non-admin means "go take the course", so it opens their enrollment's
+  // progress view — enrolling them first if they are not enrolled yet.
+  // Admins keep the course card's catalog modal (handled in CourseCard).
+  useEffect(() => {
+    const courseId = Number(searchParams.get('course'))
+    if (!courseId || canManage) return
+    searchParams.delete('course')
+    setSearchParams(searchParams, { replace: true })
+
+    const openProgress = async () => {
+      try {
+        const { data } = await api.get(`/learning/enrollments?course_id=${courseId}&per_page=1`)
+        let enrollment = asList(data)[0]
+        if (!enrollment) {
+          enrollment = (await api.post('/learning/enroll', { course_id: courseId })).data
+          refreshEnrollments()
+        }
+        setActiveTab('enrollments')
+        setOpenEnrollment(enrollment)
+      } catch {
+        showNotice('Could not open that course. Please try again.', 'error')
+      }
+    }
+    openProgress()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, canManage])
 
   const [activeTab, setActiveTab] = useState('courses')
 
