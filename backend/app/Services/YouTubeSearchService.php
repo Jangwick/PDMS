@@ -37,6 +37,9 @@ class YouTubeSearchService
                     'type' => 'video',
                     'videoEmbeddable' => 'true',
                     'videoSyndicated' => 'true',
+                    // 4–20 minutes only — Shorts (≤3min) and movie-length
+                    // uploads can't pass as lesson material.
+                    'videoDuration' => 'medium',
                     'safeSearch' => 'strict',
                     'relevanceLanguage' => 'en',
                     'maxResults' => 5,
@@ -57,8 +60,8 @@ class YouTubeSearchService
 
     /**
      * Pick the first search hit (relevance order) that actually checks out:
-     * flagged embeddable, not region-blocked in PH/US, and not a seconds-long
-     * clip — 45s+ keeps Shorts and spam results out of lessons.
+     * flagged embeddable, not region-blocked in PH/US, and at least 4
+     * minutes — Shorts (≤3min) and clip spam can't pass as lesson material.
      */
     private function firstPlayable(array $ids, string $key): ?array
     {
@@ -89,7 +92,7 @@ class YouTubeSearchService
             }
 
             $seconds = $this->seconds($v['contentDetails']['duration'] ?? 'PT0S');
-            if ($seconds >= 45) {
+            if ($seconds >= 240) {
                 return ['id' => $id, 'minutes' => max(1, (int) round($seconds / 60))];
             }
         }

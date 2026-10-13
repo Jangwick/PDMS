@@ -96,6 +96,7 @@ class CourseModuleGenerationTest extends TestCase
             && str_contains($request['q'], 'Basics')
             && str_contains($request['q'], 'Firewalls')
             && $request['videoEmbeddable'] === 'true'
+            && $request['videoDuration'] === 'medium'
             && $request['key'] === 'test-yt-key');
     }
 
