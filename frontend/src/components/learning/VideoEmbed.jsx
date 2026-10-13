@@ -55,8 +55,18 @@ export default function VideoEmbed({ url, onEnded }) {
 
   return (
     <div className="mt-2 space-y-2">
-      <div className="aspect-video w-full overflow-hidden rounded-lg border border-slate-200 bg-black">
+      <div className="group relative aspect-video w-full overflow-hidden rounded-lg border border-slate-200 bg-black">
         <div ref={holder} className="h-full w-full" title="Training video" />
+        {/* YouTube's own fullscreen control stays off (fs=0) — this fills the wrapper instead. */}
+        <button
+          type="button"
+          onClick={() => holder.current?.parentElement?.requestFullscreen?.()}
+          aria-label="Watch in fullscreen"
+          title="Fullscreen"
+          className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-lg bg-black/60 text-white opacity-0 transition hover:bg-black/80 focus:opacity-100 group-hover:opacity-100"
+        >
+          <i className="fa-solid fa-expand" aria-hidden="true" />
+        </button>
       </div>
       {watched ? (
         <p className="text-xs font-semibold text-emerald-600"><i className="fa-solid fa-circle-check mr-1" aria-hidden="true" />Video finished</p>
