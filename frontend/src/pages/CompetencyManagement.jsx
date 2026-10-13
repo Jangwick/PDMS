@@ -343,21 +343,24 @@ export default function CompetencyManagement() {
     setProfileModal(true)
   }
 
-  const submitCompetency = (event) => {
+  // CompetencyForm hands over the trimmed copy of its values so whitespace
+  // never reaches the payload; fall back to state when called without one.
+  const submitCompetency = (event, submitted) => {
     event.preventDefault()
     setCompetencyError('')
+    const values = submitted || competencyForm
     // An active competency needs all five criteria filled in; the server
     // validates this too — this check just saves the round trip.
-    if (competencyForm.is_active && competencyForm.criteria.some((row) => !String(row.criteria || '').trim())) {
+    if (values.is_active && values.criteria.some((row) => !String(row.criteria || '').trim())) {
       setCompetencyError('Fill in all five criteria before activating.')
       return
     }
     const payload = {
-      competency_category_id: Number(competencyForm.competency_category_id),
-      name: competencyForm.name,
-      description: competencyForm.description,
-      is_active: competencyForm.is_active,
-      criteria: competencyForm.criteria.map((row) => ({
+      competency_category_id: Number(values.competency_category_id),
+      name: values.name,
+      description: values.description,
+      is_active: values.is_active,
+      criteria: values.criteria.map((row) => ({
         level: row.level,
         label: row.label,
         criteria: row.criteria,

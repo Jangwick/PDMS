@@ -20,11 +20,11 @@ export default function QualifiedEmployees({ position, canManage, onNotice }) {
 
   const addCandidate = useMutation({
     mutationFn: (employeeId) => api.post(`/job-positions/${position.id}/successor-candidates`, { employee_id: employeeId }),
-    onSuccess: (_response, employeeId) => {
+    onSuccess: (response, employeeId) => {
       setAddedIds((current) => new Set(current).add(employeeId))
       // The succession position may have been created just now.
       queryClient.invalidateQueries({ queryKey: ['succession-positions'] })
-      onNotice?.('Candidate added to the succession pool.')
+      onNotice?.(response?.data?.message || 'Candidate added to the succession pool.')
     },
     onError: (err) => onNotice?.(apiError(err, 'Failed to add the candidate.'), 'error'),
   })
@@ -91,7 +91,14 @@ export default function QualifiedEmployees({ position, canManage, onNotice }) {
                       {employee.employee_code && <span className="block text-[11px] text-slate-400">{employee.employee_code}</span>}
                     </td>
                     <td className="py-2.5 pr-4">
-                      <span className="text-xs font-semibold text-slate-700">{fitLabel(fit)}</span>
+                      {fit.fit_percent === null ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-600" title="This position's qualifications are all manual checks">
+                          <i className="fa-solid fa-user-check" aria-hidden="true" />
+                          Manual review needed
+                        </span>
+                      ) : (
+                        <span className="text-xs font-semibold text-slate-700">{fitLabel(fit)}</span>
+                      )}
                       {fitItems.length > 0 && (
                         <button
                           type="button"

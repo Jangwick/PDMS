@@ -115,8 +115,23 @@ export default function CompetencyForm({
   const updateRow = (level, patch) =>
     setForm({ ...form, criteria: (form.criteria || []).map((row) => (row.level === level ? { ...row, ...patch } : row)) })
 
+  // A criteria box holding only spaces passes `required`; trim the values so
+  // the payload — and the parent's active-check — never see stray whitespace.
+  // The trimmed copy goes straight to onSubmit because setForm lands too late.
+  const handleSubmit = (event) => {
+    const criteria = (form.criteria || []).map((row) => ({
+      ...row,
+      label: String(row.label ?? '').trim(),
+      criteria: String(row.criteria ?? '').trim(),
+      evidence_examples: String(row.evidence_examples ?? '').trim(),
+    }))
+    const trimmed = { ...form, criteria }
+    setForm(trimmed)
+    onSubmit(event, trimmed)
+  }
+
   return (
-    <form onSubmit={onSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} className="space-y-5">
       {formError && (
         <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           <i className="fa-solid fa-circle-exclamation mt-0.5" aria-hidden="true" />
@@ -154,7 +169,7 @@ export default function CompetencyForm({
           </select>
         </Field>
 
-        <Field label="Status" htmlFor="competency-active">
+        <Field label="Status" htmlFor="competency-active" hint="Active requires all five criteria written.">
           <select
             id="competency-active"
             value={form.is_active ? 'true' : 'false'}

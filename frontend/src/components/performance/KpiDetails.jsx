@@ -79,7 +79,11 @@ export default function KpiDetails({ kpi, source, loading, canManage, onMeasure,
                       <p className="mt-0.5 text-xs text-slate-500">{new Date(measurement.measured_at).toLocaleDateString()} {measurement.notes ? `· ${measurement.notes}` : ''}</p>
                     </div>
                     <div className="flex items-center gap-3">
-                      {attainment !== null && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${attainment >= 100 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{lowerIsBetter && attainment >= 100 ? 'Within target' : `${Math.floor(attainment)}% of target`}</span>}
+                      {measurement.data_points === 0 ? (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">No activity yet</span>
+                      ) : attainment !== null && (
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${attainment >= 100 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{lowerIsBetter && attainment >= 100 ? 'Within target' : `${Math.floor(attainment)}% of target`}</span>
+                      )}
                       <span className="text-base font-bold text-brand-blue">{formatValue(measurement.measured_value, kpi.unit)}</span>
                     </div>
                   </div>

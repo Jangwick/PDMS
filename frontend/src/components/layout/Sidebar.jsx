@@ -69,7 +69,11 @@ export default function Sidebar({ isOpen, onClose }) {
         { name: 'Settings', path: '/settings', icon: 'fa-gear' },
       ]
     : allRoles.includes('Admin')
-      ? [...baseNavItems, { name: 'Audit Logs', path: '/audit-logs', icon: 'fa-shield-halved' }]
+      ? [
+          ...baseNavItems,
+          { name: 'Audit Logs', path: '/audit-logs', icon: 'fa-shield-halved' },
+          { name: 'Settings', path: '/settings', icon: 'fa-gear' },
+        ]
       : isEmployeeOnly
         ? [
             baseNavItems[0], // Dashboard
