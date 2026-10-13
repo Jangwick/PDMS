@@ -406,6 +406,56 @@ class ExamEngineTest extends TestCase
         $this->assertStringContainsString('Alice Reyes', $content);
     }
 
+    public function test_results_show_current_certificate_eligibility(): void
+    {
+        $exam = $this->examOn($this->training, ['is_published' => true, 'max_attempts' => 3]);
+        $question = $this->question($exam, 'true_false', ['correct' => ['true']]);
+        $this->attend($this->alice);
+        $this->takeAndSubmit($exam, $this->alice, [$question->id => 'false']);
+        $url = "/api/exams/{$exam->id}/results";
+
+        $this->as($this->trainer)->getJson($url)->assertOk()
+            ->assertJsonPath('rows.0.certificate_eligible', false)
+            ->assertJsonPath('rows.0.certificate_eligibility_reason', 'Pass all published training exams.');
+
+        $this->takeAndSubmit($exam, $this->alice, [$question->id => 'true']);
+        $this->as($this->trainer)->getJson($url)->assertOk()
+            ->assertJsonPath('rows.0.certificate_eligible', true)
+            ->assertJsonPath('rows.1.certificate_eligible', true)
+            ->assertJsonPath('rows.0.certificate_eligibility_reason', null);
+        $csv = $this->as($this->trainer)->get($url.'?format=csv')->assertOk()->streamedContent();
+        $this->assertStringContainsString('Certification', $csv);
+        $this->assertStringContainsString('Eligible', $csv);
+
+        $secondExam = $this->examOn($this->training, ['is_published' => true]);
+        $this->as($this->trainer)->getJson($url)->assertOk()
+            ->assertJsonPath('rows.0.certificate_eligible', false);
+        $secondExam->update(['is_published' => false]);
+
+        $attendance = Attendance::where('employee_id', $this->alice->id)->firstOrFail();
+        $attendance->session->update(['end_time' => now()->addDay()]);
+        $this->as($this->trainer)->getJson($url)->assertOk()
+            ->assertJsonPath('rows.0.certificate_eligible', false)
+            ->assertJsonPath('rows.0.certificate_eligibility_reason', 'Wait for an attended session to end (not cancelled).');
+
+        $attendance->session->update(['end_time' => now()->subHour(), 'status' => 'cancelled']);
+        $this->as($this->trainer)->getJson($url)->assertOk()
+            ->assertJsonPath('rows.0.certificate_eligible', false);
+        $attendance->session->update(['status' => 'completed']);
+        $attendance->update(['status' => 'absent']);
+        $this->as($this->trainer)->getJson($url)->assertOk()
+            ->assertJsonPath('rows.0.certificate_eligible', false)
+            ->assertJsonPath('rows.0.certificate_eligibility_reason', 'Attendance must be present or late.');
+        $attendance->update(['status' => 'late']);
+        $this->as($this->trainer)->getJson($url)->assertOk()
+            ->assertJsonPath('rows.0.certificate_eligible', true);
+        $this->assertNull($attendance->fresh()->certificate_granted_at);
+
+        $attendance->session->archive($this->admin);
+        $this->as($this->trainer)->getJson($url)->assertOk()
+            ->assertJsonPath('rows.0.certificate_eligible', false);
+    }
+
     public function test_the_training_certificate_waits_for_a_passed_exam(): void
     {
         $session = TrainingSession::create([

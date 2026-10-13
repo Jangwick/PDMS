@@ -233,11 +233,36 @@ class ExamController extends Controller
             ->latest('submitted_at')
             ->get();
 
+        $training = $exam->examinable;
+        $employeeIds = $attempts->pluck('employee_id')->unique();
+        $examStatuses = $training instanceof Training ? Exam::examStatusMap($training, $employeeIds) : [];
+        $attendanceByEmployee = $training instanceof Training
+            ? Attendance::with('session')->whereIn('employee_id', $employeeIds)
+                ->whereHas('session', fn ($query) => $query->where('training_id', $training->id))
+                ->get()->groupBy('employee_id')
+            : collect();
+        $eligibility = $attempts->unique('employee_id')->mapWithKeys(function ($attempt) use ($training, $examStatuses, $attendanceByEmployee) {
+            $attended = $attendanceByEmployee->get($attempt->employee_id, collect())->whereIn('status', Attendance::ATTENDED);
+            $reason = match (true) {
+                ! ($training instanceof Training) => 'No active training linked to this exam.',
+                ! $attempt->employee => 'Employee profile is unavailable.',
+                $attended->isEmpty() => 'Attendance must be present or late.',
+                ! $attended->contains(fn ($attendance) => $attendance->isEligibleForCertificate()) => 'Wait for an attended session to end (not cancelled).',
+                isset($examStatuses[$attempt->employee_id]) && $examStatuses[$attempt->employee_id] !== 'passed' => 'Pass all published training exams.',
+                default => null,
+            };
+
+            return [$attempt->employee_id => [
+                'certificate_eligible' => $reason === null,
+                'certificate_eligibility_reason' => $reason,
+            ]];
+        });
+
         if ($request->input('format') === 'csv') {
-            return response()->streamDownload(function () use ($attempts) {
+            return response()->streamDownload(function () use ($attempts, $eligibility) {
                 $stream = fopen('php://output', 'w');
                 fwrite($stream, "\xEF\xBB\xBF");
-                fputcsv($stream, ['Employee', 'Code', 'Attempt', 'Status', 'Score', 'Percent', 'Passed', 'Submitted']);
+                fputcsv($stream, ['Employee', 'Code', 'Attempt', 'Status', 'Score', 'Percent', 'Passed', 'Submitted', 'Certification', 'Certification requirement']);
                 foreach ($attempts as $attempt) {
                     fputcsv($stream, [
                         $this->csvCell($attempt->employee?->user?->name),
@@ -248,6 +273,8 @@ class ExamController extends Controller
                         $attempt->percent === null ? '' : (float) $attempt->percent,
                         $attempt->passed === null ? '' : ($attempt->passed ? 'Yes' : 'No'),
                         $attempt->submitted_at?->format('Y-m-d H:i'),
+                        $eligibility[$attempt->employee_id]['certificate_eligible'] ? 'Eligible' : 'Not eligible',
+                        $eligibility[$attempt->employee_id]['certificate_eligibility_reason'],
                     ]);
                 }
                 fclose($stream);
@@ -272,6 +299,7 @@ class ExamController extends Controller
                 'percent' => $attempt->percent,
                 'passed' => $attempt->passed,
                 'submitted_at' => $attempt->submitted_at,
+                ...$eligibility[$attempt->employee_id],
             ])->values(),
             'summary' => [
                 'taken' => $attempts->count(),

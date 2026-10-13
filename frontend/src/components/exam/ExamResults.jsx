@@ -74,6 +74,7 @@ export default function ExamResults({ examId }) {
           <i className="fa-solid fa-file-csv" aria-hidden="true" />Download CSV
         </button>
       </div>
+      <p className="text-xs text-slate-500">Certification shows current eligibility across all published training exams and attendance, not just this attempt.</p>
       {csvError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{csvError}</p>}
 
       {isLoading ? (
@@ -95,6 +96,7 @@ export default function ExamResults({ examId }) {
                 <th className="py-3 pr-4">Percent</th>
                 <th className="py-3 pr-4">Status</th>
                 <th className="py-3 pr-4">Submitted</th>
+                <th scope="col" className="py-3 pr-4">Certification</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -113,6 +115,14 @@ export default function ExamResults({ examId }) {
                     )}
                   </td>
                   <td className="py-3 pr-4 text-slate-500">{formatAttemptDate(row.submitted_at)}</td>
+                  <td className="py-3 pr-4">
+                    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${row.certificate_eligible === true ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                      {row.certificate_eligible === true ? 'Eligible' : row.certificate_eligible === false ? 'Not eligible' : 'Not available'}
+                    </span>
+                    <p className="mt-1 min-w-48 text-xs text-slate-500">
+                      {row.certificate_eligible === true ? 'Requirements met; certificate issuance remains with Admin.' : row.certificate_eligibility_reason || 'Eligibility has not been reported.'}
+                    </p>
+                  </td>
                 </tr>
               ))}
             </tbody>
