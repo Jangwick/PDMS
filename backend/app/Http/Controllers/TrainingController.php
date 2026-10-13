@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\HandlesArchive;
+use App\Models\Exam;
 use App\Models\Training;
 use App\Models\TrainingSession;
 use Illuminate\Database\Eloquent\Builder;
@@ -47,6 +48,7 @@ class TrainingController extends Controller
         // The page lists each session's attendees, so they have to come with the sessions.
         // An employee only gets their own attendance, not their colleagues'.
         $trainings = $listQuery->with(['sessions.attendances' => $this->attendanceRows($request), 'sessions.attendances.employee.user'])->withCount('sessions')->latest()->paginate($perPage);
+        $trainings->getCollection()->each(fn (Training $training) => $this->stampExamStatus($training));
 
         return response()->json([
             ...$trainings->toArray(),
@@ -78,7 +80,10 @@ class TrainingController extends Controller
     {
         abort_if($this->isTrainer($request) && (int) $training->trainer_id !== (int) $request->user()->id, 404);
 
-        return response()->json($training->load(['sessions.attendances' => $this->attendanceRows($request), 'sessions.attendances.employee']));
+        $training->load(['sessions.attendances' => $this->attendanceRows($request), 'sessions.attendances.employee']);
+        $this->stampExamStatus($training);
+
+        return response()->json($training);
     }
 
     public function update(Request $request, Training $training)
@@ -186,6 +191,20 @@ class TrainingController extends Controller
             'message' => 'Session restored.',
             'data' => $session,
         ]);
+    }
+
+    // 'passed' | 'failed' | 'not_taken' | null (no published exam) on each
+    // attendee row — the roster's Certificate column keys off it.
+    private function stampExamStatus(Training $training): void
+    {
+        $employeeIds = $training->sessions->flatMap(fn ($session) => $session->attendances->pluck('employee_id'))->filter();
+        if ($employeeIds->isEmpty()) {
+            return;
+        }
+        $map = Exam::examStatusMap($training, $employeeIds);
+        $training->sessions->each(fn ($session) => $session->attendances->each(
+            fn ($attendance) => $attendance->setAttribute('exam_status', $map[$attendance->employee_id] ?? null)
+        ));
     }
 
     private function summary(Builder $query): array

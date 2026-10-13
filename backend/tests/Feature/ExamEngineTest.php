@@ -433,8 +433,11 @@ class ExamEngineTest extends TestCase
             ->assertStatus(422)
             ->assertJsonPath('message', 'Exam not passed yet');
 
-        // Passing unblocks it.
+        // Passing unblocks it — and the roster now marks her eligible.
         $this->takeAndSubmit($exam, $this->alice, [$q->id => 'true']);
+        $row = $this->as($this->admin)->getJson('/api/trainings')
+            ->json('data.0.sessions.0.attendances.0.exam_status');
+        $this->assertSame('passed', $row);
         $this->as($this->admin)->postJson("/api/training-attendance/{$attendance->id}/certificate")->assertOk();
     }
 

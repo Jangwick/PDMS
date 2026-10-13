@@ -238,6 +238,8 @@ export default function TrainingSessions({ training, canManage, canAttend, canMa
                               <span className="text-xs text-slate-400">Not eligible</span>
                             ) : !ended ? (
                               <span className="text-xs text-slate-400">After the session ends</span>
+                            ) : attendance.exam_status && attendance.exam_status !== 'passed' ? (
+                              <span className="text-xs text-slate-400">{attendance.exam_status === 'failed' ? 'Exam failed — retake first' : 'Pass the exam first'}</span>
                             ) : canManage && !session.archived_at ? (
                               <button type="button" onClick={() => onGrantCertificate(attendance)} disabled={certificateBusyId !== null} aria-label={`Grant a certificate to ${name}`} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-60">
                                 <i className={`fa-solid ${busy ? 'fa-circle-notch animate-spin' : 'fa-award'}`} aria-hidden="true" />{busy ? 'Granting...' : 'Grant'}
