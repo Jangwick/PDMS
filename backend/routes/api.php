@@ -271,6 +271,7 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::get('/exams/{exam}/results', [ExamController::class, 'results']);
     Route::get('/exams/{exam}/grading', [ExamController::class, 'grading']);
     Route::post('/exams/{exam}/questions', [ExamQuestionController::class, 'store']);
+    Route::post('/exams/{exam}/questions/generate', [ExamQuestionController::class, 'generate']);
     Route::post('/exams/{exam}/questions/reorder', [ExamQuestionController::class, 'reorder']);
     Route::put('/exam-questions/{examQuestion}', [ExamQuestionController::class, 'update']);
     Route::delete('/exam-questions/{examQuestion}', [ExamQuestionController::class, 'destroy']);

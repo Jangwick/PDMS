@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Exam;
 use App\Models\ExamQuestion;
+use App\Services\ExamGeneratorService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -70,6 +71,18 @@ class ExamQuestionController extends Controller
         }
 
         return response()->json($exam->questions()->get());
+    }
+
+    // Draft extra questions with AI and append them to this exam — the same
+    // review flow as hand-written ones; nothing here is hidden from the editor.
+    public function generate(Request $request, Exam $exam, ExamGeneratorService $generator)
+    {
+        abort_unless($exam->isManagedBy($request->user()), 403, 'You can only build exams on your own trainings.');
+        $request->validate(['questions' => 'sometimes|integer|min:1|max:15']);
+
+        $count = $generator->questionsFor($exam, (int) $request->input('questions', 5));
+
+        return response()->json(['created' => $count], 201);
     }
 
     /**

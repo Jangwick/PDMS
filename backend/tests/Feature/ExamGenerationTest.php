@@ -166,6 +166,36 @@ class ExamGenerationTest extends TestCase
         $this->assertSame(1, Exam::count()); // only the first one exists
     }
 
+    public function test_questions_generate_appends_to_an_existing_exam(): void
+    {
+        $exam = Exam::create([
+            'examinable_type' => Training::class, 'examinable_id' => $this->training->id,
+            'title' => 'Existing', 'passing_percent' => 50, 'is_published' => false,
+            'created_by' => $this->admin->id,
+        ]);
+        $exam->questions()->create([
+            'type' => 'true_false', 'prompt' => 'Old question', 'correct' => ['true'], 'points' => 1, 'sort_order' => 1,
+        ]);
+
+        $this->fakeGemini([
+            'questions' => [
+                [
+                    'type' => 'multiple_choice', 'prompt' => 'New one?',
+                    'options' => [['key' => 'a', 'text' => 'Yes'], ['key' => 'b', 'text' => 'No']],
+                    'correct' => ['a'], 'points' => 1,
+                ],
+            ],
+        ]);
+
+        $this->as($this->admin)->postJson("/api/exams/{$exam->id}/questions/generate", ['questions' => 3])
+            ->assertCreated()
+            ->assertJsonPath('created', 1);
+
+        $this->assertSame(2, $exam->questions()->count());
+        $this->assertSame(2, $exam->questions()->max('sort_order'));
+        $this->assertTrue($exam->questions()->where('prompt', 'New one?')->exists());
+    }
+
     public function test_generate_validates_and_requires_the_training(): void
     {
         $this->as($this->admin)->postJson('/api/exams/generate', ['examinable_id' => 999])->assertStatus(422);

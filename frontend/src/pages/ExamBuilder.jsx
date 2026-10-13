@@ -78,6 +78,8 @@ export default function ExamBuilder({ examId: examIdProp, onClose }) {
   const [deleteQuestionTarget, setDeleteQuestionTarget] = useState(null)
   const [publishConfirm, setPublishConfirm] = useState(false)
   const [archiveConfirm, setArchiveConfirm] = useState(false)
+  const [generating, setGenerating] = useState(false)
+  const [generateCount, setGenerateCount] = useState(5)
 
   const { data: examData, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['exams', 'detail', examId],
@@ -110,6 +112,14 @@ export default function ExamBuilder({ examId: examIdProp, onClose }) {
     mutationFn: (id) => api.delete(`/exam-questions/${id}`),
     onSuccess: () => { refresh(); say('Question removed.') },
     onError: (err) => say(apiError(err, 'Could not remove the question.'), 'error'),
+  })
+
+  // "Generate with AI" appends draft questions from the training's topic to
+  // this exam — the editor stays the place where they get reviewed.
+  const generateQuestions = useMutation({
+    mutationFn: () => api.post(`/exams/${examId}/questions/generate`, { questions: generateCount }),
+    onSuccess: (response) => { refresh(); setGenerating(false); say(`${response?.data?.created ?? generateCount} questions drafted — review them in the list.`) },
+    onError: (err) => { setGenerating(false); say(apiError(err, 'Could not generate questions. Try again.'), 'error') },
   })
 
   const reorder = useMutation({
@@ -298,9 +308,14 @@ export default function ExamBuilder({ examId: examIdProp, onClose }) {
                 {!exam.is_published && questions.length === 0 && ' — the exam needs at least one question before it can be published.'}
               </p>
               {!exam.archived_at && (
-                <button type="button" onClick={() => openQuestion()} className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800">
-                  <i className="fa-solid fa-plus" aria-hidden="true" />Add question
-                </button>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => setGenerating(true)} className="inline-flex items-center gap-2 rounded-lg border border-brand-blue bg-blue-50 px-3 py-2 text-xs font-semibold text-brand-blue hover:bg-blue-100">
+                    <i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true" />Generate with AI
+                  </button>
+                  <button type="button" onClick={() => openQuestion()} className="inline-flex items-center gap-2 rounded-lg bg-brand-dark px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800">
+                    <i className="fa-solid fa-plus" aria-hidden="true" />Add question
+                  </button>
+                </div>
               )}
             </div>
 
@@ -383,6 +398,27 @@ export default function ExamBuilder({ examId: examIdProp, onClose }) {
           onSubmit={submitQuestion}
           onCancel={closeQuestion}
         />
+      </Modal>
+
+      <Modal isOpen={generating} onClose={() => !generateQuestions.isPending && setGenerating(false)} title="Generate questions with AI">
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">
+            Drafts new questions from <span className="font-semibold">{contextTitle || exam.title}</span>'s topic and appends them to this exam — nothing is replaced, review them in the list.
+          </p>
+          <div>
+            <label htmlFor="generate-questions-count" className="text-xs font-semibold text-slate-700">Questions</label>
+            <select id="generate-questions-count" value={generateCount} onChange={(event) => setGenerateCount(Number(event.target.value))} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-brand-blue focus:ring-2 focus:ring-blue-100">
+              {[3, 5, 10].map((count) => <option key={count} value={count}>{count} questions</option>)}
+            </select>
+          </div>
+          <div className="flex flex-col-reverse gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => setGenerating(false)} disabled={generateQuestions.isPending} className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60">Cancel</button>
+            <button type="button" onClick={() => generateQuestions.mutate()} disabled={generateQuestions.isPending} className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-blue px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-60">
+              <i className={`fa-solid ${generateQuestions.isPending ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'}`} aria-hidden="true" />
+              {generateQuestions.isPending ? 'Generating...' : 'Generate questions'}
+            </button>
+          </div>
+        </div>
       </Modal>
 
       <ConfirmDialog
