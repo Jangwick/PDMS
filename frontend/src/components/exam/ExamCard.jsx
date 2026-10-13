@@ -54,7 +54,7 @@ function AttemptHistory({ examId }) {
                 )}
               </td>
               <td className="py-1.5 pr-3 text-slate-600">
-                {attempt.status === 'graded' ? `${formatScore(attempt.score_points, attempt.max_points)} · ${attempt.percent ?? '—'}%` : '—'}
+                {attempt.status === 'graded' && attempt.score_points !== null ? `${attempt.score_points}/${attempt.max_points ?? '—'}` : '—'}
               </td>
               <td className="py-1.5 text-slate-500">{formatAttemptDate(attempt.submitted_at)}</td>
             </tr>
