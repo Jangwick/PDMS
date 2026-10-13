@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\Enrollment;
 use App\Models\JobPosition;
 use App\Models\Lesson;
+use App\Models\Progress;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -184,6 +185,63 @@ class LearningManagementTest extends TestCase
                 'course_id' => $published->id,
             ])
             ->assertForbidden();
+    }
+
+    public function test_zero_lesson_course_completes_itself_on_view(): void
+    {
+        $course = $this->course('Orientation', true);
+        $token = $this->manager->createToken('api')->plainTextToken;
+
+        $enrollmentId = $this->withToken($token)
+            ->postJson('/api/learning/enroll', [
+                'employee_id' => $this->owner->id,
+                'course_id' => $course->id,
+            ])->assertCreated()->json('id');
+
+        // Nothing to finish: reading progress completes the enrollment at 100%.
+        $this->withToken($token)
+            ->getJson('/api/learning/progress?enrollment_id='.$enrollmentId)
+            ->assertOk()
+            ->assertJsonPath('enrollment.status', 'completed')
+            ->assertJsonPath('total_lessons', 0)
+            ->assertJsonPath('completed_lessons', 0)
+            ->assertJsonPath('progress_percent', 100);
+    }
+
+    public function test_progress_percent_is_capped_at_100(): void
+    {
+        $course = $this->course('Compliance', true);
+        $token = $this->manager->createToken('api')->plainTextToken;
+
+        $module = CourseModule::create(['course_id' => $course->id, 'title' => 'Module', 'order_index' => 1]);
+        $kept = Lesson::create(['course_module_id' => $module->id, 'title' => 'Kept', 'order_index' => 1]);
+        $archivedLesson = Lesson::create(['course_module_id' => $module->id, 'title' => 'Gone', 'order_index' => 2]);
+
+        // A dropped enrollment keeps its lesson records: two completed rows stay
+        // after one lesson is archived — more completions than the course holds.
+        $enrollment = Enrollment::create([
+            'employee_id' => $this->owner->id,
+            'course_id' => $course->id,
+            'status' => 'dropped',
+            'enrolled_at' => now(),
+        ]);
+        foreach ([$kept, $archivedLesson] as $lesson) {
+            Progress::create([
+                'enrollment_id' => $enrollment->id,
+                'lesson_id' => $lesson->id,
+                'is_completed' => true,
+                'completed_at' => now(),
+            ]);
+        }
+        $archivedLesson->archive($this->manager);
+
+        $this->withToken($token)
+            ->getJson('/api/learning/progress?enrollment_id='.$enrollment->id)
+            ->assertOk()
+            ->assertJsonPath('enrollment.status', 'dropped')
+            ->assertJsonPath('total_lessons', 1)
+            ->assertJsonPath('completed_lessons', 2)
+            ->assertJsonPath('progress_percent', 100);
     }
 
     public function test_employee_can_view_learning_courses(): void

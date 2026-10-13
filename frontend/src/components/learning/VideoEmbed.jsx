@@ -47,7 +47,13 @@ export default function VideoEmbed({ url, onEnded }) {
           events: {
             // 100 = deleted/private, 101/150/153 = embed blocked — the metadata
             // lied (or changed since). Fall back to an external watch link.
-            onError: () => setUnavailable(true),
+            // The parent's onEnded marks the lesson watched, which is what
+            // unlocks the manual "Mark complete" button — firing it here keeps
+            // that escape hatch open when the video itself can never play.
+            onError: () => {
+              setUnavailable(true)
+              endedRef.current?.()
+            },
             onStateChange: (event) => {
               if (event.data === window.YT.PlayerState.ENDED) {
                 setWatched(true)
@@ -73,8 +79,8 @@ export default function VideoEmbed({ url, onEnded }) {
     return (
       <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
         <i className="fa-solid fa-circle-exclamation mr-1.5 text-amber-500" aria-hidden="true" />
-        This video can no longer play here.{' '}
-        <a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer" className="font-semibold text-brand-blue hover:underline">Watch it on YouTube instead</a>
+        This video can no longer play here — you can mark the lesson complete, or{' '}
+        <a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noreferrer" className="font-semibold text-brand-blue hover:underline">watch it on YouTube instead</a>.
       </div>
     )
   }
@@ -117,6 +123,20 @@ export function TakeExamLink({ courseId, className = '' }) {
     enabled: Boolean(courseId),
   })
   const exam = asList(data)[0]
+
+  // The exam exists but the gate is still shut (attendance or prerequisite
+  // course) — send the employee to the course instead of a 403.
+  if (exam && exam.eligible === false) {
+    return (
+      <Link
+        to={`/learning?course=${courseId}`}
+        className={`inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 ${className}`}
+      >
+        <i className="fa-solid fa-lock" aria-hidden="true" />
+        Finish the course first
+      </Link>
+    )
+  }
 
   return (
     <Link

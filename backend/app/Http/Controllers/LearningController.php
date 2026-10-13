@@ -217,6 +217,9 @@ class LearningController extends Controller
             ->findOrFail($request->input('enrollment_id'));
         $this->authorizeEnrollment($request, $enrollment);
 
+        // A course with nothing to finish completes on sight — the read is the finish line.
+        $this->maybeCompleteCourse($enrollment);
+
         $course = $enrollment->course;
         $totalLessons = $course->modules->flatMap->lessons->count();
         $completedLessons = $enrollment->progress->where('is_completed', true)->count();
@@ -225,23 +228,28 @@ class LearningController extends Controller
             'enrollment' => $enrollment,
             'total_lessons' => $totalLessons,
             'completed_lessons' => $completedLessons,
-            'progress_percent' => $totalLessons > 0 ? round(($completedLessons / $totalLessons) * 100, 2) : 0,
+            // Completed rows can outnumber the lessons when one was archived
+            // afterwards — the cap is the same 100 the roster reports.
+            'progress_percent' => $enrollment->status === 'completed'
+                ? 100
+                : ($totalLessons > 0 ? min(round(($completedLessons / $totalLessons) * 100, 2), 100) : 0),
         ]);
     }
 
     protected function maybeCompleteCourse(Enrollment $enrollment): void
     {
-        $course = $enrollment->course->load('modules.lessons');
-        $total = $course->modules->flatMap->lessons->count();
-
-        if ($total === 0) {
+        // A dropped enrollment stays dropped; a completed one keeps its first
+        // completion date (it is the certificate date).
+        if (in_array($enrollment->status, ['completed', 'dropped'], true)) {
             return;
         }
 
+        $course = $enrollment->course->load('modules.lessons');
+        $total = $course->modules->flatMap->lessons->count();
         $completed = $enrollment->progress()->where('is_completed', true)->count();
 
-        // Only the first completion counts: the completion date is the certificate date.
-        if ($completed >= $total && $enrollment->status !== 'completed') {
+        // With no lessons left to finish the course is complete at 100%.
+        if ($completed >= $total) {
             $enrollment->update([
                 'status' => 'completed',
                 'completed_at' => now(),
