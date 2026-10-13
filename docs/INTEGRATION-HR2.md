@@ -18,11 +18,18 @@ Authorization: Bearer pdms_<token>
 Content-Type: application/json
 ```
 
-The token is minted by an Admin on the **Users page** (integration clients
-section, `POST /api/integration-clients`). Only its sha256 hash is stored, and
-it is shown **once** — copy it when it is issued. A client can be deactivated
-and reactivated (`PUT /api/integration-clients/{id}` with `is_active`); there
-is no delete.
+The token is minted by an Admin via tinker (the management UI was removed —
+the demo `hr2-demo` client is seeded):
+
+```php
+$token = 'pdms_'.Str::random(48);
+IntegrationClient::create(['name' => '…', 'system_code' => '…',
+    'token_hash' => hash('sha256', $token), 'abilities' => ['workforce:write']]);
+```
+
+Only its sha256 hash is stored, and it is shown **once** — copy it when it is
+issued. A client can be deactivated by setting `is_active=false` on the row;
+there is no delete, so the audit trail of who pushed what is kept.
 
 Every call — accepted or rejected — is written to `audit_logs`.
 

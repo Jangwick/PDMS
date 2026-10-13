@@ -15,6 +15,7 @@ use App\Services\ReadinessService;
 use Database\Seeders\WorkforceDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -305,30 +306,26 @@ class Hr2ReadinessTest extends TestCase
             ->assertJsonPath('override_reason', null);
     }
 
-    public function test_integration_client_token_is_shown_once_and_clients_can_be_toggled(): void
+    public function test_integration_client_token_authenticates_ingest_and_deactivation_blocks_it(): void
     {
-        $token = $this->admin->createToken('api')->plainTextToken;
+        // Client management endpoints were removed with the Users page; clients
+        // are minted via tinker/seeder — this models that mint directly.
+        $minted = 'pdms_'.Str::random(48);
+        $client = IntegrationClient::create([
+            'name' => 'HR2 Backup',
+            'system_code' => 'hr2-b',
+            'token_hash' => hash('sha256', $minted),
+            'abilities' => ['workforce:write'],
+        ]);
 
-        $response = $this->withToken($token)
-            ->postJson('/api/integration-clients', ['name' => 'HR2 Backup', 'system_code' => 'hr2-b'])
-            ->assertCreated()
-            ->assertJsonPath('client.system_code', 'hr2-b')
-            ->assertJsonPath('client.abilities', ['workforce:write']);
+        // The serialized model never exposes the token or its hash.
+        $this->assertArrayNotHasKey('token_hash', $client->toArray());
 
-        $minted = $response->json('token');
-        $this->assertStringStartsWith('pdms_', $minted);
-        $this->assertNotNull($response->json('notice'));
+        $this->withToken($minted)
+            ->postJson('/api/integrations/hr2/workforce-records', ['records' => [$this->record()]])
+            ->assertOk();
 
-        // The list never exposes a token or its hash.
-        $this->withToken($token)->getJson('/api/integration-clients')
-            ->assertOk()
-            ->assertJsonMissing(['token' => $minted])
-            ->assertJsonMissing(['token_hash' => hash('sha256', $minted)]);
-
-        $client = IntegrationClient::where('system_code', 'hr2-b')->first();
-        $this->withToken($token)->putJson("/api/integration-clients/{$client->id}", ['is_active' => false])->assertOk();
-        $this->assertFalse($client->fresh()->is_active);
-
+        $client->update(['is_active' => false]);
         $this->withToken($minted)
             ->postJson('/api/integrations/hr2/workforce-records', ['records' => [$this->record()]])
             ->assertUnauthorized();
@@ -342,8 +339,6 @@ class Hr2ReadinessTest extends TestCase
         $this->withToken($token)->getJson('/api/workforce-records')->assertForbidden();
         $this->withToken($token)->postJson('/api/workforce-records/import', ['file' => $this->csvFile()])->assertForbidden();
         $this->withToken($token)->postJson('/api/workforce-records/import/preview', ['file' => $this->csvFile()])->assertForbidden();
-        $this->withToken($token)->getJson('/api/integration-clients')->assertForbidden();
-        $this->withToken($token)->postJson('/api/integration-clients', ['name' => 'x', 'system_code' => 'x'])->assertForbidden();
         $this->withToken($token)->postJson("/api/successors/{$successor->id}/recalculate-readiness")->assertForbidden();
         $this->withToken($token)->putJson("/api/successors/{$successor->id}/readiness", ['readiness_level' => 'ready'])->assertForbidden();
     }

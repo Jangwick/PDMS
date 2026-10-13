@@ -13,7 +13,7 @@ Authentication: `Authorization: Bearer <sanctum-token>`
 | `POST` | `/login/otp/resend` | Email a fresh code for a waiting sign-in (`challenge`). 429 within 60 seconds of the last one |
 | `GET`  | `/health` | Health check |
 
-There is no public registration. Accounts are created by an Admin (`POST /users`, or `POST /employees` for an employee + login pair).
+There is no public registration. Accounts are created by an Admin (`POST /employees` for an employee + login pair, `POST /trainers` for a trainer); locks and OTP emails via `php artisan pdms:unlock` / `pdms:otp-email`.
 
 **Lockout.** Failed sign-in attempts are counted per sign-in email (lower case, whether or not an account uses it). The first five cost nothing, and each refusal says how many remain (`attempts_left`); the sixth locks sign-in for 5 minutes, the seventh for 10 and the eighth and every later one for 24 hours. A locked email is answered 429 with `retry_after` in seconds and a `Retry-After` header, even with the right password, and tries during a lock do not count. A wrong emailed code counts as a failed attempt. The count starts over after a completed sign-in or 24 hours without a failed attempt (`login_lockouts`). `php artisan pdms:unlock <sign-in email>` lifts a lock.
 
@@ -34,19 +34,6 @@ There is no public registration. Accounts are created by an Admin (`POST /users`
 | `POST` | `/logout-others` | Revoke every token but the current one |
 | `POST` | `/refresh` | Refresh token |
 | `GET`  | `/user` | Authenticated user from Sanctum |
-
-## Users (Admin)
-
-| Method | Path | Description |
-|---|---|---|
-| `GET`  | `/users` | List accounts with roles and status (`active`/`locked`/`deactivated`); `?search=`, `?archived=` |
-| `POST` | `/users` | Create an account with `roles[]`; omit `password` to get a `temporary_password` (shown once) that forces a change at first sign-in |
-| `PUT`  | `/users/{id}` | Update name and/or roles |
-| `POST` | `/users/{id}/reset-password` | Issue a temporary password (shown once), force a change, revoke the account's tokens |
-| `POST` | `/users/{id}/unlock` | Lift a sign-in lock (`LoginLockout`) |
-| `PUT`  | `/users/{id}/otp-email` | Attach or clear the verification email (`otp_email`, null detaches) |
-| `POST` | `/users/{id}/archive` | Deactivate the account (422 for your own) |
-| `POST` | `/users/{id}/restore` | Reactivate a deactivated account |
 
 ## Archiving
 
@@ -377,9 +364,6 @@ When `PDMS_AI_DRIVER` resolves `ml` and a committed M1 model exists, the basis a
 
 | Method | Path | Description |
 |---|---|---|
-| `GET`  | `/integration-clients` | List integration clients (Admin; token hash is never returned) |
-| `POST` | `/integration-clients` | Create a client `{name, system_code}` — the `pdms_…` bearer token appears once in the response (Admin) |
-| `PUT`  | `/integration-clients/{id}` | Update `{is_active, abilities?}` — deactivation keeps the audit trail (Admin) |
 | `GET`  | `/workforce-records` | Paginated records, filters `employee_id`, `period_from`, `period_to`, `source` (Admin) |
 | `POST` | `/workforce-records/import/preview` | Multipart CSV `file` → `{summary, rows[{line,data,errors}]}` with nothing written (Admin) |
 | `POST` | `/workforce-records/import` | Same file → `{imported, skipped[{line,reason}]}`; dedup on employee+period+`csv_import` (Admin) |

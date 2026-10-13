@@ -19,7 +19,6 @@ use App\Http\Controllers\ExamController;
 use App\Http\Controllers\ExamQuestionController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\GoalController;
-use App\Http\Controllers\IntegrationClientController;
 use App\Http\Controllers\IntegrationIngestController;
 use App\Http\Controllers\JobPositionController;
 use App\Http\Controllers\KpiController;
@@ -38,7 +37,6 @@ use App\Http\Controllers\SuccessorController;
 use App\Http\Controllers\TrainerController;
 use App\Http\Controllers\TrainingController;
 use App\Http\Controllers\TrainingSessionController;
-use App\Http\Controllers\UserController;
 use App\Http\Controllers\WorkforceRecordController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -82,16 +80,6 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::get('/profile/security', [AuthController::class, 'profileSecurity']);
     Route::post('/profile/email/confirm', [AuthController::class, 'confirmEmailChange'])->middleware('throttle:10,1');
     Route::post('/change-password', [AuthController::class, 'changePassword']);
-
-    // Admin user management (user accounts: roles, lock, verification email, activation)
-    Route::get('/users', [UserController::class, 'index']);
-    Route::post('/users', [UserController::class, 'store']);
-    Route::put('/users/{user}', [UserController::class, 'update']);
-    Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword']);
-    Route::post('/users/{user}/unlock', [UserController::class, 'unlock']);
-    Route::put('/users/{user}/otp-email', [UserController::class, 'updateOtpEmail']);
-    Route::post('/users/{user}/archive', [UserController::class, 'archive']);
-    Route::post('/users/{user}/restore', [UserController::class, 'restore']);
 
     Route::get('/user', function (Request $request) {
         $user = $request->user();
@@ -340,8 +328,7 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/position-qualifications/{id}/restore', [PositionQualificationController::class, 'restore']);
 
     // HR2 workforce data (Phase 5): ingest lives outside auth:sanctum (see above);
-    // here are the admin client list and the CSV import.
-    Route::apiResource('integration-clients', IntegrationClientController::class)->only(['index', 'store', 'update']);
+    // clients are seeded/managed via artisan — the CSV import is admin-only.
     Route::get('/workforce-records', [WorkforceRecordController::class, 'index']);
     Route::post('/workforce-records/import/preview', [WorkforceRecordController::class, 'previewImport']);
     Route::post('/workforce-records/import', [WorkforceRecordController::class, 'import']);

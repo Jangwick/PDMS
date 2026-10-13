@@ -52,8 +52,7 @@ npm run build
 - Failed sign-ins lock the email that was typed: five free, then 5 minutes, 10 minutes, 24 hours (`LoginLockout`). Lift a lock with `php artisan pdms:unlock <email>`
 - Emailed sign-in code (`PDMS_LOGIN_OTP`: `admins` default, `off`, `bound` or `all`; needs `MAIL_*`). `off` means off for everyone — the no-mailer bypass. In every other mode an Admin always signs in via the emailed code; the mode then governs other roles. Locally `off`; in development `MAIL_MAILER=log` writes the code to `storage/logs/laravel.log`. Attach or detach with `php artisan pdms:otp-email`
 - Passwords: 12+ chars with upper/lowercase, a number and a symbol, no name/email, none of the last 5 (`PasswordPolicy`, `password_histories`). Changing a password signs out other devices; an Admin reset issues a temporary password and forces `must_change_password` at the next sign-in
-- Admin user management lives on `/users` (`UserController`): create accounts with roles, reset passwords, lift sign-in locks, attach verification emails, deactivate/restore
-- There is no public `POST /register`; accounts come from `/users` or `POST /employees`
+- There is no public `POST /register` and no `/users` page or API — accounts come from `POST /employees` (and `POST /trainers` for trainers); sign-in locks and OTP emails are managed with `php artisan pdms:unlock <email>` / `pdms:otp-email`
 - Spatie laravel-permission for RBAC
 - Demo accounts (password: `password`):
   - `hr.admin@pdms.ph` (HR Admin) · `system.admin@pdms.ph` (System Admin)

@@ -263,7 +263,6 @@ class TrainerManagementTest extends TestCase
         $this->withToken($token)->getJson('/api/trainers')->assertForbidden();
         $this->withToken($token)->postJson('/api/trainers', ['name' => 'X', 'email' => 'x@pdms.ph'])->assertForbidden();
         $this->withToken($token)->getJson("/api/trainers/{$this->trainer->id}")->assertForbidden();
-        $this->withToken($token)->getJson('/api/users')->assertForbidden();
         $this->withToken($token)->getJson('/api/audit-logs')->assertForbidden();
 
         // No creating or archiving trainings/courses, no session creation.
