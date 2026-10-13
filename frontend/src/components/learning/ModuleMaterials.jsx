@@ -1,16 +1,13 @@
 import { useState } from 'react'
 import { downloadMaterial, formatFileSize } from '../../lib/learning'
-import VideoEmbed, { TakeExamLink } from './VideoEmbed'
+import VideoEmbed from './VideoEmbed'
 import { youtubeId } from '../../lib/learning'
 
 // The learning materials of one module: uploaded files to download and video links to open.
 // With onRemove (an Admin editing the module) each one can be taken off.
-// `courseId` unlocks the "Take the exam" button once a YouTube link has played out.
-export default function ModuleMaterials({ materials, onRemove, removingId, onRestore, restoringId, courseId }) {
+export default function ModuleMaterials({ materials, onRemove, removingId, onRestore, restoringId }) {
   const [busyId, setBusyId] = useState(null)
   const [error, setError] = useState('')
-  // Material ids whose embedded video finished playing.
-  const [watched, setWatched] = useState(new Set())
 
   if (!materials?.length) return null
 
@@ -71,8 +68,7 @@ export default function ModuleMaterials({ materials, onRemove, removingId, onRes
               </div>
               {embeddable && (
                 <div className="mt-2">
-                  <VideoEmbed url={material.url} onEnded={() => setWatched((set) => new Set(set).add(material.id))} />
-                  {watched.has(material.id) && courseId && <TakeExamLink courseId={courseId} className="mt-2" />}
+                  <VideoEmbed url={material.url} />
                 </div>
               )}
             </li>

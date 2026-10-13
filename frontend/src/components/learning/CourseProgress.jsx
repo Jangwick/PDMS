@@ -67,11 +67,16 @@ export default function CourseProgress({ enrollmentId }) {
               </p>
             </div>
           </div>
-          {enrollment.certificate_granted_at && (
-            <Link to={`/certificates/${enrollmentId}`} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
-              <i className="fa-solid fa-arrow-up-right-from-square text-xs" aria-hidden="true" />View certificate
-            </Link>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Only a finished course offers the exam — finishing every
+                lesson is what flipped the enrollment to completed. */}
+            <TakeExamLink courseId={courseId} />
+            {enrollment.certificate_granted_at && (
+              <Link to={`/certificates/${enrollmentId}`} target="_blank" rel="noreferrer" className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">
+                <i className="fa-solid fa-arrow-up-right-from-square text-xs" aria-hidden="true" />View certificate
+              </Link>
+            )}
+          </div>
         </div>
       )}
 
@@ -89,7 +94,7 @@ export default function CourseProgress({ enrollmentId }) {
         modules.map((module) => (
           <section key={module.id} aria-label={module.title}>
             <h3 className="text-sm font-semibold text-slate-900">{module.title}</h3>
-            {module.materials?.length > 0 && <div className="mt-2"><ModuleMaterials materials={module.materials} courseId={courseId} /></div>}
+            {module.materials?.length > 0 && <div className="mt-2"><ModuleMaterials materials={module.materials} /></div>}
             <ul className={`mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 ${module.lessons?.length ? '' : 'hidden'}`}>
               {[...(module.lessons || [])].sort(byOrder).map((lesson) => {
                 const done = completedLessons.has(lesson.id)
@@ -126,7 +131,6 @@ export default function CourseProgress({ enrollmentId }) {
                           : <a href={lesson.video_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-blue hover:underline"><i className="fa-solid fa-circle-play" aria-hidden="true" />Watch the video</a>)}
                       </details>
                     )}
-                    {(done || watched) && <div className="mt-2 pl-7"><TakeExamLink courseId={courseId} /></div>}
                   </li>
                 )
               })}
