@@ -195,7 +195,6 @@ export default function Login() {
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-8">
         <div className="text-center mb-8">
           <img src="/logo.png" alt="Archon Nell Incorporated" className="mx-auto mb-4 h-24 w-auto max-w-full" />
-          <h1 className="text-2xl font-bold text-slate-800">Archon Nell</h1>
           <p className="text-sm text-slate-500 mt-1">
             Performance & Development Management
           </p>
