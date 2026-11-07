@@ -22,6 +22,9 @@ The `endpoint=<endpoint-id>$` prefix in the password is the Neon workaround for 
 
 ## Schema overview
 
+The complete column-by-column reference, with keys, relationships and diagrams per module, is in
+[DATABASE-SCHEMA.md](DATABASE-SCHEMA.md). The overview below is a summary.
+
 ### Laravel default tables
 
 - `users` — authentication, profiles
