@@ -23,7 +23,8 @@ The `endpoint=<endpoint-id>$` prefix in the password is the Neon workaround for 
 ## Schema overview
 
 The complete column-by-column reference, with keys, relationships and diagrams per module, is in
-[DATABASE-SCHEMA.md](DATABASE-SCHEMA.md). The overview below is a summary.
+[DATABASE-SCHEMA.md](DATABASE-SCHEMA.md), and the same schema as a PostgreSQL script is in
+[pdms-schema.sql](pdms-schema.sql) (run it on an empty database instead of `php artisan migrate`). The overview below is a summary.
 
 ### Laravel default tables
 
