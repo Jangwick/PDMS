@@ -19,6 +19,7 @@ use App\Http\Controllers\ExamController;
 use App\Http\Controllers\ExamQuestionController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\GoalController;
+use App\Http\Controllers\IntegrationHubController;
 use App\Http\Controllers\IntegrationIngestController;
 use App\Http\Controllers\JobPositionController;
 use App\Http\Controllers\KpiController;
@@ -70,6 +71,13 @@ Route::post('/login/otp/resend', [AuthController::class, 'resendOtp'])->middlewa
 // batches are logged by the controller itself.
 Route::post('/integrations/hr2/workforce-records', [IntegrationIngestController::class, 'store'])
     ->middleware(['throttle:120,1', 'audit.log']);
+
+// The general cluster endpoints, same bearer-key scheme: one key shared by every
+// subsystem (php artisan pdms:integration-key), `source` in the body names the sender.
+Route::middleware(['throttle:120,1', 'audit.log'])->group(function () {
+    Route::post('/integrations/receive', [IntegrationHubController::class, 'receive']);
+    Route::get('/integrations/send', [IntegrationHubController::class, 'send']);
+});
 
 Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);

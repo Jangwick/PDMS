@@ -55,7 +55,7 @@ The complete column-by-column reference, with keys, relationships and diagrams p
 | Trainers & exams | `trainer_profiles`, `exams`, `exam_questions`, `exam_attempts` |
 | Recognition | `recognition_categories`, `badges`, `recognitions`, `points` |
 | Succession | `succession_positions`, `successor_pools`, `career_development_plans` |
-| Vacancies & HR2 | `position_qualifications`, `workforce_records`, `integration_clients` |
+| Vacancies & integration | `position_qualifications`, `workforce_records`, `integration_clients`, `integration_messages` |
 | Machine learning | `ml_predictions` |
 | AI | `ai_scores`, `recommendations` |
 | System | `notifications`, `audit_logs` |
@@ -98,6 +98,7 @@ The complete column-by-column reference, with keys, relationships and diagrams p
 - `position_qualifications` → `job_positions` + nullable `competency_id`/`skill_id`/`training_id` per `type` — `min_level`, `is_required`, `weight`; archivable
 - `workforce_records` → `employees` — monthly HR2 figures (presence/lateness/leave/overtime/disciplinary), `source` hr2_api|csv_import|manual|demo, dedup unique `(employee_id, period_start, period_end, source)`, `raw` keeps the submitted row
 - `integration_clients` — external systems' credentials: `token_hash` (never the token), `abilities` JSON, `is_active`, `last_used_at`
+- `integration_messages` → nullable `integration_clients` — inbox of `POST /api/integrations/receive`: `source`, `type`, `status` (processed|stored), `record_count`, `accepted`, `rejected` JSON, `payload` JSON (the rows as sent)
 - `successor_pools` also carries `basis` JSON (the calculated readiness breakdown), `basis_calculated_at`, `override_reason`
 - `ml_predictions` → nullable `employees` — every surfaced ML suggestion: `model` (m1|m2), `model_version`, `predicted_label`, `probabilities`/`top_features` JSON, `followed` (null until the Admin's decision can be compared)
 - `succession_positions` → `job_positions`

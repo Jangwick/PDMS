@@ -85,6 +85,41 @@ trait ValidatesWorkforceRows
     }
 
     /**
+     * Validate and upsert a JSON batch row by row; one bad row never sinks the rest.
+     *
+     * @return array{0: int, 1: array<int, array{row: int, reason: string}>} [accepted, rejected]
+     */
+    private function ingestWorkforceRecords(array $records, string $source): array
+    {
+        $employeeIds = $this->workforceEmployeeMap(
+            collect($records)->map(fn ($row) => is_array($row) ? ($row['employee_code'] ?? null) : null)->filter()->unique()->values()->all()
+        );
+
+        $accepted = 0;
+        $rejected = [];
+        foreach (array_values($records) as $i => $row) {
+            if (! is_array($row)) {
+                $rejected[] = ['row' => $i, 'reason' => 'Row must be an object.'];
+
+                continue;
+            }
+
+            [$data, $error] = $this->validateWorkforceRow($row, $employeeIds->get($row['employee_code'] ?? null));
+
+            if ($error !== null) {
+                $rejected[] = ['row' => $i, 'reason' => $error];
+
+                continue;
+            }
+
+            $this->persistWorkforceRow($data, $source, $row);
+            $accepted++;
+        }
+
+        return [$accepted, $rejected];
+    }
+
+    /**
      * Upsert on the (employee, period, source) dedup key. The lookup dates go
      * in as Carbon so they bind as 'Y-m-d 00:00:00' — the format the date cast
      * actually stores — otherwise SQLite misses the row, inserts a second one

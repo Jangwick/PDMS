@@ -34,6 +34,19 @@ class IntegrationClient extends Model
     ];
 
     /**
+     * The active client whose stored hash matches this bearer token, or null.
+     * No user session is involved.
+     */
+    public static function fromBearer(?string $token): ?self
+    {
+        if (! $token) {
+            return null;
+        }
+
+        return static::where('token_hash', hash('sha256', $token))->where('is_active', true)->first();
+    }
+
+    /**
      * Same convention as Sanctum tokenCan: '*' covers every ability.
      */
     public function hasAbility(string $ability): bool

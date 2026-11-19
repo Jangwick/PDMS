@@ -23,7 +23,7 @@ class IntegrationIngestController extends Controller
 
     public function store(Request $request)
     {
-        $client = $this->clientFromToken($request);
+        $client = IntegrationClient::fromBearer($request->bearerToken());
         abort_if($client === null, 401, 'Invalid or inactive integration token.');
         abort_unless($client->hasAbility('workforce:write'), 403, 'This integration client lacks the workforce:write ability.');
 
@@ -31,31 +31,7 @@ class IntegrationIngestController extends Controller
             'records' => 'required|array|min:1|max:500',
         ]);
 
-        $records = $request->input('records');
-        $employeeIds = $this->workforceEmployeeMap(
-            collect($records)->pluck('employee_code')->filter()->unique()->values()->all()
-        );
-
-        $accepted = 0;
-        $rejected = [];
-        foreach ($records as $i => $row) {
-            if (! is_array($row)) {
-                $rejected[] = ['row' => $i, 'reason' => 'Row must be an object.'];
-
-                continue;
-            }
-
-            [$data, $error] = $this->validateWorkforceRow($row, $employeeIds->get($row['employee_code'] ?? null));
-
-            if ($error !== null) {
-                $rejected[] = ['row' => $i, 'reason' => $error];
-
-                continue;
-            }
-
-            $this->persistWorkforceRow($data, 'hr2_api', $row);
-            $accepted++;
-        }
+        [$accepted, $rejected] = $this->ingestWorkforceRecords($request->input('records'), 'hr2_api');
 
         $client->forceFill(['last_used_at' => now()])->save();
 
@@ -85,22 +61,5 @@ class IntegrationIngestController extends Controller
             'accepted' => $accepted,
             'rejected' => $rejected,
         ]);
-    }
-
-    /**
-     * The bearer token identifies the client: its sha256 must match a stored,
-     * active token hash. No user session is involved.
-     */
-    private function clientFromToken(Request $request): ?IntegrationClient
-    {
-        $token = $request->bearerToken();
-
-        if (! $token) {
-            return null;
-        }
-
-        return IntegrationClient::where('token_hash', hash('sha256', $token))
-            ->where('is_active', true)
-            ->first();
     }
 }

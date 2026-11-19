@@ -4,6 +4,9 @@ The API endpoints the Performance & Development Management System (PDMS, HR3) us
 to the other subsystems, following the HRMS cluster integration outline (`docs/INTEGRATION-HRMS.md`; flow numbers below
 refer to its section 4).
 
+**Start with section 3:** two general endpoints, one to send data to PDMS and one to get data from PDMS, both used with
+the same shared Bearer key. They are Live. Sections 4 and 5 are the original per-flow plan.
+
 **Status:** **Live** means it works today. **Planned** means it is in the integration plan but not built yet: do not call
 it until it is marked Live. Endpoints hosted by other subsystems are proposals that the owning group builds.
 
@@ -47,26 +50,111 @@ Group 5. The plan has no flows between PDMS and the non-HR systems; they would u
 - **Audit:** the receiver logs every call, accepted or rejected.
 - **Fallback:** the same columns as a CSV file, imported by an Admin with a preview before commit.
 
-## 3. Endpoints PDMS hosts (other systems call these)
+## 3. General endpoints: one key, receive and send — Live
+
+Every subsystem uses the same two endpoints with the same key. Ask the PDMS team for the shared key and send it on every call:
+
+```
+Authorization: Bearer pdms_<shared key>
+Content-Type: application/json
+Accept: application/json
+```
+
+### Receive: send data to PDMS
+
+`POST https://pdms.archonnellincorporated.com/api/integrations/receive`
+
+```json
+{ "source": "wfm", "type": "workforce-records", "records": [ { "employee_code": "EMP001", "period_start": "2026-10-01", "period_end": "2026-10-31", "scheduled_days": 22, "days_present": 21, "days_absent": 1 } ] }
+```
+
+- `source`: your subsystem's short name: `hrms`, `wfm`, `payroll`, `finance`, `logitrack`, `esfa`, `fleet` or `smartchain`.
+  The key is shared, so this field is how PDMS knows who sent the batch.
+- `type`: what the rows are, lower case with dashes, for example `workforce-records`, `employees`, `org-units`, `leaves`.
+- `records`: 1 to 500 objects.
+
+PDMS keeps every batch it receives. A type PDMS understands is applied at once (`"status": "processed"`); any other type
+is kept for later (`"status": "stored"`), so a team can start sending before PDMS uses the data.
+
+| type | What PDMS does | Row fields |
+|---|---|---|
+| `workforce-records` | Applied: one row per employee and period, feeds the succession readiness score | as R1 in section 4 |
+| any other type (`employees`, `org-units`, `enrollments`, `leaves`, ...) | Stored, applied once PDMS supports it | as R2 to R5 in section 4, or your own fields |
+
+```json
+{ "message_id": 41, "type": "workforce-records", "status": "processed", "accepted": 1,
+  "rejected": [ { "row": 1, "reason": "Unknown employee_code 'XYZ9'." } ] }
+```
+
+For a stored type, `accepted` is the number of rows kept and `rejected` is empty. Sending a `workforce-records` row again
+updates it; a stored type is kept once per batch sent.
+
+### Send: get data from PDMS
+
+`GET https://pdms.archonnellincorporated.com/api/integrations/send?type=<type>&page=1&per_page=50`
+
+| type | Each row | For |
+|---|---|---|
+| `employees` | `employee_code`, `name`, `email`, `department_code`, `job_position_code`, `job_title`, `status`, `hire_date` | every system (matching employee codes) |
+| `vacancies` | open position (`position_code`, `title`, `vacancies`, `vacant_since`, ...) with its `qualifications` | HR1 |
+| `courses` | published online course: `id`, `title`, `category`, `start_date`, `end_date`, `duration_minutes` | HR1 |
+| `trainings` | `id`, `title`, `location`, `is_mandatory`, `course_id` | HR1 |
+| `training-sessions` | `session_ref`, `training_title`, `location`, `start_time`, `end_time`, `status`, `attendees` (code, status, check-in, certificate) | HR2 |
+| `course-completions` | `ref`, `employee_code`, `course_id`, `course_title`, `completed_at`, `certificate_granted_at` | HR1 |
+| `succession-readiness` | `employee_code`, `position_code`, `readiness_level`, `match_score`, `status`, `updated_at` | HR1 |
+| `performance-results` | `cycle`, `employee_code`, `overall_score`, `review_status`, `updated_at`; add `&cycle_id=` for one cycle | HR4 |
+| `recognition-awards` | `external_ref`, `employee_code`, `title`, `badge`, `points`, `recognized_at` | HR4 |
+
+```json
+{ "type": "employees",
+  "data": [ { "employee_code": "EMP001", "name": "Juan Dela Cruz", "email": "employee.one@pdms.ph", "department_code": "OPS",
+              "job_position_code": "POP-001", "job_title": "Production Operator", "status": "active", "hire_date": "2024-01-15" } ],
+  "meta": { "page": 1, "per_page": 50, "total": 10, "last_page": 1 } }
+```
+
+`per_page` is at most 100. Ask for the next `page` until it reaches `meta.last_page`. An unknown `type` answers `422`
+with the list of types.
+
+### Try it
+
+```bash
+curl -X POST "https://pdms.archonnellincorporated.com/api/integrations/receive" \
+  -H "Authorization: Bearer $PDMS_KEY" -H "Content-Type: application/json" -H "Accept: application/json" \
+  -d '{"source":"wfm","type":"workforce-records","records":[{"employee_code":"EMP001","period_start":"2026-10-01","period_end":"2026-10-31","scheduled_days":22,"days_present":21,"days_absent":1}]}'
+
+curl "https://pdms.archonnellincorporated.com/api/integrations/send?type=employees&per_page=100" \
+  -H "Authorization: Bearer $PDMS_KEY" -H "Accept: application/json"
+```
+
+Errors follow section 2: `401` missing or wrong key, `403` key without the ability, `422` body not valid, `429` more than
+120 requests a minute.
+
+### The shared key
+
+One key for every subsystem; PDMS stores only its SHA-256 hash, so it cannot be looked up again. Keep it in your server's
+environment settings, never in front-end code or a public repository. If it leaks, the PDMS team runs
+`php artisan pdms:integration-key`: it issues a new key and the old one stops working at once, so every team has to switch.
+The same key also works on R1.
+
+## 4. Endpoints PDMS hosts (other systems call these)
 
 Base: `https://pdms.archonnellincorporated.com`
 
 | # | Method and path | Called by | Flow | Ability | Status |
 |---|---|---|---|---|---|
 | R1 | `POST /api/integrations/hr2/workforce-records` | HR2 (wfm) | 8 | `workforce:write` | **Live** |
-| R2 | `POST /api/integrations/hr1/employees` | HR1 (hrms) | 1, 7 | `employees:write` | Planned |
-| R3 | `POST /api/integrations/hr1/org-units` | HR1 (hrms) | 2 | `org:write` | Planned |
-| R4 | `POST /api/integrations/hr1/enrollments` | HR1 (hrms) | 4 | `enrollments:write` | Planned |
-| R5 | `POST /api/integrations/hr2/leaves` | HR2 (wfm) | 11 (optional) | `leave:write` | Planned |
-| Q1 | `GET /api/integrations/vacancies` | HR1 (hrms) | 3 | `vacancies:read` | Planned |
-| Q2 | `GET /api/integrations/learning-catalog` | HR1 (hrms) | 4 | `catalog:read` | Planned |
+| R2 | `POST /api/integrations/hr1/employees` | HR1 (hrms) | 1, 7 | `employees:write` | Planned; send now via receive, `type: employees` (stored) |
+| R3 | `POST /api/integrations/hr1/org-units` | HR1 (hrms) | 2 | `org:write` | Planned; send now via receive, `type: org-units` (stored) |
+| R4 | `POST /api/integrations/hr1/enrollments` | HR1 (hrms) | 4 | `enrollments:write` | Planned; send now via receive, `type: enrollments` (stored) |
+| R5 | `POST /api/integrations/hr2/leaves` | HR2 (wfm) | 11 (optional) | `leave:write` | Planned; send now via receive, `type: leaves` (stored) |
+| Q1 | `GET /api/integrations/vacancies` | HR1 (hrms) | 3 | `vacancies:read` | **Live as** `send?type=vacancies` (without the fit list) |
+| Q2 | `GET /api/integrations/learning-catalog` | HR1 (hrms) | 4 | `catalog:read` | **Live as** `send?type=courses` and `send?type=trainings` |
 | Q3 | `GET /api/integrations/employees/{employee_code}/development` | HR1 ESS | 6 | `ess:read` | Planned |
-| Q4 | `GET /api/integrations/performance-results?cycle_id=` | HR4 (payroll) | 12 | `performance:read` | Planned |
+| Q4 | `GET /api/integrations/performance-results?cycle_id=` | HR4 (payroll) | 12 | `performance:read` | **Live as** `send?type=performance-results` |
 | Q5 | `GET /api/integrations/analytics/summary?from=&to=` | HR4 Analytics | 19 | `analytics:read` | Planned |
 | H | `GET /api/health` (no token) | anyone | | | **Live** |
 
-To get a PDMS token, ask the PDMS team: an Admin creates an integration client for your system with the abilities you need
-and gives you the token once.
+The key for all of these is the shared key from section 3.
 
 ### R1. Workforce records from HR2 — Live
 
@@ -183,10 +271,12 @@ Final results of a closed performance cycle. HR4 may pull this, or PDMS pushes t
   "critical_positions": 6, "positions_with_ready_successor": 4, "recognitions": 25 }
 ```
 
-## 4. Endpoints PDMS calls (other systems host these)
+## 5. Endpoints PDMS calls (other systems host these)
 
 PDMS sends a batch when the event happens and retries on failure. Each receiving group builds its endpoint (same rules as
-section 2), issues PDMS a token, and confirms the path below. All are **Planned** on the PDMS side.
+section 2), issues PDMS a token, and confirms the path below. All are **Planned** on the PDMS side. Until then the
+receiver can fetch the same data from section 3: S1 `training-sessions`, S2 `course-completions`,
+S3 `succession-readiness`, S4 `performance-results`, S5 `recognition-awards`.
 
 | # | Method and URL | Receiver | Flow | When PDMS sends |
 |---|---|---|---|---|
@@ -247,9 +337,9 @@ Key: `external_ref`.
                  "recognized_at": "2026-11-15T03:00:00Z", "external_ref": "PDMS-R-88" } ] }
 ```
 
-## 5. Next steps
+## 6. Next steps
 
-1. Groups confirm their address (especially HR1 = `hrms`) and the paths in section 4.
-2. Each group issues tokens to the systems that send to it; PDMS issues tokens for section 3.
-3. PDMS builds in the plan's order: R2 + R3 first (everything keys on employees and positions), then S1 and S4,
-   then Q1 and Q5, then R4, S2 and Q2, then the optional ones. Each endpoint is marked Live here when it works.
+1. Groups confirm their address (especially HR1 = `hrms`) and the paths in section 5.
+2. The PDMS team hands each group the shared key (section 3); groups start sending with receive and reading with send.
+3. PDMS applies the stored types in the plan's order: `employees` + `org-units` first (everything keys on employees and
+   positions), then `enrollments`, then `leaves`. Each one is marked "Applied" in section 3 when it works.

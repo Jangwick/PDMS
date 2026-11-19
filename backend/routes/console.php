@@ -1,9 +1,11 @@
 <?php
 
+use App\Models\IntegrationClient;
 use App\Models\LoginLockout;
 use App\Models\User;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Str;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -42,3 +44,23 @@ Artisan::command('pdms:unlock {email : The sign-in email to unlock}', function (
 
     return 0;
 })->purpose('Lift a sign-in lock and reset the failed attempts of a sign-in email');
+
+// php artisan pdms:integration-key
+// Creates the one Bearer key every subsystem uses on /api/integrations/receive and
+// /send (and the HR2 workforce endpoint), or replaces it: the old key stops working at once.
+Artisan::command('pdms:integration-key', function () {
+    $token = 'pdms_'.Str::random(48);
+
+    IntegrationClient::updateOrCreate(['system_code' => 'cluster'], [
+        'name' => 'HRMS cluster (shared key)',
+        'token_hash' => hash('sha256', $token),
+        'abilities' => ['integration:receive', 'integration:send', 'workforce:write'],
+        'is_active' => true,
+    ]);
+
+    $this->info('Shared integration key. It is shown only now; PDMS keeps just its hash:');
+    $this->line($token);
+    $this->warn('Any earlier shared key no longer works.');
+
+    return 0;
+})->purpose('Create or replace the shared Bearer key for the cluster integration endpoints');
