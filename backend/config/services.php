@@ -37,6 +37,16 @@ return [
         'model' => env('PDMS_GEMINI_MODEL', 'gemini-3.1-flash-lite'),
     ],
 
+    // The cluster's central gateway (HRMS, WFM, Payroll). PDMS signs in with its own
+    // service account; the token is fetched and renewed by GatewayClient.
+    'gateway' => [
+        'url' => rtrim(env('PDMS_GATEWAY_URL', 'https://api.archonnellincorporated.com/api/v1'), '/'),
+        'email' => env('PDMS_GATEWAY_EMAIL'),
+        'password' => env('PDMS_GATEWAY_PASSWORD'),
+        // Vercel Cron sends this as a Bearer token on the nightly sync call.
+        'cron_secret' => env('CRON_SECRET'),
+    ],
+
     // YouTube Data API v3: finds a real embeddable video per generated lesson.
     'youtube' => [
         'key' => env('PDMS_YOUTUBE_API_KEY'),

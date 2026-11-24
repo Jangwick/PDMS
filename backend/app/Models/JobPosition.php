@@ -28,6 +28,7 @@ class JobPosition extends Model
         'vacancies' => 'integer',
         'vacant_since' => 'date',
         'experience_years_required' => 'integer',
+        'gateway_job_posted_at' => 'datetime',
     ];
 
     protected $appends = ['is_vacant'];

@@ -96,7 +96,7 @@ updates it; a stored type is kept once per batch sent.
 | type | Each row | For |
 |---|---|---|
 | `employees` | `employee_code`, `name`, `email`, `department_code`, `job_position_code`, `job_title`, `status`, `hire_date` | every system (matching employee codes) |
-| `vacancies` | open position (`position_code`, `title`, `vacancies`, `vacant_since`, ...) with its `qualifications` | HR1 |
+| `vacancies` | open position (`position_code`, `title`, `vacancies`, `vacant_since`, ...) with its `qualifications` and `qualified_employees` (internal candidates who meet every required qualification, best fit first) | HR1 |
 | `courses` | published online course: `id`, `title`, `category`, `start_date`, `end_date`, `duration_minutes` | HR1 |
 | `trainings` | `id`, `title`, `location`, `is_mandatory`, `course_id` | HR1 |
 | `training-sessions` | `session_ref`, `training_title`, `location`, `start_time`, `end_time`, `status`, `attendees` (code, status, check-in, certificate) | HR2 |
@@ -104,6 +104,8 @@ updates it; a stored type is kept once per batch sent.
 | `succession-readiness` | `employee_code`, `position_code`, `readiness_level`, `match_score`, `status`, `updated_at` | HR1 |
 | `performance-results` | `cycle`, `employee_code`, `overall_score`, `review_status`, `updated_at`; add `&cycle_id=` for one cycle | HR4 |
 | `recognition-awards` | `external_ref`, `employee_code`, `title`, `badge`, `points`, `recognized_at` | HR4 |
+| `development` | one record (add `&employee_code=`): the employee's `goals`, `courses`, `trainings`, `competencies`, `recognition` | HR1 ESS |
+| `analytics-summary` | one record (optional `&from=` / `&to=`, office dates, default this month): headcount, reviews completed and average score, training sessions and hours, courses completed, certificates, critical positions, positions with a ready successor, recognitions | HR4 Analytics |
 
 ```json
 { "type": "employees",
@@ -112,8 +114,8 @@ updates it; a stored type is kept once per batch sent.
   "meta": { "page": 1, "per_page": 50, "total": 28, "last_page": 1 } }
 ```
 
-`per_page` is at most 100. Ask for the next `page` until it reaches `meta.last_page`. An unknown `type` answers `422`
-with the list of types.
+`per_page` is at most 100. Ask for the next `page` until it reaches `meta.last_page`. `development` and
+`analytics-summary` answer one object in `data` without `meta`. An unknown `type` answers `422` with the list of types.
 
 ### Try it
 
@@ -136,6 +138,34 @@ environment settings, never in front-end code or a public repository. If it leak
 `php artisan pdms:integration-key`: it issues a new key and the old one stops working at once, so every team has to switch.
 The same key also works on R1.
 
+## 3a. The central gateway — Live in PDMS, waiting for its account
+
+The cluster's central gateway, `https://api.archonnellincorporated.com/api/v1` (docs at `/api/docs`), serves HRMS (HR1),
+WFM (HR2), Payroll (HR4), Shop, Fleet and stubs for Finance and Supply Chain. It has no fixed API key: a caller signs in
+with `POST /auth/login` (email + password) and sends the JWT it gets back. PDMS uses its own **service account** on the
+gateway, set on the PDMS server as `PDMS_GATEWAY_EMAIL` and `PDMS_GATEWAY_PASSWORD`; it renews the token by itself.
+
+| Plan flow | Gateway endpoint | What PDMS does |
+|---|---|---|
+| 2 | `GET /hrms/departments`, `GET /hrms/positions` | Adds and updates departments (matched by `code`) and job positions (matched by title within the department). PDMS's own fields (qualifications, vacancies, headcount, order) are never overwritten |
+| 1, 7 | `GET /hrms/employees` | Adds and updates employees (matched by email); a new one gets a PDMS sign-in with the Employee role. A resigned or terminated employee is archived and can no longer sign in |
+| 7 | `POST /auth/login`, `GET /auth/me` | **Gateway sign-in:** an employee who came from HR1 signs in to PDMS with their gateway password. PDMS accepts it only when the gateway profile is linked to that same HR1 employee, so a gateway customer account with the same email does not work. Admins still get the emailed code |
+| 8 | `GET /wfm/timesheets` | Each cutoff timesheet becomes a workforce record (same record as R1), feeding the succession readiness score |
+| 3 | `POST /hrms/jobs` | An Admin clicks **Post to HR1** on a vacant position (Succession Planning → Vacancies) to publish it on HR1's careers page, once |
+
+The sync runs every night at 02:00 Manila time (Vercel Cron, needs `CRON_SECRET` on Vercel) and from **Integrations →
+Sync now** (Admin). The Integrations page shows the last result per step and the batches received on
+`/api/integrations/receive`.
+
+The gateway documents its request bodies but not its responses, so PDMS reads each field under its likely names (snake_case
+as `/hrms/jobs` returns, camelCase as the request bodies use). The first sync with the real account is the check: any row
+PDMS could not read is listed on the Integrations page with the reason.
+
+Not possible through the gateway today, so other teams read these from PDMS's send endpoint instead: training sessions
+(S1), completions (S2), succession readiness (S3), performance results (S4), recognition (S5), the analytics summary (Q5)
+and an employee's development record (Q3). The gateway has no leave or onboarding-enrolment endpoints, so R4 and R5 still
+come in through `receive`.
+
 ## 4. Endpoints PDMS hosts (other systems call these)
 
 Base: `https://pdms.archonnellincorporated.com`
@@ -143,15 +173,15 @@ Base: `https://pdms.archonnellincorporated.com`
 | # | Method and path | Called by | Flow | Ability | Status |
 |---|---|---|---|---|---|
 | R1 | `POST /api/integrations/hr2/workforce-records` | HR2 (wfm) | 8 | `workforce:write` | **Live** |
-| R2 | `POST /api/integrations/hr1/employees` | HR1 (hrms) | 1, 7 | `employees:write` | Planned; send now via receive, `type: employees` (stored) |
-| R3 | `POST /api/integrations/hr1/org-units` | HR1 (hrms) | 2 | `org:write` | Planned; send now via receive, `type: org-units` (stored) |
+| R2 | `POST /api/integrations/hr1/employees` | HR1 (hrms) | 1, 7 | `employees:write` | **Covered by the gateway sync** (section 3a); a push via receive is stored |
+| R3 | `POST /api/integrations/hr1/org-units` | HR1 (hrms) | 2 | `org:write` | **Covered by the gateway sync** (section 3a); a push via receive is stored |
 | R4 | `POST /api/integrations/hr1/enrollments` | HR1 (hrms) | 4 | `enrollments:write` | Planned; send now via receive, `type: enrollments` (stored) |
 | R5 | `POST /api/integrations/hr2/leaves` | HR2 (wfm) | 11 (optional) | `leave:write` | Planned; send now via receive, `type: leaves` (stored) |
-| Q1 | `GET /api/integrations/vacancies` | HR1 (hrms) | 3 | `vacancies:read` | **Live as** `send?type=vacancies` (without the fit list) |
+| Q1 | `GET /api/integrations/vacancies` | HR1 (hrms) | 3 | `vacancies:read` | **Live as** `send?type=vacancies` (with internal candidates) |
 | Q2 | `GET /api/integrations/learning-catalog` | HR1 (hrms) | 4 | `catalog:read` | **Live as** `send?type=courses` and `send?type=trainings` |
-| Q3 | `GET /api/integrations/employees/{employee_code}/development` | HR1 ESS | 6 | `ess:read` | Planned |
+| Q3 | `GET /api/integrations/employees/{employee_code}/development` | HR1 ESS | 6 | `ess:read` | **Live as** `send?type=development&employee_code=` |
 | Q4 | `GET /api/integrations/performance-results?cycle_id=` | HR4 (payroll) | 12 | `performance:read` | **Live as** `send?type=performance-results` |
-| Q5 | `GET /api/integrations/analytics/summary?from=&to=` | HR4 Analytics | 19 | `analytics:read` | Planned |
+| Q5 | `GET /api/integrations/analytics/summary?from=&to=` | HR4 Analytics | 19 | `analytics:read` | **Live as** `send?type=analytics-summary&from=&to=` |
 | H | `GET /api/health` (no token) | anyone | | | **Live** |
 
 The key for all of these is the shared key from section 3.

@@ -29,3 +29,11 @@ desktop.ini
 
 # Temporary test files
 backend/test_*.php
+
+# Local runtime and tool files (the container rebuilds backend/storage itself)
+backend/storage
+backend/database/*.sqlite
+.remember
+.claude
+docs/*.pdf
+docs/*.zip

@@ -3,18 +3,24 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ValidatesWorkforceRows;
+use App\Models\Attendance;
 use App\Models\AuditLog;
 use App\Models\Course;
 use App\Models\Employee;
+use App\Models\EmployeeCompetency;
 use App\Models\Enrollment;
+use App\Models\Goal;
 use App\Models\IntegrationClient;
 use App\Models\IntegrationMessage;
 use App\Models\JobPosition;
 use App\Models\PerformanceReview;
+use App\Models\Point;
 use App\Models\Recognition;
+use App\Models\SuccessionPosition;
 use App\Models\SuccessorPool;
 use App\Models\Training;
 use App\Models\TrainingSession;
+use App\Services\PositionFitService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -37,6 +43,7 @@ class IntegrationHubController extends Controller
     public const SEND_TYPES = [
         'employees', 'vacancies', 'courses', 'trainings', 'training-sessions',
         'course-completions', 'succession-readiness', 'performance-results', 'recognition-awards',
+        'development', 'analytics-summary',
     ];
 
     public function receive(Request $request)
@@ -102,9 +109,21 @@ class IntegrationHubController extends Controller
             'type' => ['required', Rule::in(self::SEND_TYPES)],
             'per_page' => 'nullable|integer|min:1|max:100',
             'cycle_id' => 'nullable|integer',
+            'employee_code' => 'required_if:type,development|nullable|string|max:50',
+            'from' => 'nullable|date_format:Y-m-d',
+            'to' => 'nullable|date_format:Y-m-d|after_or_equal:from',
         ], ['type.in' => 'Unknown type. Use one of: '.implode(', ', self::SEND_TYPES).'.']);
 
         $type = $request->input('type');
+
+        // One record, not a list.
+        if ($type === 'development') {
+            return response()->json(['type' => $type, 'data' => $this->development($request->input('employee_code'))]);
+        }
+        if ($type === 'analytics-summary') {
+            return response()->json(['type' => $type, 'data' => $this->analytics($request)]);
+        }
+
         $page = $this->query($type, $request)->paginate($request->integer('per_page', 50));
 
         return response()->json([
@@ -172,6 +191,7 @@ class IntegrationHubController extends Controller
                 'qualifications' => $m->qualifications->map(fn ($q) => [
                     'type' => $q->type, 'name' => $q->label, 'min_level' => $q->min_level, 'is_required' => (bool) $q->is_required,
                 ])->values(),
+                'qualified_employees' => $this->internalCandidates($m),
             ],
             'courses' => [
                 'id' => $m->id,
@@ -241,6 +261,87 @@ class IntegrationHubController extends Controller
                 'recognized_at' => self::instant($m->recognized_at ?? $m->approved_at),
             ],
         };
+    }
+
+    /** Active employees who meet every required qualification, best fit first (flow 3). */
+    private function internalCandidates(JobPosition $position): array
+    {
+        $employees = Employee::with('user:id,name')->where('status', 'active')->get();
+        $scores = app(PositionFitService::class)->forEmployees($position, $employees);
+
+        return $employees
+            ->filter(fn ($e) => $scores[$e->id]['required_met'] === $scores[$e->id]['required_total'])
+            ->map(fn ($e) => [
+                'employee_code' => $e->employee_code,
+                'name' => $e->user?->name,
+                'fit_percent' => $scores[$e->id]['fit_percent'],
+                'manual_checks' => $scores[$e->id]['manual_checks'],
+            ])
+            ->sortByDesc('fit_percent')->take(10)->values()->all();
+    }
+
+    /** One employee's development record for HR1's self-service (flow 6). */
+    private function development(string $code): array
+    {
+        $employee = Employee::with('user:id,name')->where('employee_code', $code)->first();
+        abort_if($employee === null, 404, "Unknown employee_code '{$code}'.");
+
+        $attendance = Attendance::with('session.training:id,title')->where('employee_id', $employee->id)->get();
+
+        return [
+            'employee_code' => $employee->employee_code,
+            'name' => $employee->user?->name,
+            'goals' => Goal::where('employee_id', $employee->id)->orderBy('due_date')->get()->map(fn ($g) => [
+                'title' => $g->title, 'status' => $g->status, 'due_date' => self::date($g->due_date),
+            ])->values(),
+            'courses' => Enrollment::with('course:id,title')->where('employee_id', $employee->id)->get()->map(fn ($e) => [
+                'title' => $e->course?->title, 'status' => $e->status,
+                'completed_at' => self::instant($e->completed_at), 'certificate' => $e->certificate_granted_at !== null,
+            ])->values(),
+            'trainings' => $attendance->groupBy(fn ($a) => $a->session?->training?->title ?? 'Training')->map(fn ($rows, $title) => [
+                'title' => $title,
+                'attended_sessions' => $rows->whereIn('status', ['present', 'late'])->count(),
+                'certificate' => $rows->contains(fn ($a) => $a->certificate_granted_at !== null),
+            ])->values(),
+            'competencies' => EmployeeCompetency::with('competency:id,name')->where('employee_id', $employee->id)->get()->map(fn ($c) => [
+                'name' => $c->competency?->name, 'level' => $c->proficiency_level,
+            ])->values(),
+            'recognition' => [
+                'total_points' => (int) Point::where('employee_id', $employee->id)->sum('points'),
+                'badges' => Recognition::with('badge:id,name')->where('to_employee_id', $employee->id)->where('status', 'approved')
+                    ->get()->pluck('badge.name')->filter()->unique()->values(),
+            ],
+        ];
+    }
+
+    /** HR3's figures for HR4's analytics dashboard over [from, to], office dates (flow 19). */
+    private function analytics(Request $request): array
+    {
+        $tz = config('app.business_timezone', 'Asia/Manila');
+        $from = Carbon::parse($request->input('from', now($tz)->startOfMonth()->toDateString()), $tz)->startOfDay()->utc();
+        $to = Carbon::parse($request->input('to', now($tz)->toDateString()), $tz)->endOfDay()->utc();
+        $range = [$from, $to];
+
+        $reviews = PerformanceReview::where('status', 'completed')->whereBetween('updated_at', $range);
+        $sessions = TrainingSession::whereBetween('start_time', $range)
+            ->withCount(['attendances as attended' => fn ($q) => $q->whereIn('status', ['present', 'late'])])->get();
+
+        return [
+            'from' => $from->copy()->timezone($tz)->toDateString(),
+            'to' => $to->copy()->timezone($tz)->toDateString(),
+            'headcount' => Employee::where('status', 'active')->count(),
+            'reviews_completed' => (clone $reviews)->count(),
+            'average_review_score' => round((float) (clone $reviews)->avg('overall_score'), 2),
+            'training_sessions' => $sessions->count(),
+            'trainings_completed' => $sessions->where('status', 'completed')->count(),
+            'training_hours' => round($sessions->sum(fn ($s) => $s->attended * ($s->start_time && $s->end_time ? max(0, $s->start_time->diffInMinutes($s->end_time)) : 0) / 60), 1),
+            'courses_completed' => Enrollment::whereBetween('completed_at', $range)->count(),
+            'certificates_granted' => Enrollment::whereBetween('certificate_granted_at', $range)->count()
+                + Attendance::whereBetween('certificate_granted_at', $range)->count(),
+            'critical_positions' => SuccessionPosition::where('is_critical', true)->count(),
+            'positions_with_ready_successor' => SuccessionPosition::whereHas('successors', fn ($q) => $q->where('readiness_level', 'ready'))->count(),
+            'recognitions' => Recognition::where('status', 'approved')->whereBetween('approved_at', $range)->count(),
+        ];
     }
 
     private static function date($value): ?string

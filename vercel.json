@@ -1,5 +1,7 @@
 {
-  "regions": ["sin1"],
+  "regions": [
+    "sin1"
+  ],
   "services": {
     "frontend": {
       "root": "frontend",
@@ -34,6 +36,12 @@
         "type": "service",
         "service": "frontend"
       }
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/integrations/gateway/cron",
+      "schedule": "0 18 * * *"
     }
   ]
 }

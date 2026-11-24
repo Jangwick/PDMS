@@ -1,0 +1,216 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AuditLog;
+use App\Models\Department;
+use App\Models\Employee;
+use App\Models\JobPosition;
+use App\Models\User;
+use App\Models\WorkforceRecord;
+use App\Services\GatewaySync;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class GatewayIntegrationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const GW = 'https://gw.test/api/v1';
+    private const DEPT = '11111111-aaaa-4bbb-8ccc-000000000001';
+    private const POS = '22222222-aaaa-4bbb-8ccc-000000000002';
+    private const EMP = '33333333-aaaa-4bbb-8ccc-000000000003';
+    private const LEFT = '33333333-aaaa-4bbb-8ccc-000000000004';
+
+    private User $admin;
+    private array $employees;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        foreach (['Admin', 'Employee'] as $role) {
+            Role::create(['name' => $role, 'guard_name' => 'web']);
+        }
+        $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@pdms.ph', 'password' => bcrypt('password')]);
+        $this->admin->assignRole('Admin');
+
+        config([
+            'services.gateway.url' => self::GW,
+            'services.gateway.email' => 'pdms.service@archonnell.com',
+            'services.gateway.password' => 'service-test-password',
+            'services.gateway.cron_secret' => 'cron-test-secret',
+            'app.login_otp' => 'off',
+        ]);
+
+        $this->employees = [
+            ['id' => self::EMP, 'employee_no' => 'EMP-0007', 'first_name' => 'Ana', 'last_name' => 'Lim', 'email' => 'Ana.Lim@archonnell.com',
+                'department_id' => self::DEPT, 'position_id' => self::POS, 'employment_status' => 'Regular', 'hire_date' => '2025-03-01'],
+            ['id' => self::LEFT, 'employee_no' => 'EMP-0008', 'first_name' => 'Ben', 'last_name' => 'Cruz', 'email' => 'ben.cruz@archonnell.com',
+                'department_id' => self::DEPT, 'position_id' => self::POS, 'employment_status' => 'Resigned'],
+        ];
+        // One router read at request time, so a test can change $employees or $override mid-way.
+        Http::fake(fn (HttpRequest $r) => $this->gateway($r));
+    }
+
+    /** @var array<string, mixed> path => response that replaces the default */
+    private array $override = [];
+
+    private function gateway(HttpRequest $r)
+    {
+        $path = substr((string) parse_url($r->url(), PHP_URL_PATH), strlen('/api/v1'));
+
+        return $this->override[$path] ?? match ($path) {
+            '/auth/login' => $r['password'] === 'wrong'
+                ? Http::response(['success' => false], 401)
+                : Http::response(['success' => true, 'data' => ['token' => 'jwt-for-'.$r['email'], 'user' => ['email' => $r['email']]]]),
+            '/auth/me' => Http::response(['success' => true, 'data' => [
+                'email' => 'ana.lim@archonnell.com',
+                'employee' => ['id' => $r->hasHeader('Authorization', 'Bearer jwt-for-ana.lim@archonnell.com') ? self::EMP : 'someone-else'],
+            ]]),
+            '/hrms/departments' => Http::response(['success' => true, 'data' => [
+                ['id' => self::DEPT, 'code' => 'TECH', 'name' => 'Technology & Systems', 'description' => 'IT', 'employee_count' => 2],
+            ]]),
+            '/hrms/positions' => Http::response(['success' => true, 'data' => [
+                ['id' => self::POS, 'department_id' => self::DEPT, 'title' => 'Full Stack Engineer', 'salary_grade' => 'P3'],
+            ]]),
+            '/hrms/employees' => Http::response(['success' => true, 'data' => $this->employees]),
+            '/wfm/timesheets' => Http::response(['success' => true, 'data' => [
+                ['id' => 'ts-1', 'employee_id' => self::EMP, 'cutoff_start' => '2026-11-01', 'cutoff_end' => '2026-11-15',
+                    'days_worked' => 10, 'absences' => 1, 'late_minutes' => 25, 'late_count' => 2, 'overtime_minutes' => 90],
+            ]]),
+            '/hrms/jobs' => Http::response(['success' => true, 'data' => ['id' => 'job-77']], 201),
+            default => Http::response(['success' => false], 404),
+        };
+    }
+
+    public function test_sync_creates_links_and_is_idempotent(): void
+    {
+        $this->actingAs($this->admin)->postJson('/api/integrations/gateway/sync')->assertOk()
+            ->assertJsonPath('results.departments.created', 1)
+            ->assertJsonPath('results.positions.created', 1)
+            ->assertJsonPath('results.employees.created', 1)
+            ->assertJsonPath('results.employees.skipped', 1)   // already resigned, never created
+            ->assertJsonPath('results.timesheets.created', 1);
+
+        $employee = Employee::where('gateway_id', self::EMP)->with('user')->sole();
+        $this->assertSame(['EMP-0007', 'ana.lim@archonnell.com', 'Ana Lim', '2025-03-01'],
+            [$employee->employee_code, $employee->user->email, $employee->user->name, $employee->hire_date->toDateString()]);
+        $this->assertTrue($employee->user->hasRole('Employee'));
+        $this->assertSame('TECH', $employee->department->code);
+        $this->assertStringStartsWith('GW-', $employee->jobPosition->code);
+
+        $record = WorkforceRecord::sole();
+        $this->assertSame([11, 10, 1, 25, 1.5, 'hr2_api'], [$record->scheduled_days, $record->days_present, $record->days_absent,
+            $record->total_late_minutes, (float) $record->overtime_hours, $record->source]);
+
+        app(GatewaySync::class)->run($this->admin);
+        $this->assertSame(1, Department::where('code', 'TECH')->count());
+        $this->assertSame(1, JobPosition::where('gateway_id', self::POS)->count());
+        $this->assertSame(1, Employee::where('gateway_id', self::EMP)->count());
+        $this->assertSame(1, WorkforceRecord::count());
+        Http::assertSentCount(9); // one service login (then cached) + 2 runs x 4 lists
+    }
+
+    public function test_sync_matches_existing_rows_and_archives_a_separation(): void
+    {
+        $department = Department::create(['name' => 'Tech', 'code' => 'tech']);
+        $position = JobPosition::create(['department_id' => $department->id, 'title' => 'full stack engineer', 'code' => 'FSE-001']);
+        $user = User::create(['name' => 'Ana', 'email' => 'ana.lim@archonnell.com', 'password' => bcrypt('Local-Pass-123!')]);
+        $user->assignRole('Employee');
+        $employee = Employee::create(['user_id' => $user->id, 'department_id' => $department->id, 'job_position_id' => $position->id,
+            'employee_code' => 'EMP001', 'hire_date' => '2024-01-01', 'status' => 'active']);
+
+        app(GatewaySync::class)->run($this->admin);
+
+        $this->assertSame(self::DEPT, $department->fresh()->gateway_id);
+        $this->assertSame('FSE-001', $position->fresh()->code);          // PDMS keeps its own code
+        $this->assertSame(self::EMP, $employee->fresh()->gateway_id);
+        $this->assertSame('EMP001', $employee->fresh()->employee_code);
+
+        $this->employees[0]['employment_status'] = 'Terminated';
+        app(GatewaySync::class)->run($this->admin);
+
+        $employee = Employee::withArchived()->find($employee->id);
+        $this->assertTrue($employee->isArchived());
+        $this->assertSame('terminated', $employee->status);
+    }
+
+    public function test_one_failing_endpoint_does_not_stop_the_rest(): void
+    {
+        $this->override['/wfm/timesheets'] = Http::response(['success' => false, 'error' => ['message' => 'Forbidden']], 403);
+
+        $results = app(GatewaySync::class)->run($this->admin);
+
+        $this->assertSame(1, $results['employees']['created']);
+        $this->assertStringContainsString('403', $results['timesheets']['failed']);
+        $this->assertSame('failure', AuditLog::where('action', 'gateway_sync')->sole()->status);
+    }
+
+    public function test_a_synced_employee_signs_in_with_the_gateway_password(): void
+    {
+        app(GatewaySync::class)->run($this->admin);
+
+        $this->postJson('/api/login', ['email' => 'ana.lim@archonnell.com', 'password' => 'her-gateway-password'])
+            ->assertOk()->assertJsonStructure(['token']);
+        $this->postJson('/api/login', ['email' => 'ana.lim@archonnell.com', 'password' => 'wrong'])->assertUnauthorized();
+    }
+
+    public function test_gateway_sign_in_needs_the_profile_to_be_linked_to_that_employee(): void
+    {
+        // A gateway customer account registered with an employee's email is not that employee.
+        $this->override['/auth/me'] = Http::response(['success' => true, 'data' => ['email' => 'ana.lim@archonnell.com', 'employee' => null]]);
+        app(GatewaySync::class)->run($this->admin);
+        $this->postJson('/api/login', ['email' => 'ana.lim@archonnell.com', 'password' => 'anything'])->assertUnauthorized();
+
+        // Accounts the sync did not link never use the gateway at all.
+        $this->postJson('/api/login', ['email' => 'admin@pdms.ph', 'password' => 'not-the-pdms-password'])->assertUnauthorized();
+        Http::assertNotSent(fn (HttpRequest $r) => $r->url() === self::GW.'/auth/login' && $r['email'] === 'admin@pdms.ph');
+    }
+
+    public function test_post_a_vacancy_to_hr1_careers_once(): void
+    {
+        app(GatewaySync::class)->run($this->admin);
+        $position = JobPosition::where('gateway_id', self::POS)->sole();
+        $position->update(['vacancies' => 2, 'education_requirement' => 'BS Computer Science']);
+
+        $this->actingAs($this->admin)->postJson("/api/job-positions/{$position->id}/post-to-hr1")->assertOk()
+            ->assertJsonPath('gateway_job_id', 'job-77');
+
+        Http::assertSent(fn (HttpRequest $r) => $r->url() === self::GW.'/hrms/jobs' && $r->method() === 'POST'
+            && $r['departmentId'] === self::DEPT && $r['positionId'] === self::POS && str_contains($r['requirements'], 'BS Computer Science'));
+
+        $this->actingAs($this->admin)->postJson("/api/job-positions/{$position->id}/post-to-hr1")->assertStatus(409);
+    }
+
+    public function test_only_linked_vacant_positions_can_be_posted_and_only_by_an_admin(): void
+    {
+        $department = Department::create(['name' => 'Ops', 'code' => 'OPS']);
+        $position = JobPosition::create(['department_id' => $department->id, 'title' => 'Operator', 'code' => 'OP-1', 'vacancies' => 1]);
+
+        $this->actingAs($this->admin)->postJson("/api/job-positions/{$position->id}/post-to-hr1")
+            ->assertUnprocessable()->assertJsonPath('message', 'This position is not linked to HR1 yet. Run the gateway sync first.');
+
+        $employee = User::create(['name' => 'E', 'email' => 'e@pdms.ph', 'password' => bcrypt('x')]);
+        $employee->assignRole('Employee');
+        $this->actingAs($employee)->postJson("/api/job-positions/{$position->id}/post-to-hr1")->assertForbidden();
+        $this->actingAs($employee)->postJson('/api/integrations/gateway/sync')->assertForbidden();
+    }
+
+    public function test_cron_needs_the_secret_and_status_reports_the_last_sync(): void
+    {
+        $this->getJson('/api/integrations/gateway/cron')->assertUnauthorized();
+        $this->withToken('nope')->getJson('/api/integrations/gateway/cron')->assertUnauthorized();
+        $this->withToken('cron-test-secret')->getJson('/api/integrations/gateway/cron')->assertOk()
+            ->assertJsonPath('results.employees.created', 1);
+
+        $this->actingAs($this->admin)->getJson('/api/integrations/gateway')->assertOk()
+            ->assertJsonPath('configured', true)
+            ->assertJsonPath('nightly', true)
+            ->assertJsonPath('linked.employees', 1)
+            ->assertJsonPath('last_sync.status', 'success');
+    }
+}

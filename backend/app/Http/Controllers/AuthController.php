@@ -11,6 +11,7 @@ use App\Models\AuditLog;
 use App\Models\LoginChallenge;
 use App\Models\LoginLockout;
 use App\Models\User;
+use App\Services\GatewayClient;
 use App\Support\AuditContext;
 use App\Support\PasswordPolicy;
 use Illuminate\Http\Request;
@@ -45,7 +46,7 @@ class AuthController extends Controller
             ->with(['roles.permissions', 'permissions'])
             ->first();
 
-        if (! $user || ! Hash::check($validated['password'], $user->password)) {
+        if (! $user || (! Hash::check($validated['password'], $user->password) && ! $this->gatewayAccepts($user, $validated['password']))) {
             $this->logAuthEvent(null, 'failed_login', 'failure', 'Invalid credentials for '.$validated['email'], [
                 'email' => $validated['email'],
             ]);
@@ -148,6 +149,27 @@ class AuthController extends Controller
      * Count a failed sign-in attempt for this email and answer it: the usual refusal, with a warning
      * on the last free attempt, or the lock this attempt has just caused.
      */
+    /**
+     * Gateway sign-in (SSO) for employees synced from HR1: their password lives in
+     * the central gateway. Only an account the sync linked qualifies, and only when
+     * the gateway profile is linked to that same HR1 employee. Anyone can register
+     * a customer account on the gateway with any email, so an email match alone
+     * must never sign someone in.
+     */
+    private function gatewayAccepts(User $user, string $password): bool
+    {
+        $gatewayEmployeeId = $user->employee()->withArchived()->value('gateway_id');
+        $gateway = app(GatewayClient::class);
+
+        if (! $gatewayEmployeeId || ! $gateway->configured()) {
+            return false;
+        }
+
+        $profile = $gateway->profileFor($user->email, $password);
+
+        return $profile !== null && in_array($gatewayEmployeeId, GatewayClient::linkedEmployeeIds($profile), true);
+    }
+
     private function failedAttempt(string $email, string $message, int $status)
     {
         $lockout = LoginLockout::recordFailure($email);

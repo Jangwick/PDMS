@@ -396,6 +396,7 @@ export default function Login() {
                   ></i>
                 </button>
               </div>
+              <p className="mt-1.5 text-xs text-slate-500">Employees added from HR1 sign in with their Archon Nell (HRMS) password.</p>
             </div>
 
             <button

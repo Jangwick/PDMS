@@ -17,6 +17,7 @@ const baseNavItems = [
   // Admin-only: the model accuracy page sits next to Reports, filtered out
   // below for everyone else.
   { name: 'AI Models', path: '/ai-models', icon: 'fa-brain', adminOnly: true },
+  { name: 'Integrations', path: '/integrations', icon: 'fa-plug', adminOnly: true },
   // Not part of the module flow above, so it sits after it with Audit Logs.
   { name: 'Employees', path: '/employees', icon: 'fa-users' },
 ]

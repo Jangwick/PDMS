@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import Modal from '../ui/Modal'
+import ConfirmDialog from '../ui/ConfirmDialog'
 import PositionQualifications from './PositionQualifications'
 import QualifiedEmployees from './QualifiedEmployees'
 import PositionDetailsForm from './PositionDetailsForm'
@@ -26,6 +27,7 @@ export default function VacanciesPanel({ canManage, onNotice }) {
   const [detailsTarget, setDetailsTarget] = useState(null)
   const [detailsForm, setDetailsForm] = useState(initialPositionDetailsForm)
   const [detailsError, setDetailsError] = useState('')
+  const [postTarget, setPostTarget] = useState(null)
 
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['vacancies', 'positions'],
@@ -61,6 +63,16 @@ export default function VacanciesPanel({ canManage, onNotice }) {
       onNotice?.('Position details saved.')
     },
     onError: (err) => setDetailsError(apiError(err, 'Failed to save the position details.')),
+  })
+
+  // Flow 3: an Admin publishes a vacancy as a job opening on HR1's careers page (central gateway).
+  const postToHr1 = useMutation({
+    mutationFn: (id) => api.post(`/job-positions/${id}/post-to-hr1`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['vacancies'] })
+      onNotice?.('Posted to the HR1 careers page.')
+    },
+    onError: (err) => onNotice?.(apiError(err, 'Could not post to HR1.'), 'error'),
   })
 
   const toggle = (id) => {
@@ -179,6 +191,25 @@ export default function VacanciesPanel({ canManage, onNotice }) {
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1">
+                      {position.gateway_job_posted_at ? (
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700"
+                          title="Posted as a job opening on HR1's careers page"
+                        >
+                          <i className="fa-solid fa-circle-check" aria-hidden="true" />
+                          On HR1 since {new Date(position.gateway_job_posted_at).toLocaleDateString()}
+                        </span>
+                      ) : canManage && (
+                        <button
+                          type="button"
+                          onClick={() => setPostTarget(position)}
+                          disabled={postToHr1.isPending}
+                          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                        >
+                          <i className="fa-solid fa-bullhorn" aria-hidden="true" />
+                          Post to HR1
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => toggle(position.id)}
@@ -226,6 +257,16 @@ export default function VacanciesPanel({ canManage, onNotice }) {
           onCancel={closeDetails}
         />
       </Modal>
+
+      <ConfirmDialog
+        isOpen={!!postTarget}
+        onClose={() => setPostTarget(null)}
+        onConfirm={() => postToHr1.mutate(postTarget.id)}
+        title="Post to HR1 careers"
+        message={`Publish "${postTarget?.title || ''}" as an open job on HR1's public careers page? Its title, department and requirements are sent to the central gateway.`}
+        confirmLabel="Post job"
+        variant="primary"
+      />
 
       <WorkforceImport isOpen={importOpen} onClose={() => setImportOpen(false)} onNotice={onNotice} />
     </section>

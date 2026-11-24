@@ -19,6 +19,7 @@ use App\Http\Controllers\ExamController;
 use App\Http\Controllers\ExamQuestionController;
 use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\GoalController;
+use App\Http\Controllers\GatewayController;
 use App\Http\Controllers\IntegrationHubController;
 use App\Http\Controllers\IntegrationIngestController;
 use App\Http\Controllers\JobPositionController;
@@ -77,6 +78,8 @@ Route::post('/integrations/hr2/workforce-records', [IntegrationIngestController:
 Route::middleware(['throttle:120,1', 'audit.log'])->group(function () {
     Route::post('/integrations/receive', [IntegrationHubController::class, 'receive']);
     Route::get('/integrations/send', [IntegrationHubController::class, 'send']);
+    // Nightly gateway sync from Vercel Cron (Bearer CRON_SECRET), see vercel.json.
+    Route::get('/integrations/gateway/cron', [GatewayController::class, 'cron']);
 });
 
 Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
@@ -121,6 +124,11 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     Route::get('/job-positions', [JobPositionController::class, 'index'])->middleware('cache.api:120');
     // Literal 'vacant' must register ahead of the apiResource {job_position} show binding below.
     Route::get('/job-positions/vacant', [JobPositionController::class, 'vacant']);
+    Route::post('/job-positions/{jobPosition}/post-to-hr1', [GatewayController::class, 'postVacancy']);
+
+    // Central gateway (HRMS/WFM sync). Admin-gated in the controller.
+    Route::get('/integrations/gateway', [GatewayController::class, 'status']);
+    Route::post('/integrations/gateway/sync', [GatewayController::class, 'sync']);
     Route::post('/job-positions/{id}/archive', [JobPositionController::class, 'archive']);
     Route::post('/job-positions/{id}/restore', [JobPositionController::class, 'restore']);
     Route::apiResource('job-positions', JobPositionController::class)->except(['index', 'destroy']);

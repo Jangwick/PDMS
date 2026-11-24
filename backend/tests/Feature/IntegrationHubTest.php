@@ -132,7 +132,7 @@ class IntegrationHubTest extends TestCase
             'performance-results' => 'overall_score',
             'recognition-awards' => 'points',
         ];
-        $this->assertSame(IntegrationHubController::SEND_TYPES, array_keys($expected));
+        $this->assertSame(array_values(array_diff(IntegrationHubController::SEND_TYPES, ['development', 'analytics-summary'])), array_keys($expected));
 
         foreach ($expected as $type => $field) {
             $response = $this->withToken($this->key)->getJson("/api/integrations/send?type={$type}&per_page=5")->assertOk();
@@ -140,6 +140,26 @@ class IntegrationHubTest extends TestCase
             $this->assertArrayHasKey($field, $response->json('data.0'), $type);
             $this->assertSame(5, $response->json('meta.per_page'));
         }
+    }
+
+    public function test_send_one_record_types_and_internal_candidates(): void
+    {
+        $code = Employee::first()->employee_code;
+
+        $this->withToken($this->key)->getJson("/api/integrations/send?type=development&employee_code={$code}")->assertOk()
+            ->assertJsonPath('data.employee_code', $code)
+            ->assertJsonStructure(['data' => ['goals', 'courses', 'trainings', 'competencies', 'recognition' => ['total_points', 'badges']]]);
+        $this->withToken($this->key)->getJson('/api/integrations/send?type=development')->assertUnprocessable()->assertJsonValidationErrors('employee_code');
+        $this->withToken($this->key)->getJson('/api/integrations/send?type=development&employee_code=NOPE')->assertNotFound();
+
+        $this->withToken($this->key)->getJson('/api/integrations/send?type=analytics-summary&from=2020-01-01&to=2030-12-31')->assertOk()
+            ->assertJsonPath('data.from', '2020-01-01')
+            ->assertJsonStructure(['data' => ['headcount', 'reviews_completed', 'average_review_score', 'training_hours',
+                'courses_completed', 'certificates_granted', 'critical_positions', 'positions_with_ready_successor', 'recognitions']]);
+        $this->assertGreaterThan(0, $this->withToken($this->key)->getJson('/api/integrations/send?type=analytics-summary&from=2020-01-01&to=2030-12-31')->json('data.headcount'));
+
+        $vacancy = $this->withToken($this->key)->getJson('/api/integrations/send?type=vacancies')->json('data.0');
+        $this->assertIsArray($vacancy['qualified_employees']);
     }
 
     public function test_send_rejects_an_unknown_type_and_names_the_known_ones(): void
