@@ -11,6 +11,7 @@ use App\Models\WorkforceRecord;
 use App\Services\GatewaySync;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -220,6 +221,29 @@ class GatewayIntegrationTest extends TestCase
         $this->assertStringContainsString('answered 401 Invalid email or password.', $failed);
         $this->assertStringContainsString('starts or ends with a space or quote', $failed);
         $this->assertStringNotContainsString('service-test-password', $failed);
+    }
+
+    public function test_a_username_instead_of_an_email_is_named_before_calling_the_gateway(): void
+    {
+        config(['services.gateway.email' => 'Johnny5609']);
+
+        $failed = app(GatewaySync::class)->run($this->admin)['departments']['failed'];
+
+        $this->assertStringContainsString('PDMS_GATEWAY_EMAIL is not an email address (it has no @, so it looks like a username: Jo********)', $failed);
+        Http::assertNotSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/auth/login'));
+    }
+
+    public function test_quotes_around_the_stored_email_are_dropped_and_gateway_issues_are_shown(): void
+    {
+        config(['services.gateway.email' => ' "pdms.service@archonnell.com" ']);
+        $this->assertSame(1, app(GatewaySync::class)->run($this->admin)['departments']['created']);
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/auth/login') && $r['email'] === 'pdms.service@archonnell.com');
+
+        Cache::forget('gateway:token');
+        $this->override['/auth/login'] = fn () => Http::response(['success' => false, 'error' => ['code' => 'VALIDATION_ERROR',
+            'message' => 'Invalid request data provided.', 'issues' => [['field' => 'email', 'message' => 'Invalid email address']]]], 400);
+        $failed = app(GatewaySync::class)->run($this->admin)['departments']['failed'];
+        $this->assertStringContainsString('answered 400 Invalid request data provided (email: Invalid email address)', $failed);
     }
 
     public function test_a_login_without_a_token_lists_what_came_back(): void

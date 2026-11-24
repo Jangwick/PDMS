@@ -127,7 +127,14 @@ class GatewayClient
         }
 
         $password = (string) config('services.gateway.password');
-        $token = $this->login(trim((string) config('services.gateway.email')), $password);
+        // The gateway rejects anything but a plain address (400 "Invalid email address"),
+        // so quotes or spaces pasted around the value are dropped first.
+        $email = trim((string) config('services.gateway.email'), " \t\n\r\0\x0B\"'");
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('PDMS_GATEWAY_EMAIL is not an email address ('.self::describe($email).'). Set it to the email the gateway account signs in with, e.g. name@archonnell.com.');
+        }
+
+        $token = $this->login($email, $password);
         if ($token === null) {
             // Says why, never what: the status and message the gateway gave, and whether the
             // stored password has the stray spaces or quotes a copy-paste often leaves.
@@ -150,7 +157,10 @@ class GatewayClient
 
         if (! $response->successful()) {
             $message = data_get($body, 'error.message') ?? data_get($body, 'message') ?? data_get($body, 'error') ?? $response->reason();
-            $this->lastLoginError = "it answered {$response->status()} ".(is_string($message) ? $message : json_encode($message));
+            $issues = collect((array) data_get($body, 'error.issues', []))
+                ->map(fn ($issue) => data_get($issue, 'field').': '.data_get($issue, 'message'))->implode('; ');
+            $this->lastLoginError = "it answered {$response->status()} ".rtrim(is_string($message) ? $message : json_encode($message), '.')
+                .($issues !== '' ? " ({$issues})" : '');
 
             return null;
         }
@@ -175,6 +185,20 @@ class GatewayClient
             .implode(', ', array_keys(Arr::dot($body))).'; cookies: '.(implode(', ', $cookies) ?: 'none').')';
 
         return null;
+    }
+
+    /** What is wrong with a stored email, shown masked to the Admin (j***@gmail.com). */
+    private static function describe(string $value): string
+    {
+        if ($value === '') {
+            return 'it is empty';
+        }
+        if (! str_contains($value, '@')) {
+            return 'it has no @, so it looks like a username: '.mb_substr($value, 0, 2).str_repeat('*', max(0, mb_strlen($value) - 2));
+        }
+        [$local, $domain] = explode('@', $value, 2);
+
+        return 'it reads '.mb_substr($local, 0, 1).'***@'.$domain.(preg_match('/\s/', $value) ? ', with a space inside' : '');
     }
 
     /** Cache lifetime from the JWT's exp claim, a minute early; 30 minutes when it has none. */
