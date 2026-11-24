@@ -69,6 +69,8 @@ class GatewaySync
                     }
                 }
                 $result['received'] = count($rows);
+                // Field names only (no values) of the first row, to check the mapping against what the gateway really sends.
+                $result['fields'] = array_keys(\Illuminate\Support\Arr::dot((array) ($rows[0] ?? [])));
             } catch (Throwable $e) {
                 $result['failed'] = $e->getMessage();
             }
