@@ -107,9 +107,9 @@ updates it; a stored type is kept once per batch sent.
 
 ```json
 { "type": "employees",
-  "data": [ { "employee_code": "EMP001", "name": "Juan Dela Cruz", "email": "employee.one@pdms.ph", "department_code": "OPS",
-              "job_position_code": "POP-001", "job_title": "Production Operator", "status": "active", "hire_date": "2024-01-15" } ],
-  "meta": { "page": 1, "per_page": 50, "total": 10, "last_page": 1 } }
+  "data": [ { "employee_code": "EMP012", "name": "Mark Cruz", "email": "mark.cruz@archonnellincorporated.com", "department_code": "ENG",
+              "job_position_code": "PS-001", "job_title": "Production Supervisor", "status": "active", "hire_date": "2024-01-15" } ],
+  "meta": { "page": 1, "per_page": 50, "total": 28, "last_page": 1 } }
 ```
 
 `per_page` is at most 100. Ask for the next `page` until it reaches `meta.last_page`. An unknown `type` answers `422`
