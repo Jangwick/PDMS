@@ -188,13 +188,17 @@ class GatewaySync
                 'status' => $separated ? 'terminated' : null,
             ]))->save();
 
+            // HR1 may rename or re-address a plain Employee account and archive it on separation.
+            // Admin and Trainer accounts are only linked: a record in another system must never
+            // change their sign-in email or deactivate them; that stays a PDMS Admin's decision.
             $user = $employee->user()->withArchived()->first();
-            if ($user) {
+            $privileged = $user && $user->getRoleNames()->diff(['Employee'])->isNotEmpty();
+            if ($user && ! $privileged) {
                 $emailFree = ! User::withArchived()->whereRaw('lower(email) = ?', [$email])->where('id', '!=', $user->id)->exists();
                 $user->forceFill(array_filter(['name' => $name ?: null, 'email' => $emailFree ? $email : null]))->save();
             }
 
-            if ($separated && ! $employee->isArchived() && $by) {
+            if ($separated && ! $privileged && ! $employee->isArchived() && $by) {
                 $employee->archive($by, 'Separated in HR1 (gateway sync)');
 
                 return 'archived';

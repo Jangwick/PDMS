@@ -151,23 +151,24 @@ class AuthController extends Controller
      */
     /**
      * Gateway sign-in (SSO) for employees synced from HR1: their password lives in
-     * the central gateway. Only an account the sync linked qualifies, and only when
-     * the gateway profile is linked to that same HR1 employee. Anyone can register
-     * a customer account on the gateway with any email, so an email match alone
-     * must never sign someone in.
+     * the central gateway. Only a plain Employee account the sync linked qualifies,
+     * and only when the gateway profile is that same HR1 employee. Anyone can
+     * register a customer account on the gateway with any email, so an email match
+     * alone must never sign someone in; Admin and Trainer accounts always use their
+     * PDMS password.
      */
     private function gatewayAccepts(User $user, string $password): bool
     {
         $gatewayEmployeeId = $user->employee()->withArchived()->value('gateway_id');
         $gateway = app(GatewayClient::class);
 
-        if (! $gatewayEmployeeId || ! $gateway->configured()) {
+        if (! $gatewayEmployeeId || ! $gateway->configured() || $user->getRoleNames()->diff(['Employee'])->isNotEmpty()) {
             return false;
         }
 
         $profile = $gateway->profileFor($user->email, $password);
 
-        return $profile !== null && in_array($gatewayEmployeeId, GatewayClient::linkedEmployeeIds($profile), true);
+        return $profile !== null && GatewayClient::profileIsEmployee($profile, $user->email, $gatewayEmployeeId);
     }
 
     private function failedAttempt(string $email, string $message, int $status)

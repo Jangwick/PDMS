@@ -74,14 +74,26 @@ class GatewayClient
         }
     }
 
-    /** Every value in the profile stored under an employee id key (employee_id, employeeId, employee.id, linked_employee.id). */
-    public static function linkedEmployeeIds(array $profile): array
+    /**
+     * True only when the /auth/me profile is the account of that HR1 employee:
+     * its email is the PDMS email and its linked employee id, read from the
+     * fields the gateway sets for employee accounts only, is that employee.
+     */
+    public static function profileIsEmployee(array $profile, string $email, string $gatewayEmployeeId): bool
     {
-        return collect(Arr::dot($profile))
-            ->filter(fn ($value, $key) => is_scalar($value) && preg_match('/(^|\.)[a-z_]*employee[a-z_]*(\.id|_?id)$/i', $key))
-            ->map(fn ($value) => (string) $value)
-            ->values()
-            ->all();
+        $profileEmail = data_get($profile, 'data.email') ?? data_get($profile, 'data.user.email') ?? data_get($profile, 'email');
+        if (! is_string($profileEmail) || strcasecmp($profileEmail, $email) !== 0) {
+            return false;
+        }
+
+        foreach (['data.employee.id', 'data.employee_id', 'data.employeeId', 'data.user.employee_id', 'data.user.employeeId', 'employee.id', 'employee_id'] as $key) {
+            $value = data_get($profile, $key);
+            if (is_scalar($value) && (string) $value !== '') {
+                return hash_equals($gatewayEmployeeId, (string) $value);
+            }
+        }
+
+        return false;
     }
 
     private function call(string $method, string $path, array $data, bool $retried = false): Response

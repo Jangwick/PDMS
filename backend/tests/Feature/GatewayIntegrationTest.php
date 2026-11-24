@@ -171,6 +171,41 @@ class GatewayIntegrationTest extends TestCase
         Http::assertNotSent(fn (HttpRequest $r) => $r->url() === self::GW.'/auth/login' && $r['email'] === 'admin@pdms.ph');
     }
 
+    public function test_a_profile_with_another_email_or_employee_id_is_refused(): void
+    {
+        app(GatewaySync::class)->run($this->admin);
+
+        $this->override['/auth/me'] = Http::response(['success' => true, 'data' => ['email' => 'someone@else.com', 'employee' => ['id' => self::EMP]]]);
+        $this->postJson('/api/login', ['email' => 'ana.lim@archonnell.com', 'password' => 'x'])->assertUnauthorized();
+
+        // An employee-looking id elsewhere in the profile does not count.
+        $this->override['/auth/me'] = Http::response(['success' => true, 'data' => ['email' => 'ana.lim@archonnell.com', 'employee' => null,
+            'preferences' => ['favorite_employee_id' => self::EMP]]]);
+        $this->postJson('/api/login', ['email' => 'ana.lim@archonnell.com', 'password' => 'x'])->assertUnauthorized();
+    }
+
+    public function test_hr1_never_signs_in_renames_or_archives_an_admin_account(): void
+    {
+        $department = Department::create(['name' => 'Tech', 'code' => 'TECH']);
+        $position = JobPosition::create(['department_id' => $department->id, 'title' => 'Full Stack Engineer', 'code' => 'FSE-1']);
+        $adminEmployee = Employee::create(['user_id' => $this->admin->id, 'department_id' => $department->id, 'job_position_id' => $position->id,
+            'employee_code' => 'ADM-1', 'hire_date' => '2020-01-01', 'status' => 'active']);
+        $this->employees[0]['email'] = 'admin@pdms.ph';           // an HR1 record that carries the PDMS admin's email
+        app(GatewaySync::class)->run($this->admin);
+        $this->assertSame(self::EMP, $adminEmployee->fresh()->gateway_id);
+
+        $this->postJson('/api/login', ['email' => 'admin@pdms.ph', 'password' => 'a-gateway-password'])->assertUnauthorized();
+        Http::assertNotSent(fn (HttpRequest $r) => $r->url() === self::GW.'/auth/login' && $r['email'] === 'admin@pdms.ph');
+
+        $this->employees[0]['email'] = 'attacker@example.com';
+        $this->employees[0]['employment_status'] = 'Terminated';
+        app(GatewaySync::class)->run($this->admin);
+
+        $this->assertSame('admin@pdms.ph', $this->admin->fresh()->email);
+        $this->assertFalse(Employee::withArchived()->find($adminEmployee->id)->isArchived());
+        $this->assertFalse($this->admin->fresh()->isArchived());
+    }
+
     public function test_post_a_vacancy_to_hr1_careers_once(): void
     {
         app(GatewaySync::class)->run($this->admin);
