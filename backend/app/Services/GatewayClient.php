@@ -126,9 +126,14 @@ class GatewayClient
             return $cached;
         }
 
-        $token = $this->login(config('services.gateway.email'), config('services.gateway.password'));
+        $password = (string) config('services.gateway.password');
+        $token = $this->login(trim((string) config('services.gateway.email')), $password);
         if ($token === null) {
-            throw new RuntimeException('The gateway refused the PDMS service account. Check PDMS_GATEWAY_EMAIL and PDMS_GATEWAY_PASSWORD.');
+            // Says why, never what: the status and message the gateway gave, and whether the
+            // stored password has the stray spaces or quotes a copy-paste often leaves.
+            $hint = preg_match('/^[\s"\']|[\s"\']$/', $password) ? ' The stored password starts or ends with a space or quote; re-enter it without them.' : '';
+
+            throw new RuntimeException('The gateway did not sign in the PDMS service account: '.$this->lastLoginError.'. Check PDMS_GATEWAY_EMAIL and PDMS_GATEWAY_PASSWORD.'.$hint);
         }
 
         Cache::put(self::TOKEN_KEY, $token, $this->secondsLeft($token));
@@ -136,20 +141,38 @@ class GatewayClient
         return $token;
     }
 
+    private string $lastLoginError = '';
+
     private function login(string $email, string $password): ?string
     {
         $response = $this->http()->post('/auth/login', ['email' => $email, 'password' => $password]);
+        $body = (array) $response->json();
 
         if (! $response->successful()) {
+            $message = data_get($body, 'error.message') ?? data_get($body, 'message') ?? data_get($body, 'error') ?? $response->reason();
+            $this->lastLoginError = "it answered {$response->status()} ".(is_string($message) ? $message : json_encode($message));
+
             return null;
         }
 
-        $body = $response->json();
-        foreach (['data.token', 'token', 'data.accessToken', 'accessToken', 'data.access_token', 'access_token'] as $key) {
+        foreach (['data.token', 'token', 'data.accessToken', 'accessToken', 'data.access_token', 'access_token', 'data.jwt', 'jwt', 'data.session.token', 'data.tokens.accessToken', 'data.tokens.access_token'] as $key) {
             if (is_string($token = data_get($body, $key)) && $token !== '') {
                 return $token;
             }
         }
+
+        // Some gateways set the JWT only as a cookie.
+        $cookies = [];
+        foreach ($response->headers()['Set-Cookie'] ?? $response->headers()['set-cookie'] ?? [] as $line) {
+            [$name, $value] = array_pad(explode('=', trim(explode(';', $line, 2)[0]), 2), 2, '');
+            $cookies[] = $name;
+            if (preg_match('/^(token|jwt|access_?token|auth_?token)$/i', $name) && $value !== '') {
+                return urldecode($value);
+            }
+        }
+
+        $this->lastLoginError = 'it accepted the sign-in but sent no token (response fields: '
+            .implode(', ', array_keys(Arr::dot($body))).'; cookies: '.(implode(', ', $cookies) ?: 'none').')';
 
         return null;
     }

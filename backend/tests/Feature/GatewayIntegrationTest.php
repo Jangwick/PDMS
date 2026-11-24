@@ -63,7 +63,11 @@ class GatewayIntegrationTest extends TestCase
     {
         $path = substr((string) parse_url($r->url(), PHP_URL_PATH), strlen('/api/v1'));
 
-        return $this->override[$path] ?? match ($path) {
+        if (isset($this->override[$path])) {
+            return is_callable($this->override[$path]) ? ($this->override[$path])($r) : $this->override[$path];
+        }
+
+        return match ($path) {
             '/auth/login' => $r['password'] === 'wrong'
                 ? Http::response(['success' => false], 401)
                 : Http::response(['success' => true, 'data' => ['token' => 'jwt-for-'.$r['email'], 'user' => ['email' => $r['email']]]]),
@@ -204,6 +208,38 @@ class GatewayIntegrationTest extends TestCase
         $this->assertSame('admin@pdms.ph', $this->admin->fresh()->email);
         $this->assertFalse(Employee::withArchived()->find($adminEmployee->id)->isArchived());
         $this->assertFalse($this->admin->fresh()->isArchived());
+    }
+
+    public function test_a_refused_service_login_says_why_without_the_password(): void
+    {
+        $this->override['/auth/login'] = fn () => Http::response(['success' => false, 'error' => ['code' => 'UNAUTHORIZED', 'message' => 'Invalid email or password.']], 401);
+        config(['services.gateway.password' => 'service-test-password ']);
+
+        $failed = app(GatewaySync::class)->run($this->admin)['departments']['failed'];
+
+        $this->assertStringContainsString('answered 401 Invalid email or password.', $failed);
+        $this->assertStringContainsString('starts or ends with a space or quote', $failed);
+        $this->assertStringNotContainsString('service-test-password', $failed);
+    }
+
+    public function test_a_login_without_a_token_lists_what_came_back(): void
+    {
+        $this->override['/auth/login'] = fn () => Http::response(['success' => true, 'data' => ['user' => ['id' => 9, 'role' => 'Admin']]]);
+
+        $failed = app(GatewaySync::class)->run($this->admin)['departments']['failed'];
+
+        $this->assertStringContainsString('sent no token (response fields: success, data.user.id, data.user.role; cookies: none)', $failed);
+    }
+
+    public function test_a_token_sent_as_a_cookie_is_used(): void
+    {
+        $this->override['/auth/login'] = fn () => Http::response(['success' => true, 'data' => ['user' => ['id' => 9]]], 200,
+            ['Set-Cookie' => 'token=cookie-jwt; Path=/; HttpOnly; Secure']);
+
+        $results = app(GatewaySync::class)->run($this->admin);
+
+        $this->assertSame(1, $results['departments']['created']);
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/hrms/departments?page=1&limit=500') && $r->hasHeader('Authorization', 'Bearer cookie-jwt'));
     }
 
     public function test_post_a_vacancy_to_hr1_careers_once(): void
