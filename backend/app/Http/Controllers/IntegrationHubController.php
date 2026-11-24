@@ -339,7 +339,7 @@ class IntegrationHubController extends Controller
             'certificates_granted' => Enrollment::whereBetween('certificate_granted_at', $range)->count()
                 + Attendance::whereBetween('certificate_granted_at', $range)->count(),
             'critical_positions' => SuccessionPosition::where('is_critical', true)->count(),
-            'positions_with_ready_successor' => SuccessionPosition::whereHas('successors', fn ($q) => $q->where('readiness_level', 'ready'))->count(),
+            'positions_with_ready_successor' => SuccessionPosition::where('is_critical', true)->whereHas('successors', fn ($q) => $q->where('readiness_level', 'ready'))->count(),
             'recognitions' => Recognition::where('status', 'approved')->whereBetween('approved_at', $range)->count(),
         ];
     }

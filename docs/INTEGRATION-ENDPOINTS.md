@@ -105,7 +105,7 @@ updates it; a stored type is kept once per batch sent.
 | `performance-results` | `cycle`, `employee_code`, `overall_score`, `review_status`, `updated_at`; add `&cycle_id=` for one cycle | HR4 |
 | `recognition-awards` | `external_ref`, `employee_code`, `title`, `badge`, `points`, `recognized_at` | HR4 |
 | `development` | one record (add `&employee_code=`): the employee's `goals`, `courses`, `trainings`, `competencies`, `recognition` | HR1 ESS |
-| `analytics-summary` | one record (optional `&from=` / `&to=`, office dates, default this month): headcount, reviews completed and average score, training sessions and hours, courses completed, certificates, critical positions, positions with a ready successor, recognitions | HR4 Analytics |
+| `analytics-summary` | one record (optional `&from=` / `&to=`, office dates, default this month): headcount, reviews completed and average score, training sessions and hours, courses completed, certificates, critical positions, critical positions with a ready successor, recognitions | HR4 Analytics |
 
 ```json
 { "type": "employees",
