@@ -4,6 +4,7 @@ import Modal from '../ui/Modal'
 import ConfirmDialog from '../ui/ConfirmDialog'
 import PositionQualifications from './PositionQualifications'
 import QualifiedEmployees from './QualifiedEmployees'
+import Hr1Openings from './Hr1Openings'
 import PositionDetailsForm from './PositionDetailsForm'
 import WorkforceImport from '../workforce/WorkforceImport'
 import { api } from '../../lib/api'
@@ -257,6 +258,8 @@ export default function VacanciesPanel({ canManage, onNotice }) {
           onCancel={closeDetails}
         />
       </Modal>
+
+      {canManage && <Hr1Openings onNotice={onNotice} />}
 
       <ConfirmDialog
         isOpen={!!postTarget}

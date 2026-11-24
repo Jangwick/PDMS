@@ -266,6 +266,72 @@ class GatewayIntegrationTest extends TestCase
         Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/hrms/departments?page=1&limit=500') && $r->hasHeader('Authorization', 'Bearer cookie-jwt'));
     }
 
+    private function hr1Employee(): Employee
+    {
+        $department = Department::create(['name' => 'QA', 'code' => 'QA']);
+        $position = JobPosition::create(['department_id' => $department->id, 'title' => 'Analyst', 'code' => 'QA-1']);
+        $user = User::create(['name' => 'Ana Maria Lim', 'email' => 'ana.lim@pdms.ph', 'password' => bcrypt('x')]);
+        $user->assignRole('Employee');
+
+        return Employee::create(['user_id' => $user->id, 'department_id' => $department->id, 'job_position_id' => $position->id,
+            'employee_code' => 'EMP900', 'hire_date' => '2024-01-01', 'status' => 'active']);
+    }
+
+    private function fakeHr1(): void
+    {
+        $this->override['/hrms/jobs'] = fn () => Http::response(['success' => true, 'data' => [
+            ['id' => 'job-open', 'title' => 'QA Specialist', 'department_name' => 'Quality', 'position_title' => 'QA Specialist', 'status' => 'Open', 'salary_min' => '36000.00'],
+            ['id' => 'job-closed', 'title' => 'Old role', 'status' => 'Closed'],
+        ]]);
+        $this->override['/hrms/applicants'] = fn () => Http::response(['success' => true, 'data' => ['id' => 'app-1']], 201);
+    }
+
+    public function test_hr1_openings_are_listed_without_a_gateway_account(): void
+    {
+        config(['services.gateway.email' => null, 'services.gateway.password' => null]);
+        $this->fakeHr1();
+
+        $this->actingAs($this->admin)->getJson('/api/integrations/hr1/jobs')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', 'job-open')
+            ->assertJsonPath('data.0.referrals', []);
+        Http::assertNotSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/auth/login'));
+    }
+
+    public function test_an_admin_puts_an_employee_forward_once(): void
+    {
+        $this->fakeHr1();
+        $employee = $this->hr1Employee();
+
+        $this->actingAs($this->admin)->postJson('/api/integrations/hr1/jobs/job-open/refer', [
+            'employee_id' => $employee->id, 'phone' => '0922-333-4444', 'job_title' => 'QA Specialist',
+        ])->assertCreated()->assertJsonPath('referral.applicant_id', 'app-1');
+
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/hrms/applicants') && $r->method() === 'POST'
+            && $r['jobPostingId'] === 'job-open' && $r['firstName'] === 'Ana' && $r['lastName'] === 'Maria Lim'
+            && $r['email'] === 'ana.lim@pdms.ph' && $r['phone'] === '0922-333-4444');
+
+        $this->actingAs($this->admin)->postJson('/api/integrations/hr1/jobs/job-open/refer', ['employee_id' => $employee->id, 'phone' => '0922-333-4444'])
+            ->assertStatus(409);
+        $this->actingAs($this->admin)->getJson('/api/integrations/hr1/jobs')
+            ->assertJsonPath('data.0.referrals.0.name', 'Ana Maria Lim');
+    }
+
+    public function test_a_referral_needs_a_phone_an_admin_and_reports_hr1_refusals(): void
+    {
+        $employee = $this->hr1Employee();
+        $this->override['/hrms/applicants'] = fn () => Http::response(['success' => false, 'error' => ['message' => 'Invalid request data provided.',
+            'issues' => [['field' => 'phone', 'message' => 'Invalid phone number']]]], 400);
+
+        $this->actingAs($this->admin)->postJson('/api/integrations/hr1/jobs/job-open/refer', ['employee_id' => $employee->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('phone');
+        $this->actingAs($this->admin)->postJson('/api/integrations/hr1/jobs/job-open/refer', ['employee_id' => $employee->id, 'phone' => '12345678'])
+            ->assertStatus(502)->assertJsonPath('message', 'HR1 did not accept the application. Gateway answered 400: Invalid request data provided (phone: Invalid phone number)');
+        $this->assertSame(0, \App\Models\Hr1Referral::count());
+
+        $this->actingAs($employee->user)->getJson('/api/integrations/hr1/jobs')->assertForbidden();
+    }
+
     public function test_post_a_vacancy_to_hr1_careers_once(): void
     {
         app(GatewaySync::class)->run($this->admin);

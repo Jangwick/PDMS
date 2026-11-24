@@ -99,6 +99,7 @@ The complete column-by-column reference, with keys, relationships and diagrams p
 - `workforce_records` → `employees` — monthly HR2 figures (presence/lateness/leave/overtime/disciplinary), `source` hr2_api|csv_import|manual|demo, dedup unique `(employee_id, period_start, period_end, source)`, `raw` keeps the submitted row
 - `integration_clients` — external systems' credentials: `token_hash` (never the token), `abilities` JSON, `is_active`, `last_used_at`
 - `departments.gateway_id`, `job_positions.gateway_id`, `employees.gateway_id` — the row's uuid in the central gateway (HRMS), set by the gateway sync; `job_positions.gateway_job_id` / `gateway_job_posted_at` — the HR1 job posting made with "Post to HR1"
+- `hr1_referrals` → `employees`, `users` (referred_by) — an employee put forward for an HR1 job opening (`job_posting_id` from the gateway, `applicant_id` HR1 returned); unique per opening and employee
 - `integration_messages` → nullable `integration_clients` — inbox of `POST /api/integrations/receive`: `source`, `type`, `status` (processed|stored), `record_count`, `accepted`, `rejected` JSON, `payload` JSON (the rows as sent)
 - `successor_pools` also carries `basis` JSON (the calculated readiness breakdown), `basis_calculated_at`, `override_reason`
 - `ml_predictions` → nullable `employees` — every surfaced ML suggestion: `model` (m1|m2), `model_version`, `predicted_label`, `probabilities`/`top_features` JSON, `followed` (null until the Admin's decision can be compared)

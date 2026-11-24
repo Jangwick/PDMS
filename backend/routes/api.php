@@ -129,6 +129,9 @@ Route::middleware(['auth:sanctum', 'audit.log'])->group(function () {
     // Central gateway (HRMS/WFM sync). Admin-gated in the controller.
     Route::get('/integrations/gateway', [GatewayController::class, 'status']);
     Route::post('/integrations/gateway/sync', [GatewayController::class, 'sync']);
+    // HR1 job openings and internal applicants via the gateway's public endpoints (no account needed).
+    Route::get('/integrations/hr1/jobs', [GatewayController::class, 'hr1Jobs']);
+    Route::post('/integrations/hr1/jobs/{jobPostingId}/refer', [GatewayController::class, 'referToHr1']);
     Route::post('/job-positions/{id}/archive', [JobPositionController::class, 'archive']);
     Route::post('/job-positions/{id}/restore', [JobPositionController::class, 'restore']);
     Route::apiResource('job-positions', JobPositionController::class)->except(['index', 'destroy']);

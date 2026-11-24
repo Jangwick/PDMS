@@ -53,6 +53,26 @@ class GatewayClient
     }
 
     /**
+     * A public endpoint (the docs mark it without a lock), so no service account is needed:
+     * GET /hrms/jobs, POST /hrms/applicants. Returns the response's data.
+     */
+    public function publicCall(string $method, string $path, array $data = []): array
+    {
+        $response = $this->http()->{$method}($path, $data);
+
+        if ($response->failed()) {
+            $body = (array) $response->json();
+            $issues = collect((array) data_get($body, 'error.issues', []))
+                ->map(fn ($issue) => data_get($issue, 'field').': '.data_get($issue, 'message'))->implode('; ');
+            $message = data_get($body, 'error.message') ?? data_get($body, 'message') ?? $response->reason();
+
+            throw new RuntimeException("Gateway answered {$response->status()}: ".rtrim((string) $message, '.').($issues !== '' ? " ({$issues})" : ''));
+        }
+
+        return (array) data_get($response->json(), 'data', []);
+    }
+
+    /**
      * Sign in as someone with their gateway email and password and return their
      * profile (GET /auth/me, which includes the linked employee record), or null
      * when the gateway refuses them or cannot be reached.

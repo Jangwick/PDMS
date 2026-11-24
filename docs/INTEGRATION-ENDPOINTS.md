@@ -152,6 +152,7 @@ gateway, set on the PDMS server as `PDMS_GATEWAY_EMAIL` and `PDMS_GATEWAY_PASSWO
 | 7 | `POST /auth/login`, `GET /auth/me` | **Gateway sign-in:** an employee who came from HR1 signs in to PDMS with their gateway password. PDMS accepts it only when the gateway profile is linked to that same HR1 employee, so a gateway customer account with the same email does not work. Admins still get the emailed code |
 | 8 | `GET /wfm/timesheets` | Each cutoff timesheet becomes a workforce record (same record as R1), feeding the succession readiness score |
 | 3 | `POST /hrms/jobs` | An Admin clicks **Post to HR1** on a vacant position (Succession Planning → Vacancies) to publish it on HR1's careers page, once |
+| 3 | `GET /hrms/jobs`, `POST /hrms/applicants` (public, **no account needed, works today**) | Succession Planning → Vacancies → **HR1 job openings** lists HR1's open jobs live. An Admin puts an employee forward with **Put forward an employee** (name, work email and a typed phone go to HR1 as an applicant), once per opening and employee (`hr1_referrals`) |
 
 The sync runs every night at 02:00 Manila time (Vercel Cron, needs `CRON_SECRET` on Vercel) and from **Integrations →
 Sync now** (Admin). The Integrations page shows the last result per step and the batches received on
