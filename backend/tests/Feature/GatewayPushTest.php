@@ -72,7 +72,7 @@ class GatewayPushTest extends TestCase
         $this->assertSame(PerformanceReview::where('employee_id', $linked->id)->count(), $results['reviews']['created']);
         $this->assertSame(Recognition::where('to_employee_id', $linked->id)->where('status', 'approved')->count(), $results['recognitions']['created']);
         $this->assertGreaterThan(0, $results['goals']['skipped']);   // other employees' goals wait for their HR1 link
-        $this->assertStringContainsString('not linked to HR1', implode(' ', $results['goals']['errors']));
+        $this->assertStringContainsString('not an HR1 employee', implode(' ', $results['goals']['errors']));
 
         $goal = collect($this->posts('/pdms/goals'))->first();
         $this->assertSame('hr1-emp-uuid', $goal['employee_id']);

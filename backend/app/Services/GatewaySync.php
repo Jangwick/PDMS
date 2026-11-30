@@ -337,7 +337,7 @@ class GatewaySync
             $result['created']++;
         }
         if ($waiting) {
-            $result['errors'][] = "{$waiting} not sent yet: their employee is not linked to HR1 (run the employee sync first).";
+            $result['errors'][] = "{$waiting} not sent: their employee is not an HR1 employee (only PDMS has them), so the gateway has nobody to attach them to.";
         }
     }
 
