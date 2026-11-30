@@ -149,6 +149,21 @@ class GatewayIntegrationTest extends TestCase
         $this->assertSame('terminated', $employee->status);
     }
 
+    public function test_a_sync_out_of_time_stops_cleanly_and_the_next_one_continues(): void
+    {
+        config(['services.gateway.time_budget' => 0]);
+
+        $results = app(GatewaySync::class)->run($this->admin);
+
+        $this->assertTrue($results['departments']['stopped']);
+        $this->assertSame(0, $results['departments']['created']);
+        $this->assertStringContainsString('next sync continues', $results['departments']['errors'][0]);
+        $this->assertSame(1, AuditLog::where('action', 'gateway_sync')->count());   // the run still ends and logs
+
+        config(['services.gateway.time_budget' => 240]);
+        $this->assertSame(1, app(GatewaySync::class)->run($this->admin)['employees']['created']);
+    }
+
     public function test_one_failing_endpoint_does_not_stop_the_rest(): void
     {
         $this->override['/pdms/workforce-records'] = fn () => Http::response(['success' => false, 'error' => ['message' => 'Forbidden']], 403);

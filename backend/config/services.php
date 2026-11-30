@@ -45,6 +45,8 @@ return [
         'password' => env('PDMS_GATEWAY_PASSWORD'),
         // Vercel Cron sends this as a Bearer token on the nightly sync call.
         'cron_secret' => env('CRON_SECRET'),
+        // Seconds a sync may start new rows; it then stops cleanly and the next sync continues.
+        'time_budget' => (int) env('PDMS_GATEWAY_TIME_BUDGET', 240),
     ],
 
     // YouTube Data API v3: finds a real embeddable video per generated lesson.

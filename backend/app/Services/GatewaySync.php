@@ -54,8 +54,24 @@ class GatewaySync
     public function __construct(private GatewayClient $gateway) {}
 
     /** Runs every step; one failing endpoint does not stop the others. */
+    /** When this run must stop starting new rows (unix time), so it ends cleanly before the server limit. */
+    private float $deadline = INF;
+
+    /** Lookups remembered for one run: gateway id or code → PDMS id. */
+    private array $departmentIds = [];
+
+    private array $positionIds = [];
+
     public function run(?User $by = null): array
     {
+        // PHP's default 30 s is far too short for a full sync against a slow gateway (it was cut off
+        // half-way). Ask for 280 s (Vercel stops a request at 300 s) and stop starting new rows at the
+        // budget, so the run always finishes, logs what it did, and the next sync carries on from there.
+        $budget = (int) config('services.gateway.time_budget', 240);
+        if (function_exists('set_time_limit')) {
+            @set_time_limit($budget + 40);
+        }
+        $this->deadline = microtime(true) + $budget;
         $by ??= User::role('Admin')->orderBy('id')->first();
         $results = [];
 
@@ -78,6 +94,9 @@ class GatewaySync
                     'workforce' => '/pdms/workforce-records',
                 });
                 foreach ($rows as $i => $row) {
+                    if ($this->outOfTime($result)) {
+                        break;
+                    }
                     try {
                         $outcome = match ($step) {
                             'departments' => $this->department((array) $row),
@@ -291,6 +310,9 @@ class GatewaySync
         $result['received'] = $rows->count();
         $waiting = 0;
         foreach ($rows as $model) {
+            if ($this->outOfTime($result)) {
+                break;
+            }
             $body = $this->payload($type, $model);
             if ($body === null) {
                 $waiting++;
@@ -372,18 +394,34 @@ class GatewaySync
         return $created ? 'created' : 'updated';
     }
 
+    /** Out of time: note it once and stop the step; the next sync continues (every step is idempotent). */
+    private function outOfTime(array &$result): bool
+    {
+        if (microtime(true) < $this->deadline) {
+            return false;
+        }
+        $result['stopped'] = true;
+        $result['errors'][] = 'Stopped to stay within the time limit; the next sync continues from here.';
+
+        return true;
+    }
+
     private function departmentId(array $row): ?int
     {
-        $gatewayId = $this->pick($row, ['department_id', 'departmentId', 'department.id']);
-        $code = $this->pick($row, ['department_code', 'departmentCode', 'department.code']);
+        $gatewayId = (string) $this->pick($row, ['department_id', 'departmentId', 'department.id'], '');
+        $code = Str::lower((string) $this->pick($row, ['department_code', 'departmentCode', 'department.code'], ''));
+        $key = $gatewayId.'|'.$code;
 
-        return Department::withArchived()->where('gateway_id', $gatewayId)->value('id')
-            ?? ($code ? Department::withArchived()->whereRaw('lower(code) = ?', [Str::lower($code)])->value('id') : null);
+        // Only found ids are remembered, so a department created later in the run is still looked up.
+        return $this->departmentIds[$key] ??= (Department::withArchived()->where('gateway_id', $gatewayId)->value('id')
+            ?? ($code !== '' ? Department::withArchived()->whereRaw('lower(code) = ?', [$code])->value('id') : null));
     }
 
     private function positionId(array $row): ?int
     {
-        return JobPosition::withArchived()->where('gateway_id', $this->pick($row, ['position_id', 'positionId', 'position.id']))->value('id');
+        $gatewayId = (string) $this->pick($row, ['position_id', 'positionId', 'position.id'], '');
+
+        return $this->positionIds[$gatewayId] ??= JobPosition::withArchived()->where('gateway_id', $gatewayId)->value('id');
     }
 
     private function id(array $row): string
