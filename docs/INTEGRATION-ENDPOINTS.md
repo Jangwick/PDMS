@@ -150,7 +150,8 @@ gateway, set on the PDMS server as `PDMS_GATEWAY_EMAIL` and `PDMS_GATEWAY_PASSWO
 | 2 | `GET /hrms/departments`, `GET /hrms/positions` | Adds and updates departments (matched by `code`) and job positions (matched by title within the department). PDMS's own fields (qualifications, vacancies, headcount, order) are never overwritten |
 | 1, 7 | `GET /hrms/employees` | Adds and updates employees (matched by email); a new one gets a PDMS sign-in with the Employee role. A resigned or terminated employee is archived and can no longer sign in |
 | 7 | `POST /auth/login`, `GET /auth/me` | **Gateway sign-in:** an employee who came from HR1 signs in to PDMS with their gateway password. PDMS accepts it only when the gateway profile is linked to that same HR1 employee, so a gateway customer account with the same email does not work. Admins still get the emailed code |
-| 8 | `GET /wfm/timesheets` | Each cutoff timesheet becomes a workforce record (same record as R1), feeding the succession readiness score |
+| 8 | `POST /pdms/workforce-records/sync-from-wfm`, then `GET /pdms/workforce-records` | PDMS first asks the gateway to fold this month's live WFM attendance into its PDMS workforce records, then takes every record (same fields and upsert as R1, matched by `employee_code`), feeding the succession readiness score |
+| PDMS module | `POST /pdms/competencies`, `/pdms/kpis`, `/pdms/goals`, `/pdms/performance-reviews`, `/pdms/recognitions` | PDMS sends its active competencies and KPIs, goals, reviews and approved recognitions to the gateway's PDMS module, each row **once** (the gateway can create but not update; `gateway_exports` keeps the gateway id), up to 100 per type per run. Goals, reviews and recognitions wait until their employee is linked to HR1 by the employee sync |
 | 3 | `POST /hrms/jobs` | An Admin clicks **Post to HR1** on a vacant position (Succession Planning → Vacancies) to publish it on HR1's careers page, once |
 | 3 | `GET /hrms/jobs`, `POST /hrms/applicants` (public, **no account needed, works today**) | Succession Planning → Vacancies → **HR1 job openings** lists HR1's open jobs live. An Admin puts an employee forward with **Put forward an employee** (name, work email and a typed phone go to HR1 as an applicant), once per opening and employee (`hr1_referrals`) |
 
@@ -158,9 +159,11 @@ The sync runs every night at 02:00 Manila time (Vercel Cron, needs `CRON_SECRET`
 Sync now** (Admin). The Integrations page shows the last result per step and the batches received on
 `/api/integrations/receive`.
 
-The gateway documents its request bodies but not its responses, so PDMS reads each field under its likely names (snake_case
-as `/hrms/jobs` returns, camelCase as the request bodies use). The first sync with the real account is the check: any row
-PDMS could not read is listed on the Integrations page with the reason.
+The gateway documents the responses of its PDMS routes; for HRMS it documents only request bodies, so PDMS reads those
+fields under their likely names (snake_case as `/hrms/jobs` returns, camelCase as the request bodies use). The first sync
+with the real account is the check: any row PDMS could not read is listed on the Integrations page with the reason.
+The gateway's own PDMS module is a separate copy in the gateway's database, not this PDMS; its reads (`GET /pdms/goals`,
+`/pdms/dashboard`, ...) return what PDMS and others sent there.
 
 Not possible through the gateway today, so other teams read these from PDMS's send endpoint instead: training sessions
 (S1), completions (S2), succession readiness (S3), performance results (S4), recognition (S5), the analytics summary (Q5)

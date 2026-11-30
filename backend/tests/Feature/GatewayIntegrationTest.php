@@ -83,9 +83,12 @@ class GatewayIntegrationTest extends TestCase
                 ['id' => self::POS, 'department_id' => self::DEPT, 'title' => 'Full Stack Engineer', 'salary_grade' => 'P3'],
             ]]),
             '/hrms/employees' => Http::response(['success' => true, 'data' => $this->employees]),
-            '/wfm/timesheets' => Http::response(['success' => true, 'data' => [
-                ['id' => 'ts-1', 'employee_id' => self::EMP, 'cutoff_start' => '2026-11-01', 'cutoff_end' => '2026-11-15',
-                    'days_worked' => 10, 'absences' => 1, 'late_minutes' => 25, 'late_count' => 2, 'overtime_minutes' => 90],
+            '/pdms/workforce-records/sync-from-wfm' => Http::response(['success' => true, 'accepted' => 1, 'rejected' => []]),
+            '/pdms/workforce-records' => Http::response(['success' => true, 'data' => [
+                ['id' => 'wr-1', 'employee_code' => 'EMP-0007', 'first_name' => 'Ana', 'last_name' => 'Lim', 'period_start' => '2026-11-01',
+                    'period_end' => '2026-11-15', 'scheduled_days' => 11, 'days_present' => 10, 'days_absent' => 1, 'late_count' => 2,
+                    'total_late_minutes' => 25, 'overtime_hours' => '1.50', 'leave_days' => 0, 'unexcused_absences' => 0,
+                    'disciplinary_actions' => 0, 'attendance_rate' => '90.91', 'external_ref' => 'HR2-2026-11-EMP-0007', 'source' => 'hr2_api'],
             ]]),
             '/hrms/jobs' => Http::response(['success' => true, 'data' => ['id' => 'job-77']], 201),
             default => Http::response(['success' => false], 404),
@@ -99,7 +102,7 @@ class GatewayIntegrationTest extends TestCase
             ->assertJsonPath('results.positions.created', 1)
             ->assertJsonPath('results.employees.created', 1)
             ->assertJsonPath('results.employees.skipped', 1)   // already resigned, never created
-            ->assertJsonPath('results.timesheets.created', 1);
+            ->assertJsonPath('results.workforce.created', 1);
 
         $employee = Employee::where('gateway_id', self::EMP)->with('user')->sole();
         $this->assertSame(['EMP-0007', 'ana.lim@archonnell.com', 'Ana Lim', '2025-03-01'],
@@ -117,7 +120,9 @@ class GatewayIntegrationTest extends TestCase
         $this->assertSame(1, JobPosition::where('gateway_id', self::POS)->count());
         $this->assertSame(1, Employee::where('gateway_id', self::EMP)->count());
         $this->assertSame(1, WorkforceRecord::count());
-        Http::assertSentCount(9); // one service login (then cached) + 2 runs x 4 lists
+        // One service login (then cached); each run asks the gateway to refresh WFM, then lists 4 endpoints.
+        $this->assertSame(1, Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/auth/login'))->count());
+        $this->assertSame(2, Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/sync-from-wfm') && $r['period_start'] !== null)->count());
     }
 
     public function test_sync_matches_existing_rows_and_archives_a_separation(): void
@@ -146,12 +151,12 @@ class GatewayIntegrationTest extends TestCase
 
     public function test_one_failing_endpoint_does_not_stop_the_rest(): void
     {
-        $this->override['/wfm/timesheets'] = Http::response(['success' => false, 'error' => ['message' => 'Forbidden']], 403);
+        $this->override['/pdms/workforce-records'] = fn () => Http::response(['success' => false, 'error' => ['message' => 'Forbidden']], 403);
 
         $results = app(GatewaySync::class)->run($this->admin);
 
         $this->assertSame(1, $results['employees']['created']);
-        $this->assertStringContainsString('403', $results['timesheets']['failed']);
+        $this->assertStringContainsString('403', $results['workforce']['failed']);
         $this->assertSame('failure', AuditLog::where('action', 'gateway_sync')->sole()->status);
     }
 

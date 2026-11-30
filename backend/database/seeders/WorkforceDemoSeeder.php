@@ -60,7 +60,8 @@ class WorkforceDemoSeeder extends Seeder
     /** One plausible month of HR2 figures; deterministic per employee + month. */
     private function month(int $employeeId, int $monthsAgo, CarbonImmutable $now): array
     {
-        $month = $now->subMonths($monthsAgo);
+        // From the 1st: on the 29th-31st plain subMonths() overflows (Nov 30 - 9 months = Mar 2) and skips a month.
+        $month = $now->startOfMonth()->subMonths($monthsAgo);
         $periodStart = $month->startOfMonth()->toDateString();
         $periodEnd = $month->endOfMonth()->toDateString();
 

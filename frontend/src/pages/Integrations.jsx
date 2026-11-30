@@ -7,7 +7,12 @@ const STEPS = [
   { key: 'departments', label: 'Departments', icon: 'fa-building' },
   { key: 'positions', label: 'Job positions', icon: 'fa-briefcase' },
   { key: 'employees', label: 'Employees', icon: 'fa-users' },
-  { key: 'timesheets', label: 'WFM timesheets', icon: 'fa-clock' },
+  { key: 'workforce', label: 'WFM workforce records', icon: 'fa-clock' },
+  { key: 'competencies', label: 'Competencies → gateway', icon: 'fa-layer-group', push: true },
+  { key: 'kpis', label: 'KPIs → gateway', icon: 'fa-gauge', push: true },
+  { key: 'goals', label: 'Goals → gateway', icon: 'fa-bullseye', push: true },
+  { key: 'reviews', label: 'Reviews → gateway', icon: 'fa-clipboard-check', push: true },
+  { key: 'recognitions', label: 'Recognitions → gateway', icon: 'fa-award', push: true },
 ]
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString() : '—')
@@ -26,12 +31,19 @@ function StepCard({ step, result }) {
         <p className="mt-2 text-sm font-medium text-red-600">{result.failed}</p>
       ) : (
         <>
-          <p className="mt-2 text-sm text-slate-700">
-            <span className="font-bold tabular-nums text-slate-900">{result.received ?? 0}</span> received ·{' '}
-            {result.created} new · {result.updated} updated
-            {result.archived ? ` · ${result.archived} archived` : ''}
-            {result.skipped ? ` · ${result.skipped} skipped` : ''}
-          </p>
+          {step.push ? (
+            <p className="mt-2 text-sm text-slate-700">
+              <span className="font-bold tabular-nums text-slate-900">{result.created}</span> sent
+              {result.skipped ? ` · ${result.skipped} waiting` : ''}
+            </p>
+          ) : (
+            <p className="mt-2 text-sm text-slate-700">
+              <span className="font-bold tabular-nums text-slate-900">{result.received ?? 0}</span> received ·{' '}
+              {result.created} new · {result.updated} updated
+              {result.archived ? ` · ${result.archived} archived` : ''}
+              {result.skipped ? ` · ${result.skipped} skipped` : ''}
+            </p>
+          )}
           {result.errors?.length > 0 && (
             <ul className="mt-2 space-y-0.5 text-xs text-amber-700">
               {result.errors.map((line) => <li key={line}>{line}</li>)}
@@ -73,7 +85,7 @@ export default function Integrations() {
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-blue">HRMS cluster</p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Integrations</h1>
-            <p className="mt-1 text-sm text-slate-500">HR1 employees and organization and HR2 timesheets, pulled from the central gateway.</p>
+            <p className="mt-1 text-sm text-slate-500">HR1 employees and organization and HR2 workforce records come in from the central gateway; PDMS competencies, KPIs, goals, reviews and recognitions go out to its PDMS module.</p>
           </div>
           <button
             type="button"

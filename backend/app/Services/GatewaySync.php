@@ -4,10 +4,17 @@ namespace App\Services;
 
 use App\Http\Controllers\Concerns\ValidatesWorkforceRows;
 use App\Models\AuditLog;
+use App\Models\Competency;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\GatewayExport;
+use App\Models\Goal;
 use App\Models\JobPosition;
+use App\Models\Kpi;
+use App\Models\PerformanceReview;
+use App\Models\Recognition;
 use App\Models\User;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -15,8 +22,10 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Pulls the HR master data and timesheets from the central gateway into PDMS
- * (integration plan flows 1, 2, 7 and 8). HR1 is the master for departments,
+ * Exchanges data with the central gateway (integration plan flows 1, 2, 7 and 8, and
+ * the gateway's PDMS module). Pulls the HR master data and the workforce records the
+ * gateway aggregates from WFM into PDMS, and pushes PDMS's competencies, KPIs, goals,
+ * reviews and recognitions into the gateway's PDMS module, each row once. HR1 is the master for departments,
  * positions and employees: new ones are added, changed ones updated and
  * separated employees archived. PDMS's own fields (qualifications, vacancies,
  * reviews, ...) are never touched. Each row is matched by its gateway id first,
@@ -31,7 +40,14 @@ class GatewaySync
 {
     use ValidatesWorkforceRows;
 
-    public const STEPS = ['departments', 'positions', 'employees', 'timesheets'];
+    public const STEPS = ['departments', 'positions', 'employees', 'workforce', 'competencies', 'kpis', 'goals', 'reviews', 'recognitions'];
+
+    /** Steps that send PDMS rows to the gateway's PDMS module (POST only, so each row is sent once). */
+    public const PUSH = ['competencies' => '/pdms/competencies', 'kpis' => '/pdms/kpis', 'goals' => '/pdms/goals',
+        'reviews' => '/pdms/performance-reviews', 'recognitions' => '/pdms/recognitions'];
+
+    /** Rows sent per step and run, so one sync never floods the gateway. */
+    private const PUSH_BATCH = 100;
 
     private const SEPARATED = ['terminated', 'resigned', 'separated', 'retired', 'dismissed', 'end of contract', 'endo'];
 
@@ -46,11 +62,20 @@ class GatewaySync
         foreach (self::STEPS as $step) {
             $result = ['created' => 0, 'updated' => 0, 'archived' => 0, 'skipped' => 0, 'errors' => []];
             try {
+                if (isset(self::PUSH[$step])) {
+                    $this->push($step, $result);
+                    $results[$step] = $result;
+
+                    continue;
+                }
+                if ($step === 'workforce') {
+                    $this->refreshWorkforce($result);
+                }
                 $rows = $this->gateway->list(match ($step) {
                     'departments' => '/hrms/departments',
                     'positions' => '/hrms/positions',
                     'employees' => '/hrms/employees',
-                    'timesheets' => '/wfm/timesheets',
+                    'workforce' => '/pdms/workforce-records',
                 });
                 foreach ($rows as $i => $row) {
                     try {
@@ -58,7 +83,7 @@ class GatewaySync
                             'departments' => $this->department((array) $row),
                             'positions' => $this->position((array) $row),
                             'employees' => $this->employee((array) $row, $by),
-                            'timesheets' => $this->timesheet((array) $row),
+                            'workforce' => $this->workforce((array) $row),
                         };
                         $result[$outcome]++;
                     } catch (Throwable $e) {
@@ -70,7 +95,7 @@ class GatewaySync
                 }
                 $result['received'] = count($rows);
                 // Field names only (no values) of the first row, to check the mapping against what the gateway really sends.
-                $result['fields'] = array_keys(\Illuminate\Support\Arr::dot((array) ($rows[0] ?? [])));
+                $result['fields'] = array_keys(Arr::dot((array) ($rows[0] ?? [])));
             } catch (Throwable $e) {
                 $result['failed'] = $e->getMessage();
             }
@@ -210,45 +235,133 @@ class GatewaySync
         });
     }
 
-    /** One cutoff timesheet → one workforce record (same upsert key as the HR2 feed). */
-    private function timesheet(array $row): string
+    /** Ask the gateway to fold this month's live WFM attendance into its PDMS workforce records first. */
+    private function refreshWorkforce(array &$result): void
     {
-        $gatewayEmployee = (string) $this->pick($row, ['employee_id', 'employeeId', 'employee.id']);
-        $employee = Employee::where('gateway_id', $gatewayEmployee)->first();
+        $tz = config('app.business_timezone', 'Asia/Manila');
+        try {
+            $this->gateway->post('/pdms/workforce-records/sync-from-wfm', [
+                'period_start' => now($tz)->startOfMonth()->toDateString(),
+                'period_end' => now($tz)->endOfMonth()->toDateString(),
+            ]);
+        } catch (Throwable $e) {
+            $result['errors'][] = 'WFM refresh skipped: '.$e->getMessage();
+        }
+    }
+
+    /**
+     * One workforce record from the gateway's PDMS module. It uses PDMS's own fields, so it
+     * goes through the same checks and upsert as the HR2 feed. The employee is matched by
+     * employee_code (HR1's employee number, which the employee sync uses for new employees).
+     */
+    private function workforce(array $row): string
+    {
+        $code = (string) ($row['employee_code'] ?? '');
+        $employee = Employee::where('employee_code', $code)->first();
         if (! $employee) {
-            throw new \InvalidArgumentException("Timesheet for an employee not synced yet ({$gatewayEmployee}).");
+            throw new \InvalidArgumentException("Unknown employee_code '{$code}'.");
         }
 
-        $present = $this->number($row, ['days_present', 'daysPresent', 'days_worked', 'daysWorked', 'total_days_worked', 'present_days']);
-        $absent = $this->number($row, ['days_absent', 'daysAbsent', 'absences', 'absent_days', 'total_absences']);
-        $leave = $this->number($row, ['leave_days', 'leaveDays', 'days_on_leave']);
-        $overtimeMinutes = $this->number($row, ['overtime_minutes', 'overtimeMinutes', 'total_overtime_minutes'], null);
-
-        $data = [
-            'employee_code' => $employee->employee_code,
-            'period_start' => $this->date($this->pick($row, ['cutoff_start', 'cutoffStart', 'period_start', 'periodStart', 'start_date', 'startDate'])),
-            'period_end' => $this->date($this->pick($row, ['cutoff_end', 'cutoffEnd', 'period_end', 'periodEnd', 'end_date', 'endDate'])),
-            'scheduled_days' => $this->number($row, ['scheduled_days', 'scheduledDays', 'working_days', 'workingDays', 'total_working_days'], null)
-                ?? $present + $absent + $leave,
-            'days_present' => $present,
-            'days_absent' => $absent,
-            'late_count' => $this->number($row, ['late_count', 'lateCount', 'tardy_count', 'tardiness_count', 'times_late']),
-            'total_late_minutes' => $this->number($row, ['total_late_minutes', 'late_minutes', 'lateMinutes', 'tardiness_minutes', 'tardinessMinutes', 'total_tardiness_minutes']),
-            'overtime_hours' => $overtimeMinutes !== null
-                ? round($overtimeMinutes / 60, 2)
-                : $this->number($row, ['overtime_hours', 'overtimeHours', 'ot_hours', 'total_overtime_hours']),
-            'leave_days' => $leave,
-            'unexcused_absences' => $this->number($row, ['unexcused_absences', 'unexcusedAbsences']),
-            'disciplinary_actions' => $this->number($row, ['disciplinary_actions', 'disciplinaryActions']),
-            'external_ref' => 'GW-TS-'.$this->id($row),
-        ];
-
-        [$valid, $error] = $this->validateWorkforceRow($data, $employee->id);
+        [$valid, $error] = $this->validateWorkforceRow(Arr::only($row, [
+            'employee_code', 'period_start', 'period_end', 'scheduled_days', 'days_present', 'days_absent', 'late_count',
+            'total_late_minutes', 'overtime_hours', 'leave_days', 'unexcused_absences', 'disciplinary_actions', 'external_ref',
+        ]), $employee->id);
         if ($error !== null) {
             throw new \InvalidArgumentException($error);
         }
 
         return $this->persistWorkforceRow($valid, 'hr2_api', $row)->wasRecentlyCreated ? 'created' : 'updated';
+    }
+
+    /**
+     * Send the PDMS rows of one type the gateway does not have yet. A row whose employee is
+     * not linked to HR1 yet waits for a later run; a refused sign-in stops the step.
+     */
+    private function push(string $type, array &$result): void
+    {
+        $sent = GatewayExport::where('model_type', $type)->pluck('model_id');
+        $rows = (match ($type) {
+            'competencies' => Competency::with('category')->where('is_active', true),
+            'kpis' => Kpi::where('is_active', true),
+            'goals' => Goal::with('employee'),
+            'reviews' => PerformanceReview::with(['employee', 'cycle']),
+            'recognitions' => Recognition::with(['toEmployee', 'fromEmployee', 'category'])->where('status', 'approved'),
+        })->whereNotIn('id', $sent)->orderBy('id')->limit(self::PUSH_BATCH)->get();
+
+        $result['received'] = $rows->count();
+        $waiting = 0;
+        foreach ($rows as $model) {
+            $body = $this->payload($type, $model);
+            if ($body === null) {
+                $waiting++;
+                $result['skipped']++;
+
+                continue;
+            }
+            try {
+                $created = $this->gateway->post(self::PUSH[$type], $body);
+            } catch (Throwable $e) {
+                if (preg_match('/answered 40[13]|did not sign in|not an email/', $e->getMessage())) {
+                    throw $e;
+                }
+                $result['skipped']++;
+                if (count($result['errors']) < 10) {
+                    $result['errors'][] = "#{$model->id}: ".$e->getMessage();
+                }
+
+                continue;
+            }
+            GatewayExport::create(['model_type' => $type, 'model_id' => $model->id, 'gateway_id' => isset($created['id']) ? (string) $created['id'] : null]);
+            $result['created']++;
+        }
+        if ($waiting) {
+            $result['errors'][] = "{$waiting} not sent yet: their employee is not linked to HR1 (run the employee sync first).";
+        }
+    }
+
+    /** The gateway's body for one PDMS row, or null while its employee has no HR1 link. */
+    private function payload(string $type, $m): ?array
+    {
+        $title = fn (?string $status) => $status === 'active' ? 'In Progress' : Str::headline((string) $status);
+
+        return match ($type) {
+            'competencies' => array_filter([
+                'code' => 'PDMS-C-'.$m->id,
+                'name' => $m->name,
+                'category' => $m->category?->name,
+                'description' => $m->description,
+            ], fn ($v) => $v !== null),
+            'kpis' => array_filter([
+                'name' => $m->name,
+                'source' => $m->source,
+                'unit' => $m->unit,
+                'target_value' => $m->target_value === null ? null : (float) $m->target_value,
+                'direction' => $m->direction,
+                'frequency' => $m->frequency,
+            ], fn ($v) => $v !== null),
+            'goals' => $m->employee?->gateway_id ? array_filter([
+                'employee_id' => $m->employee->gateway_id,
+                'title' => $m->title,
+                'description' => $m->description,
+                'progress' => (float) ($m->updates()->latest('id')->value('progress_percent') ?? ($m->status === 'completed' ? 100 : 0)),
+                'weight' => $m->weight === null ? null : (int) round((float) $m->weight),
+                'status' => $title($m->status),
+                'due_date' => $m->due_date?->toDateString(),
+            ], fn ($v) => $v !== null) : null,
+            'reviews' => $m->employee?->gateway_id ? array_filter([
+                'employee_id' => $m->employee->gateway_id,
+                'cycle_name' => $m->cycle?->name ?? 'Performance review',
+                'score' => $m->overall_score === null ? null : (float) $m->overall_score,
+                'status' => $title($m->status),
+                'comments' => $m->summary,
+            ], fn ($v) => $v !== null) : null,
+            'recognitions' => $m->toEmployee?->gateway_id ? array_filter([
+                'recipient_employee_id' => $m->toEmployee->gateway_id,
+                'sender_employee_id' => $m->fromEmployee?->gateway_id,
+                'category' => $m->category?->name,
+                'message' => $m->description ?: ($m->title ?: 'Recognition'),
+            ], fn ($v) => $v !== null) : null,
+        };
     }
 
     private function save($model, array $values): string
@@ -293,13 +406,6 @@ class GatewaySync
         }
 
         return $default;
-    }
-
-    private function number(array $row, array $keys, $default = 0)
-    {
-        $value = $this->pick($row, $keys);
-
-        return is_numeric($value) ? $value + 0 : $default;
     }
 
     private function date($value): ?string

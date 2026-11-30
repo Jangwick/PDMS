@@ -15,8 +15,11 @@ How to use:
 | HRMS | 12 |
 | WFM | 7 |
 | Payroll | 5 |
-| Shop | 5 |
+| Shop | 7 |
 | Fleet | 7 |
+| SmartChain | 7 |
+| PDMS | 17 |
+| ESFA | 16 |
 | Stubs | 2 |
 
 ## Auth
@@ -389,7 +392,7 @@ curl -X GET "https://api.archonnellincorporated.com/api/v1/payroll/integrations/
 
 ## Shop
 
-E-Commerce Catalog, Vouchers, Checkout, Order Tracking & Reviews
+E-Commerce Catalog, Vouchers, Checkout, Order Tracking, Cancellations, Returns & Reviews
 
 ### GET `/shop/categories`
 
@@ -444,6 +447,32 @@ Public order tracking returning live 5-stage shipment progression
 ```bash
 curl -X GET "https://api.archonnellincorporated.com/api/v1/shop/orders/track/<identifier>" \
   -H "Accept: application/json"
+```
+
+### POST `/shop/orders/{identifier}/cancellation-requests`
+
+Request early order cancellation (SmartChain-compatible)
+
+Required fields: `external_request_id`, `reason`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/shop/orders/<identifier>/cancellation-requests" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"external_request_id": "CANCEL-DEMO", "reason": "Customer requested early cancellation"}'
+```
+
+### POST `/shop/return-requests`
+
+Submit one return line for review (SmartChain-compatible)
+
+Required fields: `external_request_id`, `external_order_id`, `external_line_id`, `quantity`, `reason`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/shop/return-requests" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"external_request_id": "RET-DEMO", "external_order_id": "ORDER-DEMO", "external_line_id": "LINE-1", "quantity": 1, "reason": "DAMAGED"}'
 ```
 
 ## Fleet
@@ -530,6 +559,460 @@ curl -X POST "https://api.archonnellincorporated.com/api/v1/fleet/location" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"vehicleId": "<vehicleId uuid>", "dispatchId": "<dispatchId uuid>", "latitude": 14.5995, "longitude": 120.9842, "speed": 45.2}'
+```
+
+## SmartChain
+
+SmartChain External Integration (Logistics Status Events, Delivery Requests, Finance Events, POs & Disbursements)
+
+### POST `/smartchain/logistics/status-events`
+
+Report a shipment status event (IN_TRANSIT or DELIVERED)
+
+Required fields: `schema_version`, `event_id`, `delivery_request_id`, `partner_delivery_request_id`, `status`, `occurred_at`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/smartchain/logistics/status-events" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"schema_version": "1.0", "event_id": "evt-demo-001", "delivery_request_id": "d290f1ee-6c54-4b01-90e6-d701748f0851", "partner_delivery_request_id": "LSP-DEMO-001", "status": "IN_TRANSIT", "occurred_at": "2026-01-15T09:30:00+08:00", "note": "Shipment departed the warehouse.", "proof_reference": "<proof_reference>"}'
+```
+
+### GET `/smartchain/logistics/delivery-requests`
+
+List SmartChain delivery requests
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/smartchain/logistics/delivery-requests" \
+  -H "Accept: application/json"
+```
+
+### POST `/smartchain/logistics/delivery-requests`
+
+Submit delivery request (SmartChain to Logistics)
+
+Required fields: `delivery_request_id`, `order_reference`, `shipment_reference`, `partner_code`, `items`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/smartchain/logistics/delivery-requests" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"schema_version": "1.0", "source_system": "SMARTCHAIN", "delivery_request_id": "d290f1ee-6c54-4b01-90e6-d701748f0851", "order_reference": "ORD-DEMO", "shipment_reference": "PKG-DEMO", "partner_code": "DEMO_LOGISTICS", "pickup": "<pickup>", "recipient": "<recipient>", "required_delivery_at": "<required_delivery_at>", "items": "<items>", "callback": "<callback>"}'
+```
+
+### POST `/smartchain/financial/events`
+
+Record a pending financial event (Finance to SmartChain)
+
+Required fields: `schema_version`, `event_id`, `event_type`, `occurred_at`, `reference`, `status`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/smartchain/financial/events" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"schema_version": "1.0", "event_id": "FIN-EVT-DEMO", "event_type": "AP_PAYMENT_UPDATE", "occurred_at": "2026-12-02T14:00:00+08:00", "reference": "AP-DEMO", "status": "PAID", "amount": "20.00", "currency": "PHP"}'
+```
+
+### POST `/smartchain/finance/purchase-orders`
+
+Submit purchase order (SmartChain to Finance)
+
+Required fields: `message_id`, `external_reference_id`, `category_type`, `total_amount`, `supplier`, `items`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/smartchain/finance/purchase-orders" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"schema_version": "1.0", "source_system": "SMARTCHAIN", "message_id": "899e4394-655b-49ea-8074-d4687382e565", "external_reference_id": "PO-DEMO", "category_type": "INVENTORY_PURCHASE", "currency": "PHP", "total_amount": "20.00", "supplier": "<supplier>", "items": "<items>"}'
+```
+
+### POST `/smartchain/finance/request-disbursement`
+
+Submit AP obligation / disbursement request (SmartChain to Finance)
+
+Required fields: `external_module`, `external_reference_id`, `category_type`, `amount`, `payee_info`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/smartchain/finance/request-disbursement" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"external_module": "SUPPLY_CHAIN", "external_reference_id": "AP-DEMO", "category_type": "INVENTORY_PURCHASE", "amount": 20, "payee_info": "<payee_info>", "description": "QA-accepted inventory for PO-DEMO"}'
+```
+
+### GET `/smartchain/finance/events`
+
+List recorded SmartChain financial events, purchase orders, and disbursements
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/smartchain/finance/events" \
+  -H "Accept: application/json"
+```
+
+## PDMS
+
+Performance & Development Management System (Competencies, Goals, KPIs, Reviews, Learning, Succession, Recognition & HR2 Workforce Records)
+
+### GET `/pdms/workforce-records` (locked)
+
+List HR2/WFM workforce records synced to PDMS
+
+Optional filters: `employee_code`.
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/pdms/workforce-records?employee_code=<employee_code>" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### POST `/pdms/workforce-records`
+
+Ingest HR2/WFM workforce records batch (up to 500 rows)
+
+Required fields: `records`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/pdms/workforce-records" \
+  -H "Accept: application/json" \
+  -H "Content-Type: application/json" \
+  -d '{"records": "<records>"}'
+```
+
+### POST `/pdms/workforce-records/sync-from-wfm` (locked)
+
+Aggregate live WFM attendance, schedules, leaves & overtime into PDMS workforce records
+
+Required fields: `period_start`, `period_end`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/pdms/workforce-records/sync-from-wfm" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"period_start": "2026-11-01", "period_end": "2026-11-30"}'
+```
+
+### GET `/pdms/dashboard` (locked)
+
+Get PDMS dashboard counts and average performance health score
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/pdms/dashboard" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### GET `/pdms/competencies` (locked)
+
+List active competencies
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/pdms/competencies" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### POST `/pdms/competencies` (locked)
+
+Create a competency
+
+Required fields: `name`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/pdms/competencies" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"code": "<6-digit code>", "name": "Chemical Quality Assurance", "category": "Technical", "description": "Ability to inspect raw materials and batch outputs."}'
+```
+
+### GET `/pdms/goals` (locked)
+
+List employee & organizational goals
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/pdms/goals" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### POST `/pdms/goals` (locked)
+
+Create a goal
+
+Required fields: `title`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/pdms/goals" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"employee_id": "fc84931c-ffd2-451f-a7d1-005f3dafe08b", "title": "Reduce Batch Defect Rate Below 1.5%", "description": "Implement automated lab sampling checks.", "progress": 25, "weight": 75, "status": "In Progress", "due_date": "2026-12-31"}'
+```
+
+### GET `/pdms/kpis` (locked)
+
+List KPIs
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/pdms/kpis" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### POST `/pdms/kpis` (locked)
+
+Create a KPI
+
+Required fields: `name`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/pdms/kpis" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "On-Time Delivery & Attendance Rate", "source": "manual", "unit": "%", "target_value": 95, "direction": "higher", "frequency": "monthly"}'
+```
+
+### GET `/pdms/performance-reviews` (locked)
+
+List performance reviews
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/pdms/performance-reviews" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### POST `/pdms/performance-reviews` (locked)
+
+Create a performance review
+
+Required fields: `cycle_name`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/pdms/performance-reviews" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"employee_id": "fc84931c-ffd2-451f-a7d1-005f3dafe08b", "cycle_name": "Q4 2026 Annual Review", "score": 88.5, "status": "Completed", "comments": "Consistent quality assurance output."}'
+```
+
+### GET `/pdms/courses` (locked)
+
+List learning courses
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/pdms/courses" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### GET `/pdms/trainings` (locked)
+
+List training programs
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/pdms/trainings" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### GET `/pdms/succession-positions` (locked)
+
+List succession planning positions
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/pdms/succession-positions" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### GET `/pdms/recognitions` (locked)
+
+List social recognitions
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/pdms/recognitions" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+### POST `/pdms/recognitions` (locked)
+
+Create a social recognition
+
+Required fields: `message`.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/pdms/recognitions" \
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"recipient_employee_id": "fc84931c-ffd2-451f-a7d1-005f3dafe08b", "sender_employee_id": "<sender_employee_id uuid>", "category": "Safety Excellence", "message": "Zero-defect batch testing across 30 consecutive shifts."}'
+```
+
+## ESFA
+
+E-Commerce Support, Finance & Administration (Tickets, Knowledge Base, Payments, Refunds, Shipping Quotes, Shipments & Webhooks)
+
+### GET `/esfa/tickets`
+
+List support tickets
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/esfa/tickets" \
+  -H "Accept: application/json"
+```
+
+### POST `/esfa/tickets`
+
+Create a customer support ticket
+
+The docs give no body for this call.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/esfa/tickets" \
+  -H "Accept: application/json"
+```
+
+### GET `/esfa/tickets/{reference}`
+
+Get ticket conversation by reference
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/esfa/tickets/<reference>" \
+  -H "Accept: application/json"
+```
+
+### POST `/esfa/tickets/{reference}/messages`
+
+Reply to a support ticket
+
+The docs give no body for this call.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/esfa/tickets/<reference>/messages" \
+  -H "Accept: application/json"
+```
+
+### POST `/esfa/tickets/{reference}/csat`
+
+Submit CSAT rating (1-5) for a ticket
+
+The docs give no body for this call.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/esfa/tickets/<reference>/csat" \
+  -H "Accept: application/json"
+```
+
+### GET `/esfa/kb/articles`
+
+List published Knowledge Base articles
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/esfa/kb/articles" \
+  -H "Accept: application/json"
+```
+
+### POST `/esfa/payments`
+
+Create a payment (amounts in centavos, PHP)
+
+The docs give no body for this call.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/esfa/payments" \
+  -H "Accept: application/json"
+```
+
+### GET `/esfa/payments/{reference}`
+
+Get payment by reference
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/esfa/payments/<reference>" \
+  -H "Accept: application/json"
+```
+
+### POST `/esfa/refunds`
+
+Request a refund (centavos)
+
+The docs give no body for this call.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/esfa/refunds" \
+  -H "Accept: application/json"
+```
+
+### GET `/esfa/refunds/{reference}`
+
+Get refund by reference
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/esfa/refunds/<reference>" \
+  -H "Accept: application/json"
+```
+
+### POST `/esfa/quotes`
+
+Calculate shipping quotes
+
+The docs give no body for this call.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/esfa/quotes" \
+  -H "Accept: application/json"
+```
+
+### POST `/esfa/shipments`
+
+Book a shipment
+
+The docs give no body for this call.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/esfa/shipments" \
+  -H "Accept: application/json"
+```
+
+### GET `/esfa/shipments/{reference}`
+
+Get shipment by reference or tracking number
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/esfa/shipments/<reference>" \
+  -H "Accept: application/json"
+```
+
+### GET `/esfa/analytics/summary`
+
+Get ESFA support, payments, refunds, and shipments summary
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/esfa/analytics/summary" \
+  -H "Accept: application/json"
+```
+
+### GET `/esfa/webhook-endpoints`
+
+List registered ESFA outbound webhook endpoints
+
+```bash
+curl -X GET "https://api.archonnellincorporated.com/api/v1/esfa/webhook-endpoints" \
+  -H "Accept: application/json"
+```
+
+### POST `/esfa/webhook-endpoints`
+
+Register an ESFA outbound webhook endpoint
+
+The docs give no body for this call.
+
+```bash
+curl -X POST "https://api.archonnellincorporated.com/api/v1/esfa/webhook-endpoints" \
+  -H "Accept: application/json"
 ```
 
 ## Stubs
