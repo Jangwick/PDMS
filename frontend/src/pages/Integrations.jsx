@@ -13,6 +13,7 @@ const STEPS = [
   { key: 'goals', label: 'Goals → gateway', icon: 'fa-bullseye', push: true },
   { key: 'reviews', label: 'Reviews → gateway', icon: 'fa-clipboard-check', push: true },
   { key: 'recognitions', label: 'Recognitions → gateway', icon: 'fa-award', push: true },
+  { key: 'review-results', label: 'Review results ← gateway', icon: 'fa-clipboard-list' },
 ]
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString() : '—')
@@ -85,7 +86,7 @@ export default function Integrations() {
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-blue">HRMS cluster</p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Integrations</h1>
-            <p className="mt-1 text-sm text-slate-500">HR1 employees and organization and HR2 workforce records come in from the central gateway; PDMS competencies, KPIs, goals, reviews and recognitions go out to its PDMS module.</p>
+            <p className="mt-1 text-sm text-slate-500">HR1 employees and organization and HR2 workforce records come in from the central gateway; PDMS competencies, KPIs, goals, reviews and recognitions go out to its PDMS module; and performance results other subsystems post there (such as ESFA) come back in as reviews.</p>
           </div>
           <button
             type="button"

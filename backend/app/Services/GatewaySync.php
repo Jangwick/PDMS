@@ -11,6 +11,7 @@ use App\Models\GatewayExport;
 use App\Models\Goal;
 use App\Models\JobPosition;
 use App\Models\Kpi;
+use App\Models\PerformanceCycle;
 use App\Models\PerformanceReview;
 use App\Models\Recognition;
 use App\Models\User;
@@ -40,7 +41,7 @@ class GatewaySync
 {
     use ValidatesWorkforceRows;
 
-    public const STEPS = ['departments', 'positions', 'employees', 'workforce', 'competencies', 'kpis', 'goals', 'reviews', 'recognitions'];
+    public const STEPS = ['departments', 'positions', 'employees', 'workforce', 'competencies', 'kpis', 'goals', 'reviews', 'recognitions', 'review-results'];
 
     /** Steps that send PDMS rows to the gateway's PDMS module (POST only, so each row is sent once). */
     public const PUSH = ['competencies' => '/pdms/competencies', 'kpis' => '/pdms/kpis', 'goals' => '/pdms/goals',
@@ -61,6 +62,9 @@ class GatewaySync
     private array $departmentIds = [];
 
     private array $positionIds = [];
+
+    /** Gateway ids of the reviews PDMS itself pushed, so a pull does not re-import them (loaded once per run). */
+    private ?array $pushedReviewIds = null;
 
     public function run(?User $by = null): array
     {
@@ -92,6 +96,7 @@ class GatewaySync
                     'positions' => '/hrms/positions',
                     'employees' => '/hrms/employees',
                     'workforce' => '/pdms/workforce-records',
+                    'review-results' => '/pdms/performance-reviews',
                 });
                 foreach ($rows as $i => $row) {
                     if ($this->outOfTime($result)) {
@@ -103,6 +108,7 @@ class GatewaySync
                             'positions' => $this->position((array) $row),
                             'employees' => $this->employee((array) $row, $by),
                             'workforce' => $this->workforce((array) $row),
+                            'review-results' => $this->reviewResult((array) $row, $by),
                         };
                         $result[$outcome]++;
                     } catch (Throwable $e) {
@@ -294,6 +300,55 @@ class GatewaySync
         }
 
         return $this->persistWorkforceRow($valid, 'hr2_api', $row)->wasRecentlyCreated ? 'created' : 'updated';
+    }
+
+    /**
+     * One performance review from the gateway's PDMS module (for example one ESFA posts for a
+     * support agent). Brought in as a real PDMS review under a cycle named from cycle_name,
+     * attached to the HR1 employee matched by gateway id, and de-duplicated on (cycle, employee).
+     * Reviews PDMS itself pushed come back on the same list and are skipped so they are not re-imported.
+     */
+    private function reviewResult(array $row, ?User $by): string
+    {
+        $gatewayId = (string) $this->pick($row, ['id', 'uuid'], '');
+        $this->pushedReviewIds ??= GatewayExport::where('model_type', 'reviews')->whereNotNull('gateway_id')->pluck('gateway_id')->all();
+        if ($gatewayId !== '' && in_array($gatewayId, $this->pushedReviewIds, true)) {
+            return 'skipped'; // PDMS's own review, pushed earlier — not ours to re-import
+        }
+
+        $gwEmployeeId = (string) $this->pick($row, ['employee_id', 'employeeId', 'employee.id'], '');
+        $employee = $gwEmployeeId === '' ? null : Employee::where('gateway_id', $gwEmployeeId)->first();
+        if (! $employee) {
+            throw new \InvalidArgumentException("No PDMS employee is linked to HR1 id '{$gwEmployeeId}'.");
+        }
+
+        // The gateway groups reviews by a free-text cycle name; PDMS groups them under a cycle row.
+        // start/end are required columns the gateway does not send, so the bucket is dated to today.
+        $cycle = PerformanceCycle::firstOrCreate(
+            ['name' => $this->pick($row, ['cycle_name', 'cycleName', 'cycle.name', 'cycle'], 'External review')],
+            ['start_date' => now()->toDateString(), 'end_date' => now()->toDateString(), 'status' => 'active', 'created_by' => $by?->id],
+        );
+
+        $score = $this->pick($row, ['score', 'overall_score', 'overallScore']);
+        $review = PerformanceReview::updateOrCreate(
+            ['performance_cycle_id' => $cycle->id, 'employee_id' => $employee->id],
+            [
+                'manager_id' => $by?->id, // the account importing it; the external source names no PDMS manager
+                'status' => $this->reviewStatus($this->pick($row, ['status'])),
+                'overall_score' => $score === null ? null : (float) $score,
+                'summary' => $this->pick($row, ['comments', 'summary', 'comment', 'notes']),
+            ],
+        );
+
+        return $review->wasRecentlyCreated ? 'created' : 'updated';
+    }
+
+    /** The gateway's status words are title-case ("Completed"); PDMS stores the lower_snake enum, finished by default. */
+    private function reviewStatus(?string $status): string
+    {
+        $value = Str::lower(str_replace([' ', '-'], '_', trim((string) $status)));
+
+        return in_array($value, ['pending', 'self_review', 'manager_review', 'completed'], true) ? $value : 'completed';
     }
 
     /**

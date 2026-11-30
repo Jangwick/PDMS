@@ -5,7 +5,10 @@ namespace Tests\Feature;
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\GatewayExport;
 use App\Models\JobPosition;
+use App\Models\PerformanceCycle;
+use App\Models\PerformanceReview;
 use App\Models\User;
 use App\Models\WorkforceRecord;
 use App\Services\GatewaySync;
@@ -91,6 +94,7 @@ class GatewayIntegrationTest extends TestCase
                     'disciplinary_actions' => 0, 'attendance_rate' => '90.91', 'external_ref' => 'HR2-2026-11-EMP-0007', 'source' => 'hr2_api'],
             ]]),
             '/hrms/jobs' => Http::response(['success' => true, 'data' => ['id' => 'job-77']], 201),
+            '/pdms/performance-reviews' => Http::response(['success' => true, 'data' => []]),
             default => Http::response(['success' => false], 404),
         };
     }
@@ -394,6 +398,37 @@ class GatewayIntegrationTest extends TestCase
         $employee->assignRole('Employee');
         $this->actingAs($employee)->postJson("/api/job-positions/{$position->id}/post-to-hr1")->assertForbidden();
         $this->actingAs($employee)->postJson('/api/integrations/gateway/sync')->assertForbidden();
+    }
+
+    public function test_performance_results_from_the_gateway_are_pulled_in_as_reviews(): void
+    {
+        // A review PDMS itself pushed earlier comes back on the same list; it must not be re-imported.
+        GatewayExport::create(['model_type' => 'reviews', 'model_id' => 999, 'gateway_id' => 'rev-pdms-own']);
+        $this->override['/pdms/performance-reviews'] = Http::response(['success' => true, 'data' => [
+            ['id' => 'rev-esfa-1', 'employee_id' => self::EMP, 'cycle_name' => 'ESFA Support 2026-11',
+                'score' => 92.5, 'status' => 'Completed', 'comments' => 'SLA met on 37 of 40.'],
+            ['id' => 'rev-pdms-own', 'employee_id' => self::EMP, 'cycle_name' => 'PDMS cycle', 'score' => 80, 'status' => 'Completed'],
+            ['id' => 'rev-orphan', 'employee_id' => 'nobody-uuid', 'cycle_name' => 'ESFA Support 2026-11', 'score' => 50, 'status' => 'Completed'],
+        ]]);
+
+        // The employee is created in the employees step of the same run, before the pull step.
+        $results = app(GatewaySync::class)->run($this->admin);
+
+        $this->assertSame(1, $results['review-results']['created']);                      // only the ESFA review
+        $this->assertSame(2, $results['review-results']['skipped']);                      // our own pushed review + the orphan
+        $this->assertNull(PerformanceCycle::where('name', 'PDMS cycle')->first());        // the skipped own review created no cycle
+
+        $employee = Employee::where('gateway_id', self::EMP)->sole();
+        $review = PerformanceReview::where('employee_id', $employee->id)->sole();
+        $this->assertSame('completed', $review->status);
+        $this->assertSame('92.50', (string) $review->overall_score);
+        $this->assertStringContainsString('SLA met', $review->summary);
+        $this->assertSame($this->admin->id, $review->manager_id);                         // the importing admin stands in as manager
+        $this->assertSame('ESFA Support 2026-11', $review->cycle->name);
+
+        // Idempotent: the unique (cycle, employee) key makes a second pull update in place, never duplicate.
+        app(GatewaySync::class)->run($this->admin);
+        $this->assertSame(1, PerformanceReview::where('employee_id', $employee->id)->count());
     }
 
     public function test_cron_needs_the_secret_and_status_reports_the_last_sync(): void
