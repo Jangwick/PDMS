@@ -409,14 +409,22 @@ class GatewayIntegrationTest extends TestCase
                 'score' => 92.5, 'status' => 'Completed', 'comments' => 'SLA met on 37 of 40.'],
             ['id' => 'rev-pdms-own', 'employee_id' => self::EMP, 'cycle_name' => 'PDMS cycle', 'score' => 80, 'status' => 'Completed'],
             ['id' => 'rev-orphan', 'employee_id' => 'nobody-uuid', 'cycle_name' => 'ESFA Support 2026-11', 'score' => 50, 'status' => 'Completed'],
+            // The feed is untrusted, so these are refused rather than guessed at:
+            ['id' => 'rev-badscore', 'employee_id' => self::EMP, 'cycle_name' => 'Bad A', 'score' => 250, 'status' => 'Completed'],
+            ['id' => 'rev-badstatus', 'employee_id' => self::EMP, 'cycle_name' => 'Bad B', 'score' => 70, 'status' => 'Archived'],
+            ['employee_id' => self::EMP, 'cycle_name' => 'Bad C', 'score' => 70, 'status' => 'Completed'],   // no id
         ]]);
 
         // The employee is created in the employees step of the same run, before the pull step.
         $results = app(GatewaySync::class)->run($this->admin);
 
         $this->assertSame(1, $results['review-results']['created']);                      // only the ESFA review
-        $this->assertSame(2, $results['review-results']['skipped']);                      // our own pushed review + the orphan
+        $this->assertSame(5, $results['review-results']['skipped']);                      // own + orphan + bad score/status/id
         $this->assertNull(PerformanceCycle::where('name', 'PDMS cycle')->first());        // the skipped own review created no cycle
+        $errors = implode(' ', $results['review-results']['errors']);
+        $this->assertStringContainsString('outside the', $errors);                        // score range
+        $this->assertStringContainsString('unrecognised status', $errors);
+        $this->assertStringContainsString('no gateway id', $errors);
 
         $employee = Employee::where('gateway_id', self::EMP)->sole();
         $review = PerformanceReview::where('employee_id', $employee->id)->sole();
@@ -425,10 +433,42 @@ class GatewayIntegrationTest extends TestCase
         $this->assertStringContainsString('SLA met', $review->summary);
         $this->assertSame($this->admin->id, $review->manager_id);                         // the importing admin stands in as manager
         $this->assertSame('ESFA Support 2026-11', $review->cycle->name);
+        $this->assertSame(1, GatewayExport::where('model_type', 'review-cycle')->count());  // the imported cycle is tracked as an import
 
-        // Idempotent: the unique (cycle, employee) key makes a second pull update in place, never duplicate.
+        // Idempotent: a second pull reuses the tracked cycle and updates in place, never duplicates.
         app(GatewaySync::class)->run($this->admin);
         $this->assertSame(1, PerformanceReview::where('employee_id', $employee->id)->count());
+        $this->assertSame(1, PerformanceCycle::where('name', 'ESFA Support 2026-11')->count());
+    }
+
+    public function test_imported_reviews_go_to_a_separate_cycle_and_never_overwrite_internal_ones(): void
+    {
+        app(GatewaySync::class)->run($this->admin);                                        // link Ana to HR1
+        $employee = Employee::where('gateway_id', self::EMP)->sole();
+
+        // A review a manager authored internally, in a cycle whose name the gateway will also use.
+        $internalCycle = PerformanceCycle::create(['name' => 'ESFA Support 2026-11', 'start_date' => '2026-11-01',
+            'end_date' => '2026-11-30', 'status' => 'active', 'created_by' => $this->admin->id]);
+        $internalReview = PerformanceReview::create(['performance_cycle_id' => $internalCycle->id, 'employee_id' => $employee->id,
+            'manager_id' => $this->admin->id, 'status' => 'completed', 'overall_score' => 40, 'summary' => 'Internal review, do not touch.']);
+
+        $this->override['/pdms/performance-reviews'] = Http::response(['success' => true, 'data' => [
+            ['id' => 'rev-esfa-1', 'employee_id' => self::EMP, 'cycle_name' => 'ESFA Support 2026-11',
+                'score' => 92.5, 'status' => 'Completed', 'comments' => 'External result.'],
+        ]]);
+        app(GatewaySync::class)->run($this->admin);
+
+        // The internal review is left exactly as the manager wrote it.
+        $internalReview->refresh();
+        $this->assertSame('40.00', (string) $internalReview->overall_score);
+        $this->assertSame('Internal review, do not touch.', $internalReview->summary);
+
+        // The import landed in its own same-named cycle as a separate review.
+        $this->assertSame(2, PerformanceCycle::where('name', 'ESFA Support 2026-11')->count());
+        $this->assertSame(2, PerformanceReview::where('employee_id', $employee->id)->count());
+        $imported = PerformanceReview::where('employee_id', $employee->id)->where('id', '!=', $internalReview->id)->sole();
+        $this->assertSame('92.50', (string) $imported->overall_score);
+        $this->assertNotSame($internalCycle->id, $imported->performance_cycle_id);
     }
 
     public function test_cron_needs_the_secret_and_status_reports_the_last_sync(): void

@@ -66,6 +66,9 @@ class GatewaySync
     /** Gateway ids of the reviews PDMS itself pushed, so a pull does not re-import them (loaded once per run). */
     private ?array $pushedReviewIds = null;
 
+    /** Imported review cycles found/created this run, by name, so each name is resolved once. */
+    private array $importedCycles = [];
+
     public function run(?User $by = null): array
     {
         // PHP's default 30 s is far too short for a full sync against a slow gateway (it was cut off
@@ -304,15 +307,20 @@ class GatewaySync
 
     /**
      * One performance review from the gateway's PDMS module (for example one ESFA posts for a
-     * support agent). Brought in as a real PDMS review under a cycle named from cycle_name,
-     * attached to the HR1 employee matched by gateway id, and de-duplicated on (cycle, employee).
-     * Reviews PDMS itself pushed come back on the same list and are skipped so they are not re-imported.
+     * support agent). Imported reviews are kept strictly apart from PDMS's own: each lands in a
+     * cycle created and tracked as an import (never an existing internal cycle), so the upsert on
+     * (cycle, employee) can only ever touch an imported review, never overwrite an internal one.
+     * The feed is untrusted, so a row is refused — not guessed at — when it has no gateway id, an
+     * out-of-range score or an unknown status; PDMS's own pushed reviews are skipped.
      */
     private function reviewResult(array $row, ?User $by): string
     {
         $gatewayId = (string) $this->pick($row, ['id', 'uuid'], '');
+        if ($gatewayId === '') {
+            throw new \InvalidArgumentException('Review has no gateway id; refused rather than imported unidentified.');
+        }
         $this->pushedReviewIds ??= GatewayExport::where('model_type', 'reviews')->whereNotNull('gateway_id')->pluck('gateway_id')->all();
-        if ($gatewayId !== '' && in_array($gatewayId, $this->pushedReviewIds, true)) {
+        if (in_array($gatewayId, $this->pushedReviewIds, true)) {
             return 'skipped'; // PDMS's own review, pushed earlier — not ours to re-import
         }
 
@@ -322,19 +330,17 @@ class GatewaySync
             throw new \InvalidArgumentException("No PDMS employee is linked to HR1 id '{$gwEmployeeId}'.");
         }
 
-        // The gateway groups reviews by a free-text cycle name; PDMS groups them under a cycle row.
-        // start/end are required columns the gateway does not send, so the bucket is dated to today.
-        $cycle = PerformanceCycle::firstOrCreate(
-            ['name' => $this->pick($row, ['cycle_name', 'cycleName', 'cycle.name', 'cycle'], 'External review')],
-            ['start_date' => now()->toDateString(), 'end_date' => now()->toDateString(), 'status' => 'active', 'created_by' => $by?->id],
-        );
-
+        $status = $this->reviewStatus($this->pick($row, ['status']));
         $score = $this->pick($row, ['score', 'overall_score', 'overallScore']);
+        if ($score !== null && (! is_numeric($score) || $score < 0 || $score > 100)) {
+            throw new \InvalidArgumentException("Review score '{$score}' is outside the 0–100 range.");
+        }
+
         $review = PerformanceReview::updateOrCreate(
-            ['performance_cycle_id' => $cycle->id, 'employee_id' => $employee->id],
+            ['performance_cycle_id' => $this->importedCycle($row, $by)->id, 'employee_id' => $employee->id],
             [
                 'manager_id' => $by?->id, // the account importing it; the external source names no PDMS manager
-                'status' => $this->reviewStatus($this->pick($row, ['status'])),
+                'status' => $status,
                 'overall_score' => $score === null ? null : (float) $score,
                 'summary' => $this->pick($row, ['comments', 'summary', 'comment', 'notes']),
             ],
@@ -343,12 +349,44 @@ class GatewaySync
         return $review->wasRecentlyCreated ? 'created' : 'updated';
     }
 
-    /** The gateway's status words are title-case ("Completed"); PDMS stores the lower_snake enum, finished by default. */
+    /**
+     * The cycle an imported review belongs to: an existing import-tracked cycle of the same name,
+     * or a new one created and marked as an import in gateway_exports. It never matches or writes to
+     * an internal PDMS cycle, so imported reviews can never collide with or overwrite internal ones.
+     */
+    private function importedCycle(array $row, ?User $by): PerformanceCycle
+    {
+        $name = (string) $this->pick($row, ['cycle_name', 'cycleName', 'cycle.name', 'cycle'], 'External review');
+        if (isset($this->importedCycles[$name])) {
+            return $this->importedCycles[$name];
+        }
+
+        $importedIds = GatewayExport::where('model_type', 'review-cycle')->pluck('model_id');
+        $cycle = PerformanceCycle::whereIn('id', $importedIds)->where('name', $name)->first();
+        if (! $cycle) {
+            // start/end are required columns the gateway does not send, so the bucket is dated to today.
+            $cycle = PerformanceCycle::create([
+                'name' => $name, 'start_date' => now()->toDateString(), 'end_date' => now()->toDateString(),
+                'status' => 'active', 'created_by' => $by?->id,
+            ]);
+            GatewayExport::create(['model_type' => 'review-cycle', 'model_id' => $cycle->id]);
+        }
+
+        return $this->importedCycles[$name] = $cycle;
+    }
+
+    /** The gateway's status words are title-case ("Completed"); PDMS stores the lower_snake enum. An empty status on a results feed is a finished review; an unknown one is refused, never guessed. */
     private function reviewStatus(?string $status): string
     {
         $value = Str::lower(str_replace([' ', '-'], '_', trim((string) $status)));
+        if ($value === '') {
+            return 'completed';
+        }
+        if (! in_array($value, ['pending', 'self_review', 'manager_review', 'completed'], true)) {
+            throw new \InvalidArgumentException("Review has an unrecognised status '{$status}'.");
+        }
 
-        return in_array($value, ['pending', 'self_review', 'manager_review', 'completed'], true) ? $value : 'completed';
+        return $value;
     }
 
     /**
