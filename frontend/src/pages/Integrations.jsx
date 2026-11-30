@@ -118,6 +118,7 @@ export default function Integrations() {
                 <div>
                   <h2 id="gateway-heading" className="text-base font-semibold text-slate-900">Central gateway</h2>
                   <p className="mt-0.5 break-all text-xs text-slate-500">{data.url}</p>
+                  <p className="mt-1 break-all text-xs text-slate-600">Signs in as: <span className="font-semibold text-slate-900">{data.account || 'not set'}</span></p>
                 </div>
                 <div className="flex flex-wrap gap-2 text-xs font-semibold">
                   <span className={`rounded-full px-2.5 py-1 ${data.configured ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>

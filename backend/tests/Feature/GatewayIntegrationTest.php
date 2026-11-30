@@ -234,7 +234,11 @@ class GatewayIntegrationTest extends TestCase
 
         $failed = app(GatewaySync::class)->run($this->admin)['departments']['failed'];
 
-        $this->assertStringContainsString('PDMS_GATEWAY_EMAIL is not an email address (it has no @, so it looks like a username: Jo********)', $failed);
+        $this->assertStringContainsString('PDMS_GATEWAY_EMAIL is not an email address (it reads "Johnny5609", which has no @, so it is a username', $failed);
+
+        // A dot but no @: the @ was lost while typing it into the hidden prompt.
+        config(['services.gateway.email' => 'pdmsexample.com']);
+        $this->assertStringContainsString('whose @ was lost while typing', app(GatewaySync::class)->run($this->admin)['departments']['failed']);
         Http::assertNotSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/auth/login'));
     }
 

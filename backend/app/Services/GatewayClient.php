@@ -149,7 +149,7 @@ class GatewayClient
         $password = (string) config('services.gateway.password');
         // The gateway rejects anything but a plain address (400 "Invalid email address"),
         // so quotes or spaces pasted around the value are dropped first.
-        $email = trim((string) config('services.gateway.email'), " \t\n\r\0\x0B\"'");
+        $email = self::account();
         if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new RuntimeException('PDMS_GATEWAY_EMAIL is not an email address ('.self::describe($email).'). Set it to the email the gateway account signs in with, e.g. name@archonnell.com.');
         }
@@ -208,17 +208,30 @@ class GatewayClient
     }
 
     /** What is wrong with a stored email, shown masked to the Admin (j***@gmail.com). */
+    /**
+     * The sign-in email PDMS uses on the gateway, as stored (quotes and spaces around it dropped).
+     * It is an account name, not a secret, so Admins see it in full; only the password stays hidden.
+     */
+    public static function account(): string
+    {
+        return trim((string) config('services.gateway.email'), " \t\n\r\0\x0B\"'");
+    }
+
+    /** What is wrong with a stored sign-in email, in full so the Admin sees exactly what Vercel holds. */
     private static function describe(string $value): string
     {
         if ($value === '') {
             return 'it is empty';
         }
         if (! str_contains($value, '@')) {
-            return 'it has no @, so it looks like a username: '.mb_substr($value, 0, 2).str_repeat('*', max(0, mb_strlen($value) - 2));
+            // "namedomain.com": a dot but no @ is an email whose @ was dropped while it was typed into the hidden prompt.
+            return "it reads \"{$value}\", which has no @"
+                .(str_contains($value, '.')
+                    ? '. It looks like an email whose @ was lost while typing it in; set it with --value instead of the prompt'
+                    : ', so it is a username, not the email the gateway account signs in with');
         }
-        [$local, $domain] = explode('@', $value, 2);
 
-        return 'it reads '.mb_substr($local, 0, 1).'***@'.$domain.(preg_match('/\s/', $value) ? ', with a space inside' : '');
+        return "it reads \"{$value}\"".(preg_match('/\s/', $value) ? ', with a space inside' : '');
     }
 
     /** Cache lifetime from the JWT's exp claim, a minute early; 30 minutes when it has none. */

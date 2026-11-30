@@ -29,6 +29,7 @@ class GatewayController extends Controller
         return response()->json([
             'configured' => $gateway->configured(),
             'url' => config('services.gateway.url'),
+            'account' => GatewayClient::account() ?: null,
             'nightly' => filled(config('services.gateway.cron_secret')),
             'last_sync' => $last ? [
                 'at' => $last->created_at?->toIso8601ZuluString(),
