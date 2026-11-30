@@ -149,6 +149,17 @@ class GatewayIntegrationTest extends TestCase
         $this->assertSame('terminated', $employee->status);
     }
 
+    public function test_a_gateway_side_wfm_error_is_marked_as_the_gateways_own(): void
+    {
+        $this->override['/pdms/workforce-records/sync-from-wfm'] = Http::response(['success' => false,
+            'error' => ['message' => 'relation "wfm.overtime_requests" does not exist']], 500);
+
+        $errors = implode(' ', app(GatewaySync::class)->run($this->admin)['workforce']['errors']);
+
+        $this->assertStringContainsString('the gateway could not aggregate WFM attendance (its own server error', $errors);
+        $this->assertStringContainsString('report to the WFM/gateway team', $errors);
+    }
+
     public function test_a_sync_out_of_time_stops_cleanly_and_the_next_one_continues(): void
     {
         config(['services.gateway.time_budget' => 0]);

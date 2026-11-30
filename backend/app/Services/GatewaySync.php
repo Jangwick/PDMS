@@ -264,7 +264,11 @@ class GatewaySync
                 'period_end' => now($tz)->endOfMonth()->toDateString(),
             ]);
         } catch (Throwable $e) {
-            $result['errors'][] = 'WFM refresh skipped: '.$e->getMessage();
+            // A 5xx here is the gateway failing on its own side (e.g. a missing WFM table), not a PDMS
+            // problem. PDMS still reads whatever workforce records the gateway already holds, below.
+            $result['errors'][] = preg_match('/answered 5\d\d/', $e->getMessage())
+                ? "WFM refresh skipped — the gateway could not aggregate WFM attendance (its own server error; report to the WFM/gateway team). PDMS still imports any records the gateway already holds. Detail: {$e->getMessage()}"
+                : 'WFM refresh skipped: '.$e->getMessage();
         }
     }
 
