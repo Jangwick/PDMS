@@ -433,6 +433,7 @@ class GatewayIntegrationTest extends TestCase
         $this->assertStringContainsString('SLA met', $review->summary);
         $this->assertSame($this->admin->id, $review->manager_id);                         // the importing admin stands in as manager
         $this->assertSame('ESFA Support 2026-11', $review->cycle->name);
+        $this->assertSame('closed', $review->cycle->status);                                // a finished external-results bucket, not an open PDMS cycle
         $this->assertSame(1, GatewayExport::where('model_type', 'review-cycle')->count());  // the imported cycle is tracked as an import
 
         // Idempotent: a second pull reuses the tracked cycle and updates in place, never duplicates.

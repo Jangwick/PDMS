@@ -365,9 +365,10 @@ class GatewaySync
         $cycle = PerformanceCycle::whereIn('id', $importedIds)->where('name', $name)->first();
         if (! $cycle) {
             // start/end are required columns the gateway does not send, so the bucket is dated to today.
+            // Marked 'closed': it holds finished external results, not an open PDMS review cycle.
             $cycle = PerformanceCycle::create([
                 'name' => $name, 'start_date' => now()->toDateString(), 'end_date' => now()->toDateString(),
-                'status' => 'active', 'created_by' => $by?->id,
+                'status' => 'closed', 'created_by' => $by?->id,
             ]);
             GatewayExport::create(['model_type' => 'review-cycle', 'model_id' => $cycle->id]);
         }
